@@ -18,6 +18,10 @@ sun depth pass. The lighting is fixed daylight with a sky reflection.
 There is no streaming, player, weather simulation, reflected scene capture
 or film pass. The edge of the tile is visible from some camera positions.
 
+![Walk West riverbank with flowing water, trees and sunlit terrain rendered by Bamboo](assets/showcase.png)
+
+The opening view, captured offscreen at 960 × 600 with shader time fixed at 12 seconds.
+
 ## Move and inspect
 
 | Keys | Action |

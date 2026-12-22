@@ -29,6 +29,10 @@ With Walk West beside this checkout, run `make showcase` for the
   <img src="https://raw.githubusercontent.com/vidjuheffex/ocotillo-bamboo/main/docs/assets/bamboo.png" width="440" alt="Three bamboo stalks in a terracotta bowl rendered from shared geometry">
 </p>
 
+<p align="center">
+  <img src="docs/assets/showcase.png" width="640" alt="Walk West riverbank with flowing water, trees and sunlit terrain rendered by Bamboo">
+</p>
+
 ## Place a triangle
 
 ```scheme
