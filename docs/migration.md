@@ -18,6 +18,17 @@ explicit lens aspect, zero-size recovery and cleanup. The tested WebGL wheel use
 one backing pixel per whole CSS pixel even at device DPR 2; high-DPI scaling and
 render-target recreation are not claimed. Full gameplay render passes,
 a game timing budget and permission to modify the game are still outstanding.
+A standalone opt-in JS [pointer-lock page adapter](application.md#explicit-browser-pointer-lock)
+now has deterministic recording-DOM coverage for gesture-only requests, actual-lock
+confirmation, motion reset, loss, single-owner isolation and late compensation.
+Its manual browser probe has **NOT VALIDATED** real pointer lock; native pointer
+semantics and Walk West remain unchanged. This is not completion of milestone 3
+
+An independent opt-in [fullscreen page adapter](application.md#explicit-browser-fullscreen)
+now has deterministic gesture, Promise/event ordering, actual-state, stack isolation and
+late-compensation coverage. Actual fullscreen manual behavior is **NOT VALIDATED**;
+this is not milestone 3 fullscreen acceptance or permission for game integration.
+capture-loss acceptance or permission for gameplay integration.
 
 ## Milestones
 

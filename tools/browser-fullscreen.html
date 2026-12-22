@@ -1,0 +1,51 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Bamboo fullscreen — opt-in manual probe</title>
+<style>
+  body { font: 16px system-ui; }
+  #surface { background: #193c32; color: white; padding: 1rem; }
+  #surface:fullscreen { box-sizing: border-box; width: 100%; height: 100%; overflow: auto; }
+  canvas { width: min(80vw, 480px); height: 160px; background: #467b66; }
+  pre { white-space: pre-wrap; }
+</style>
+<h1>Manual browser fullscreen: NOT VALIDATED</h1>
+<p>Only you activate these controls. This page never captures the pointer, focuses
+anything, simulates input, or automatically requests/reenters fullscreen.
+No Panda runtime or framebuffer resizing is performed. Fullscreen and pointer lock
+are independent; the pointer probe is a separate page.</p>
+<section id="surface">
+  <p>This explicit light-DOM section is the fullscreen element; the canvas is only visual.</p>
+  <canvas aria-label="Inert visual canvas"></canvas>
+  <p><button id="enter">Request fullscreen</button>
+    <button id="release">Release</button>
+    <button id="dispose">Dispose</button>
+    <button id="snapshot">Read status</button></p>
+  <p>Use Escape yourself to test external loss. Release/Dispose immediately after
+  Request to test pending compensation. No automatic reentry. Dispose and wait for
+  “finished” before leaving; navigation cannot guarantee late cleanup.</p>
+  <pre id="status"></pre>
+</section>
+<script type="module">
+import { createBrowserFullscreen } from './browser-fullscreen.mjs';
+const element = document.getElementById('surface');
+const enter = document.getElementById('enter');
+const status = document.getElementById('status');
+const fullscreen = createBrowserFullscreen({ document, element, gestureTarget: enter });
+let note = 'Idle; no request made.';
+function show() {
+  status.textContent = `${note}\n${JSON.stringify({ supported: fullscreen.supported,
+    requested: fullscreen.requested, active: fullscreen.active, pending: fullscreen.pending,
+    state: fullscreen.state, disposed: fullscreen.disposed,
+    actual: document.fullscreenElement?.id || null, error: fullscreen.error?.message || null }, null, 2)}`;
+}
+enter.addEventListener('click', event => { note = `Submitted: ${fullscreen.request(event)}`; show(); });
+document.getElementById('release').addEventListener('click', () => { fullscreen.release(); note = 'Release requested'; show(); });
+document.getElementById('dispose').addEventListener('click', () => { fullscreen.dispose(); note = 'Disposal requested; waiting for finished'; show(); });
+document.getElementById('snapshot').addEventListener('click', show);
+// Probe diagnostics are independent from the adapter's single change observer.
+document.addEventListener('fullscreenchange', show);
+document.addEventListener('fullscreenerror', event => { note = `Browser fullscreenerror at ${event.target.id || event.target.nodeName}`; show(); });
+fullscreen.finished.then(() => { note = 'finished: adapter observer and authority released'; show(); });
+window.addEventListener('pagehide', () => { fullscreen.dispose(); }, { once: true });
+show();
+</script>

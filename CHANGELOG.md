@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Add independent opt-in checkout browser fullscreen adapter with explicit document/element/gesture-control ownership, synchronous trusted-gesture requests, actual-state confirmation, Promise-based completion and conservative stack-aware late release/disposal compensation. Add deterministic tests and an opt-in manual page; **actual fullscreen manual behavior NOT VALIDATED**. No pointer-lock, framebuffer/render-target, native or game policy changes.
+
+- Add standalone opt-in browser pointer-lock page adapter with explicit document/canvas authority, trusted-gesture-only submission, intent versus actual confirmation, consuming relative motion, loss reset, void/Promise request handling and late release/disposal compensation under a cooperative single-owner contract. Add recording-DOM regressions and a manual opt-in page; manual browser pointer lock **NOT VALIDATED**. No native pointer semantics, game integration, fullscreen or browser audio changes.
+
 - Add explicit browser canvas measurement and asynchronous native-readiness callbacks serialized before steps, zero-size recovery clock reset, duplicate suppression and safe disposal; add explicitly selected lens `set-aspect!`. Verify CSS/native/backing 64×64 → 96×48 and WebGL pixels with the local Panda wheel at device DPR 1/2 under headless Chromium/SwiftShader: framebuffer policy remains one pixel per whole CSS pixel, not high-DPI scaling. Fixed-size render targets remain owner-managed.
 
 - Add an opt-in checkout browser page driver with explicit cooperative step/reset/close callbacks, one outstanding RAF, visibility suspension, async overlap protection and idempotent deferred disposal; add actual Panda elapsed-time baseline reset without changing native stepping. Verify deterministic lifecycle tests and three retained-app RAF WebGL2 pixel checks on headless Chromium/SwiftShader; no pointer lock, audio activation or game integration.

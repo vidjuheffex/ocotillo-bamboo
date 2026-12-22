@@ -29,7 +29,8 @@ The bare import check needs no graphics libraries.
 | `make check` | Run the tests, documentation build and installed wheel check |
 
 Node.js is required for `make test`/`make check`. Run just the deterministic page
-scheduler tests with `node --test tests/test_browser_driver.mjs`; no browser or
+scheduler/pointer/fullscreen tests with
+`node --unhandled-rejections=strict --test tests/test_browser_driver.mjs tests/test_browser_pointer.mjs tests/test_browser_fullscreen.mjs`; no browser or
 external runtime is needed. They cover async overlap, stale delivery, hidden
 startup, visibility transitions, dispose during dispatch and failure cleanup.
 Resize cases cover duplicate suppression, invalid/zero sizes, readiness retries,
@@ -108,6 +109,78 @@ Preview docs with `uvx --from mkdocs==1.6.1 mkdocs serve`. The CI workflow
 tests all three Python versions, checks the wheel and builds the manual.
 After those jobs pass on `main` it deploys the manual to GitHub Pages.
 The Pages site is documentation only.
+
+## Manual browser pointer lock
+
+The standalone `tools/browser-pointer.html` is an **opt-in manual page**, not part
+of `make check` or `check-browser`. Serve the checkout through an existing local
+HTTP server and deliberately open `/tools/browser-pointer.html` yourself. No build,
+Walk West dependency, navigation helper, software install or automatic capture is
+needed. Do not automate clicks, focus, activation or cursor hiding. Only a real
+click on the left canvas requests lock; the right canvas is inert. Release and
+Dispose are explicit buttons. The page reports actual element, intent, capture,
+pending state, errors and consumed relative motion. A pagehide requests disposal
+but navigation cannot promise late compensation; dispose and wait before leaving.
+
+Record browser/version, OS and sandbox/embedding policy. Check request versus actual
+confirmation, movement signs/units and stationary zero, Escape, no automatic
+recapture, explicit click reacquisition with no stale sample, Release immediately
+after requesting, repeated capture/release, blur/tab hiding during motion, focus
+recovery without recapture and Dispose both pending and captured. Confirm the
+right canvas/host listeners survive. Record denial or unsupported behavior, errors,
+late compensation and whether disposal drains. Retained observers during an
+uncancellable request are intentional; see the [ownership contract](application.md#explicit-browser-pointer-lock).
+**Manual browser pointer lock NOT VALIDATED** in autonomous work. Deterministic
+Node recording DOM doubles cover void/Promise requests, stale rejection/error
+ordering, overlap refusal, focus/loss, sibling isolation, movement consumption,
+late compensation and idempotent disposal, not real browser/OS behavior. This is
+page policy only; no fullscreen, browser audio, controllers or game changes.
+
+Browser pointer-lock development began with
+`node --test tests/test_browser_pointer.mjs` failing because the adapter module did
+not yet exist. The strict-unhandled-rejection Node run passed all 33
+scheduler/resize/pointer cases (14 pointer cases), and offline `make check` passed
+checkout Scheme suites, strict documentation and isolated installed-wheel suites.
+Those runs never opened a browser or activated pointer lock.
+
+After running both manual browser probe checklists, the user reported **“all passed”**.
+This is a positive user-run pointer-lock/fullscreen result; browser/version and OS
+were not supplied. It does not independently establish pending-before-acquisition
+races, denial paths, foreign fullscreen stacks or fullscreen with Panda framebuffer
+resizing. No autonomous browser interaction was performed.
+
+## Manual browser fullscreen
+
+`tools/browser-fullscreen.html` is a separate **opt-in** manual page, excluded from
+`make check` and `check-browser`. Serve the checkout with an existing local HTTP server
+and open `/tools/browser-fullscreen.html` yourself. Only the Request button submits
+fullscreen; Release, Dispose and Read status are explicit controls inside the target
+section so they remain available fullscreen. The page does not auto-request fullscreen,
+capture the pointer, focus anything or simulate events. No runtime, install or native
+buffer writes are involved. Never automate activation, keyboard, clicks or focus.
+
+Record browser/version, OS and embedding/fullscreen policy. Manually check submission
+versus actual confirmation, Escape/external exit without reentry, explicit reacquisition,
+repeated request/release, Release and Dispose immediately after Request, denial, and
+`finished` after actual exit. Read status after Promise-only outcomes. Dispose and wait
+before navigation; pagehide disposal is best-effort only. Other fullscreen writers,
+stacked elements and nested frames violate the cooperative owner agreement; doubles
+check conservative foreign-top isolation but cannot establish browser stack behavior.
+See the [API and limitations](application.md#explicit-browser-fullscreen).
+**Actual fullscreen manual behavior NOT VALIDATED**. No browser was opened or input
+simulated by autonomous work.
+
+Fullscreen regression development began red with
+`node --unhandled-rejections=strict --test tests/test_browser_fullscreen.mjs` failing
+because the adapter module did not exist. Deterministic DOM/Promise doubles exercise
+both event/Promise orders, rejection without error events, old bubbling errors,
+actual-state confirmation, overlap refusal, foreign/obscured-stack isolation, pending
+compensation, exit failures, idempotent cleanup and constructor rollback. These are
+not real browser activation, viewport or fullscreen interoperability evidence.
+
+The strict combined Node run passes 50 cases (17 fullscreen, 14 pointer and 19
+scheduler/resize); offline `make check` passes checkout Scheme suites, strict docs,
+source/wheel builds and isolated installed-wheel suites. These checks are headless.
 
 ## How discovery works
 

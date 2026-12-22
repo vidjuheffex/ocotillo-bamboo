@@ -1,0 +1,42 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Bamboo opt-in pointer lock probe</title>
+<style>canvas { border: 1px solid; } pre { white-space: pre-wrap; }</style>
+<h1>Manual pointer lock — NOT VALIDATED until exercised</h1>
+<p>Only a real click on the left canvas requests capture. Escape or Release unlocks.
+No automatic recapture, fullscreen, audio, game, navigation or installation.</p>
+<p>Use Release immediately after a capture click to test pending compensation.
+Test Escape, focus loss and explicit reacquisition yourself. The right canvas must
+not capture or release anything. Disposal may remain pending until the browser
+reports the outstanding request outcome and actual unlock.</p>
+<canvas id="capture" width="360" height="200" tabindex="0" aria-label="Click to capture"></canvas>
+<canvas id="sibling" width="180" height="200" aria-label="Inert sibling"></canvas>
+<p><button id="release">Release</button> <button id="dispose">Dispose permanently</button></p>
+<pre id="status"></pre>
+<pre id="log">Manual pointer lock NOT VALIDATED. Record browser/version, OS, embedding policy and results.
+</pre>
+<script type="module">
+import { createBrowserPointer } from './browser-pointer.mjs';
+const canvas = document.querySelector('#capture');
+const output = document.querySelector('#status'), log = document.querySelector('#log');
+const pointer = createBrowserPointer({ document, canvas });
+const note = text => { log.textContent += `${text}\n`; };
+canvas.addEventListener('click', event => note(`explicit capture accepted: ${pointer.capture(event)}`));
+document.querySelector('#release').addEventListener('click', () => { pointer.release(); note('explicit release'); });
+document.querySelector('#dispose').addEventListener('click', () => {
+  pointer.dispose(); note('dispose requested; awaiting compensation/drain');
+});
+pointer.finished.then(() => note('disposed: observers removed, owner released'));
+for (const event of ['pointerlockchange', 'pointerlockerror']) document.addEventListener(event, () => note(event));
+window.addEventListener('blur', () => note('blur'));
+window.addEventListener('pagehide', () => { pointer.dispose(); });
+function report() {
+  const motion = pointer.consumeMotion();
+  if (motion[0] || motion[1]) note(`motion: ${motion}`);
+  output.textContent = JSON.stringify({ state: pointer.state, requested: pointer.requested,
+    captured: pointer.captured, pending: pointer.pending, disposed: pointer.disposed,
+    actual: document.pointerLockElement?.id || null, error: pointer.error?.message || null }, null, 2);
+  if (!pointer.disposed || pointer.pending || document.pointerLockElement === canvas) requestAnimationFrame(report);
+}
+requestAnimationFrame(report);
+</script>

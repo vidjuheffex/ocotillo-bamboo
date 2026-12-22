@@ -173,9 +173,10 @@ The adapter does not destroy page-owned procedure proxies or session objects.
 
 The [browser probe](showcase.md#browser-smoke-test) verifies retained startup,
 three delivered animation frames with WebGL2 pixels, actual Panda clock reset on
-resume, CSS/native framebuffer resizing, zero-size recovery and cleanup. Fullscreen,
-pointer lock, browser audio activation, gamepads, workers and assets remain
-page/future-adapter work.
+resume, CSS/native framebuffer resizing, zero-size recovery and cleanup. The
+separate [pointer-lock adapter](#explicit-browser-pointer-lock) has deterministic
+coverage only. Fullscreen, browser audio activation, gamepads, workers and assets
+remain page/future-adapter work.
 
 ### Explicit canvas resizing
 
@@ -222,7 +223,178 @@ native call cannot be canceled; do not destroy its proxies before it settles.
 
 Render targets remain **fixed-size, owner-managed resources**. Resizing never
 recreates scene targets: the owner creates replacements, rebinds consumers and
-retires old targets. Fullscreen and browser pointer lock remain out of scope.
+retires old targets. Fullscreen remains out of scope; pointer lock is a separate
+opt-in page adapter below.
+
+### Explicit browser pointer lock
+
+`tools/browser-pointer.mjs` exports `createBrowserPointer({document, canvas})`.
+This standalone checkout ES module imports no runtime and discovers no host at
+import. It adds no Scheme service or game integration; native `(bamboo pointer)`
+semantics are unchanged. The page explicitly supplies the canvas's owner document
+and agrees to **one cooperative writer for pointer lock across that document**.
+Construction rejects an existing lock (even on that canvas) and another live or
+draining adapter. Host/sibling code must not independently request/exit lock while
+this authority exists. The module-local WeakMap cannot protect against arbitrary
+host writes, separately loaded module copies or different realms. Observing a lock
+is not ownership proof. A foreign canvas lock is never overridden or exited.
+
+```javascript
+const pointer = createBrowserPointer({ document, canvas });
+canvas.addEventListener('click', event => pointer.capture(event));
+// Explicit page release/menu policy:
+releaseButton.addEventListener('click', () => pointer.release());
+// From the page's existing update callback, if wanted:
+const [dx, dy] = pointer.consumeMotion();
+// Teardown: invalidate now; retain document/canvas until compensation drains.
+const finished = pointer.dispose();
+await finished;
+```
+
+`capture(event)` invokes the browser request **synchronously** and returns whether
+it was submitted, not whether capture succeeded. Call only inside a trusted click,
+pointer/mouse down/up or keydown listener whose `currentTarget` is exactly the
+canvas. A live `navigator.userActivation.isActive === false`, hidden/unfocused
+document, disconnected canvas, unsupported request or any occupied/pending lock
+rejects submission (`false`). The event checks discourage accidental timer-driven
+capture, not malicious code: only the browser enforces real activation. The page
+must not synthesize input or call capture from update/resume logic. No listeners
+request capture automatically, including after Escape, focus recovery or denial.
+
+| Surface | Meaning |
+| --- | --- |
+| `requested` | Live intent, cleared by release, denial, loss, blur, hiding or disposal. |
+| `captured` | Live intent **and actual** `document.pointerLockElement === canvas`, not request resolution. |
+| `pending` | An outstanding request still draining event and, if present, Promise channels; may remain true after capture/loss. |
+| `state` | `released`, `pending`, `captured`, `releasing`, `lost`, `denied` or terminal `disposed`; descriptive local lifecycle, not a browser permission diagnosis. |
+| `error` | Last request/error-event/exit exception; cleared on new submission. |
+| `consumeMotion()` | Consume `[dx, dy]` summed from finite `mousemove.movementX/Y` pairs while actually captured; repeated reads return zero. |
+| `release()` | Clear intent and samples immediately, compensate current/late own lock, never release a foreign element. |
+| `dispose()` / `finished` | Same completion Promise on repeated calls; invalidate immediately, release owner only after request and actual lock drain. |
+
+Movement starts at zero on acquisition; transitions/loss discard buffered motion.
+Reads recheck actual lock, focus and connectivity, including before queued browser
+events arrive. Browser movement units/acceleration/coalescing apply: no sensitivity,
+normalization, warp, raw/unadjusted option or controller policy is supplied.
+
+Both legacy void and Promise `requestPointerLock()` implementations are supported.
+Resolution alone is **never confirmation**. Requests do not overlap: a Promise
+request reserves authority until both its outcome event and Promise settle, so a
+queued old `pointerlockerror` cannot deny a newer request. Rejections are consumed
+immediately (no unhandled rejection); synchronous exceptions report `false` and
+`denied`. An error does not revoke a lock already observed in the actual document.
+The browser's generic error event carries no request ID or denial reason.
+
+**There is no cancellation API.** Release/disposal while pending retains the
+change/error observers and document ownership, exits only this canvas if it later
+locks, then waits for actual loss. Motion/visibility/blur listeners detach at once
+on disposal; compensation observers detach only when drained. Exit exceptions are
+recorded and a subsequent release/dispose/read can retry. No timeout pretends to
+cancel a request. If a browser never emits the outcome, a Promise never settles,
+exit fails indefinitely, or acquisition and loss both occur between observations,
+`finished` may remain pending and the owner stays reserved. A null/foreign change
+cannot safely prove that an uncancellable request finished. Keep the document alive
+through drain; destroying/navigating the page first prevents a restoration guarantee.
+Transient late capture cannot be prevented, only compensated. Under noncooperating
+host writes events cannot be attributed safely.
+
+Browser activation, active-document, sandbox (`allow-pointer-lock` in a sandboxed
+frame), Escape cooldown and platform restrictions still apply; no portable
+permission preflight is assumed. See [MDN requestPointerLock](https://developer.mozilla.org/en-US/docs/Web/API/Element/requestPointerLock),
+[void/Promise compatibility](https://developer.mozilla.org/en-US/docs/Web/API/Pointer_Lock_API#handling_promise_and_non-promise_versions_of_requestpointerlock)
+and the [Pointer Lock draft](https://www.w3.org/TR/pointerlock-2/).
+The opt-in [manual probe](development.md#manual-browser-pointer-lock) performs no
+automated activation. **Manual browser pointer lock NOT VALIDATED** by doubles or
+WebGL smoke tests. Fullscreen, audio and native/game integration are excluded.
+
+### Explicit browser fullscreen
+
+`tools/browser-fullscreen.mjs` exports
+`createBrowserFullscreen({document, element, gestureTarget})`. This checkout-only,
+headless-import-safe JS adapter has no runtime/native dependencies. The page supplies
+one connected **light-DOM** element and the explicit control receiving its gesture;
+`element.getRootNode()` must be the supplied owner document. Shadow-root targets
+are excluded because document fullscreen identity is retargeted. No host discovery,
+Scheme service, automatic entry/reentry, pointer-lock calls or focus policy is added.
+
+```javascript
+const fullscreen = createBrowserFullscreen({ document, element: surface, gestureTarget: button });
+button.addEventListener('click', event => fullscreen.request(event));
+releaseButton.addEventListener('click', () => fullscreen.release());
+// Teardown outside the gesture handler, keeping the document alive:
+await fullscreen.dispose();
+```
+
+Construction rejects an already-fullscreen document and another live/draining owner
+from this module. The page agrees to **one cooperative fullscreen writer per document**,
+including descendant frames and stacked/nested elements affected by exit. Other code
+must not request/exit fullscreen while this authority exists. The WeakMap cannot enforce
+this across module copies, realms or noncooperating writers. In particular, the API has
+no way to enumerate hidden fullscreen flags or exit a particular hidden stack entry.
+Do not treat equality of `fullscreenElement` as proof of exclusive authority.
+
+`request(event)` calls `element.requestFullscreen()` synchronously, returning `true`
+for submitted standard Promise requests, **not success**. Call only during the currently
+executing trusted click, pointer/mouse down/up or keydown handler on `gestureTarget`.
+The adapter rejects false/untrusted/mismatched events, a known inactive user activation,
+hidden document, disconnected controls/element, unsupported API, occupied fullscreen
+or outstanding operation/residual stack (`false`). Retaining an old trusted event is
+not allowed by this contract; event checks are not a security boundary. The browser
+alone enforces transient activation, active-document and embedding/Permissions Policy
+requirements (`allowfullscreen`/`allow="fullscreen"` as applicable).
+
+| Surface | Meaning |
+| --- | --- |
+| `supported` | Unprefixed request/exit methods and `document.fullscreenEnabled === true`; not a permission or activation guarantee. |
+| `requested` | Current intent, cleared by release/dispose, denial, unconfirmed completion or observed actual loss. |
+| `active` | Actual topmost `document.fullscreenElement === element`, **even after release/dispose** while exiting; neither intent nor exclusive ownership proof. |
+| `pending` | Outstanding entry or exit operation, including a non-Promise entry's unresolved guard; not an indication of active state or hidden stack ownership. |
+| `state` | `released`, `pending`, `active`, `lost`, `denied`, `unconfirmed`, terminal `disposed`; descriptive intent lifecycle, not browser permission. |
+| `error` | Last request/exit exception or unsupported return error, cleared by a new submission. |
+| `release()` | Clear intent immediately; exit only if this exact element is currently topmost; explicit retries after failed exit. |
+| `dispose()` / `finished` | Idempotent same completion Promise; invalidate now, retain minimal compensation observation and authority until safe drain. |
+
+The standard mutates fullscreen state and queues notifications before settling the
+request Promise; delivery occurs separately in rendering steps. Success may need no
+new change event. Failure can reject **without any fullscreenerror**, and a queued
+error can arrive after a newer request. Consequently this adapter uses the native
+Promise for operation completion and reads actual state for confirmation; it never
+waits for or attaches a `fullscreenerror` listener. Element-originated error events
+bubble/composed to the document (detached/adopted elements fall back to document),
+but carry no request ID. Host diagnostics may observe them without driving adapter
+state. Rejections/throws are consumed and recorded, not unhandled. An already observed
+actual acquisition wins an inconsistent stale rejection. No overlapping entry/exit
+requests are submitted; observers never submit entry.
+
+**Cancellation is unavailable.** Pending release/dispose keeps only one document
+`fullscreenchange` observer, compensates late own acquisition, and waits for entry/exit
+Promises and actual loss. Promise fulfillment alone cannot declare entry or exit.
+If a foreign top obscures an observed own acquisition (or a fulfilled request is first
+observed under a foreign top), the guard remains: it never exits that foreign element.
+It compensates if our element resurfaces, and requires a null document snapshot before
+forgetting a potentially hidden own entry. This can conservatively retain authority
+forever even if a foreign transition actually cleared our entry. `exitFullscreen()`
+can pop a stack or affect ancestor/descendant documents; safe restoration requires the
+cooperative contract, not just the last topmost snapshot. Foreign state is never
+adopted, overridden or deliberately exited.
+
+There is no timeout pretending to cancel. A never-settling Promise, rejected/throwing
+exit (retry with explicit release/dispose), legacy void request without an observed
+acquisition, or permanently obscured stack can leave `finished` pending. Non-Promise
+entry reports `false`/`unconfirmed` and retains a late-acquisition guard, not supported
+legacy compatibility. Standard rejection drains without an error event. Once drained,
+disposal removes its sole listener and reservation; ordinary failures are in `error`,
+not rejected `finished`. Keep the document alive until completion: page navigation or
+nonconforming browser outcomes after Promise settlement cannot be repaired reliably.
+Transient late fullscreen cannot be prevented, only compensated. No unrelated focus,
+visibility, input or error listeners are retained.
+
+Fullscreen changes CSS layout only here. The existing canvas resize/driver measures
+that layout and serializes native readiness; this adapter never changes canvas buffers,
+lenses or fixed-size render targets. Pointer lock remains entirely independent.
+See the [Fullscreen standard](https://fullscreen.spec.whatwg.org/) and
+[manual probe](development.md#manual-browser-fullscreen).
+**Actual fullscreen manual behavior NOT VALIDATED** by deterministic doubles.
 
 ## Native audio voices
 

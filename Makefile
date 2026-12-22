@@ -5,7 +5,7 @@
 URSINA = ursina @ git+https://github.com/pokepetter/ursina@11ac1f7bab9986b09a4db284b3dc54f8c27cd502
 
 test:
-	node --test tests/test_browser_driver.mjs
+	node --unhandled-rejections=strict --test tests/test_browser_driver.mjs tests/test_browser_pointer.mjs tests/test_browser_fullscreen.mjs
 	@set -e; for suite in tests/test_*.scm; do uv run --locked --extra desktop ocotillo "$$suite"; done
 
 demo:

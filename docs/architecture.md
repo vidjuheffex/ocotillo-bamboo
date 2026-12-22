@@ -160,11 +160,27 @@ implements scheduling, visibility suspension, clock reset, disposal and explicit
 CSS resize measurement/native-readiness callbacks. It uses the verified WebGL
 one-backing-pixel-per-CSS-pixel policy, not automatic high-DPI scaling. Only a
 page-selected lens/callback receives aspect changes; fixed-size render targets
-remain owner-managed. It does not take over the remaining page policy.
+remain owner-managed. A separate opt-in
+[browser pointer-lock adapter](application.md#explicit-browser-pointer-lock) owns
+one explicit document/canvas under cooperative single-writer agreement. It separates
+gesture intent from actual lock, consumes relative motion and retains compensation
+observers/authority through uncancellable late results after disposal. It never
+automatically recaptures or takes over game/native pointer policy. Deterministic
+DOM-double evidence is not real pointer-lock validation. Remaining page policy is
+not taken over.
 Resolve asset paths against a manifest, fetch and decode asynchronously
 and ignore late completions after close. Unlock audio and request pointer
 capture during an eligible user gesture. Allow muted playback and loss of
 capture. Test focus, fullscreen and re-entry.
+
+A separate [fullscreen adapter](application.md#explicit-browser-fullscreen) owns one
+explicit light-DOM element/control under an independent cooperative document contract.
+It submits only inside explicit trusted gestures, confirms actual topmost state, uses
+Fullscreen Promise outcomes rather than unidentifiable queued error events, and retains
+only a change observer through pending/obscured-stack compensation. It never exits a
+foreign topmost element or requests pointer lock. Existing resize observation handles
+layout changes; no buffers or render targets are resized by fullscreen policy.
+Actual fullscreen manual behavior is **NOT VALIDATED**; deterministic evidence only.
 
 Today the caller supplies GLSL source for its active context. The optional
 checked binding prepares the shader before replacement. Future platform
