@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.0 - 2026-12-22
+
 - Distribution scope: the wheel ships the Scheme libraries; the browser JavaScript adapters and opt-in manual pages under `tools/` are checkout tools, not installed-wheel APIs. The user reports both browser pointer-lock/fullscreen manual checklists “all passed”; browser/version and OS were not supplied, and pending races, denial paths, foreign fullscreen stacks and Panda framebuffer/fullscreen interoperability are not independently established. No autonomous browser interaction was performed.
 
 - Add independent opt-in checkout browser fullscreen adapter with explicit document/element/gesture-control ownership, synchronous trusted-gesture requests, actual-state confirmation, Promise-based completion and conservative stack-aware late release/disposal compensation. Add deterministic tests and an opt-in manual page; actual fullscreen behavior was not autonomously validated (see the user-run result above). No pointer-lock, framebuffer/render-target, native or game policy changes.
