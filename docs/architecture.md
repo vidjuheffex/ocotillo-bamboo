@@ -1,0 +1,170 @@
+# Architecture
+
+The [first implementation](geometry.md) covers static geometry, parent-relative
+transforms, native scene paths, [render state](rendering.md) and cleanup
+under an existing renderer.
+The [application API](application.md) supports owned and borrowed hosts,
+frame callbacks, camera control and keyboard input. Explicit native lights,
+shadow configuration and fixed-size scene-owned [render targets](rendering.md#offscreen-render-targets)
+cover narrow rendering lifetimes; resize and full gameplay passes remain future
+work. Walk West integration remains a proposal.
+See the [audit](audit.md) for constraints and [measurement plan](migration.md)
+for acceptance criteria.
+
+## Where the boundary belongs
+
+| Panda3D already provides | Bamboo should provide | The game retains |
+| --- | --- | --- |
+| Geom, vertex formats, buffers, primitives, bounds | Validated packed input, bulk transfer and reusable formats | Mesh generation, semantic channels and streaming priorities |
+| NodePath, transforms, masks, tags and render state | Parent-explicit procedures and scoped cleanup | Chunk indices, terrain ownership, fades and origin rebasing |
+| Shader, textures, lights, cameras, lenses, regions and outputs | Target selection, explicit bindings, resource lifetime and error reporting | Materials, water captures, exposure and custom passes |
+| Task manager, clock, input devices and event delivery | Ordered subscriptions, cancellation, pause and platform adapters | Simulation order, movement policy, controllers and bindings |
+| Native audio, collision traversal, ray solids, animation and TextNode | Small focused adapters when demanded by a second use | Acoustics, spatial surveys, contact rules, pose editor and widgets |
+
+Return real NodePaths from scene operations. They support graph operations
+and direct interop without a second hierarchy. An object with inventory,
+health or a chunk survey can be a game record holding a path. Use records
+in Bamboo for things that genuinely have ownership or invariants, such as
+a scene's cleanup actions and a mesh's channel layout. A registry of every
+node, an ECS, a scene-wide update traversal and an Ursina compatibility
+class would all add work to a static tree.
+
+## Geometry API
+
+Separate `make-geometry` from `attach-geometry!` so one upload can serve
+several placements. The [example](geometry.md) uses the same geometry
+under two independent parents. Panda3D bindings live in `(bamboo mesh)`.
+Importing `(bamboo)` alone does not initialize a renderer.
+
+Make required inputs positional. Options are ordinary procedures returning
+validated descriptors. Reject duplicate options and an invalid parent.
+Plain procedures support `apply`, inspection and live redefinition.
+A syntax layer could catch some errors earlier, but would also require
+rules for evaluation order and computed options. Wait for real examples of
+repetitive setup before committing to a constructor macro.
+
+### Mesh contract
+
+Use contiguous position triples, optional normal triples, RGBA quadruples
+and UV pairs as float32 vectors, with a uint32 triangle index vector.
+Check length, component counts, index range and topology before making the
+path visible. Check the largest index with Panda's native range scan. Reject malformed data without attaching a partial node.
+
+The Walk West adapter belongs in the game. Its surface packet orders
+position, normal, color, UV, index. Plants place indices before UVs,
+grass places UVs before colors and water can store flow in the normal
+slot. Convert the detailed grid's double-precision channels at upload
+without discarding the original contact data. Never infer the semantic
+meaning of a channel from its slot alone.
+
+Pre-size Panda arrays, copy the packed channels using the
+[Panda buffer protocol](https://docs.panda3d.org/1.10/python/programming/internal-structures/other-manipulation/using-memoryviews)
+and release views before returning. Start with separate arrays preserving
+the source layout. Count copies, conversions and crossings per channel.
+The upload promises that the caller can drop its vectors on return.
+Panda may retain CPU storage and submit to the GPU later. A zero-copy
+promise would require a different lifetime contract. Separate static
+geometry from later dynamic updates. Test graph sharing before introducing
+hardware instance streams or choosing a batching threshold.
+
+### Ownership and failure
+
+The current scene owns one root and explicit cleanup procedures. The
+following rules also describe how later services should join that lifetime.
+
+- A scene borrows a host path and owns one child root. `remove-node!`
+  removes the supplied path. Detaching a reusable path is a different
+  operation. Other references can keep the underlying object alive, as
+  described in the [NodePath reference](https://docs.panda3d.org/1.11/python/reference/panda3d.core.NodePath).
+- A scene tracks only resources needing additional cleanup, such as tasks,
+  listeners, output regions and pending jobs. Unregister callbacks first,
+  invalidate late results, release dependents in reverse construction order,
+  then remove the root. Closing twice is harmless. Continue cleanup after
+  individual errors and report them to the caller.
+- Record shared resources with a named owner. A chunk leaving must release
+  its tile membership, even if the plant geometry lives outside the chunk
+  root. A borrowed shader, light or host window survives. Keep texture or
+  shader caches scoped to a renderer. Evict on explicit release or close.
+- Construct replacements detached, validate before swapping and retain
+  the previous working object on failure. Account for delayed shader
+  compilation by checking the target context before retiring a program.
+  Handle worker completions on the scene thread with a generation token
+  so old requests cannot resurrect a retired scene.
+
+## Coordinates and transforms
+
+[Panda's default axes](https://docs.panda3d.org/1.9/python/programming/scene-graph/common-state-changes)
+are right-handed, +X right, +Y forward and +Z up.
+[Ursina's window configuration](https://github.com/pokepetter/ursina/blob/11ac1f7bab9986b09a4db284b3dc54f8c27cd502/ursina/window.py)
+selects `y-up-left`. Walk West treats +X as east, +Y as height and +Z as
+north. A Y/Z swap changes handedness. A rotation alone cannot do this.
+
+A borrowed context inherits the host convention and validates any explicit
+axis request. An owned application selects Z-up by default or Y-up-left
+before starting ShowBase. Walk West's showcase selects `y-up-left`.
+Keep local positions parent-relative, add explicit reference-path operations
+for other spaces and document Panda heading, pitch and roll in degrees.
+Prefer quaternions for composed rotations.
+
+Test a labeled asymmetric triangle with back-face culling, its normal,
+a translated parent, a quarter turn, a camera ray and a shadow. Check that
+forward and right agree with input and that mirrored transforms render
+correctly. Repeat near and far from the game origin. Walk West's 512 m
+origin grid, 768 m trigger, `world_origin` and shader pattern anchors
+remain game policy. Compare the same eye position and contact point on
+both sides of a rebase.
+
+## Application API
+
+[Application, camera and keyboard](application.md) documents configuration,
+startup, pause, callback cancellation and cleanup. Native
+[ShowBase](https://github.com/panda3d/panda3d/blob/v1.10.16/direct/src/showbase/ShowBase.py)
+publishes process globals. Only one instance owns the window and task
+manager. Borrowers have independent scene roots and callback lists.
+
+The owned frame task runs at sort 0 between input and drawing. Iteration
+uses the subscription list present when the frame starts. Replacing
+that list on registration or cancellation keeps idle frames free of list
+copies. Clearing a canceled entry suppresses it even in an active dispatch.
+Panda removes tasks that raise, so the task records dispatch errors for
+`step!` to raise after the engine returns. The caller can cancel a failing
+callback and retry. An embedded host calls `advance!` directly and receives
+errors immediately.
+
+### Future work
+
+Offer `current-application` as a parameter only if REPL use justifies it.
+Bind it with `parameterize` for each callback or command, restoring the
+previous value on exit. Keep ownership arguments explicit. Store the live
+application outside reloadable code. Cancel old subscriptions before
+installing a replacement and test that reloading twice still updates once.
+Keep classes and reactive subscriptions optional. Isolated interpreters and
+browser workers exchange data through Ocotillo facilities, never Panda
+objects. Any new interop helper needs a demonstrated gap and a review.
+
+## Desktop, offscreen and browser
+
+Use a single frame operation. A desktop driver can own the
+[Panda main loop](https://docs.panda3d.org/1.11/python/programming/tasks-and-events/main-loop).
+An offscreen test can step the task manager explicitly with controlled
+input and no pointer capture. A host already advancing Panda only needs
+Bamboo callbacks. Never step the same task manager recursively.
+
+On the web, return immediately after scheduling the next animation frame.
+The page retains the context, steps once per callback, handles canvas
+resizes, resets elapsed time on resume and cancels callbacks on disposal.
+A synchronous `dynamic-wind` around scheduling would close the app too
+early. A browser startup callback should return a cleanup procedure to the
+page. Resolve asset paths against a manifest, fetch and decode asynchronously
+and ignore late completions after close. Unlock audio and request pointer
+capture during an eligible user gesture. Allow muted playback and loss of
+capture. Test focus, fullscreen and re-entry.
+
+Today the caller supplies GLSL source for its active context. The optional
+checked binding prepares the shader before replacement. Future platform
+adapters should select the desktop OpenGL or WebGL2 profile at compilation.
+Validate matching uniforms, precision, texture filtering, multisampling
+and float render targets on the actual build. Supply explicit fallbacks
+for unavailable passes. Avoid patching Python classes or compiling on
+import. Probe worker support, bound in-flight jobs and provide cooperative
+fallback work. A native wheel test cannot establish WebAssembly compatibility.

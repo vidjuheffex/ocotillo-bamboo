@@ -1,0 +1,7 @@
+.venv/
+.scheme-build/
+__pycache__/
+*.py[co]
+.DS_Store
+/dist/
+/web/dist/

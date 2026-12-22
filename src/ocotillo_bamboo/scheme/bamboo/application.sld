@@ -1,0 +1,207 @@
+(define-library (bamboo application)
+  (export make-application title size output-mode coordinate-system borrow-host
+          open-application! close-application! application-host application-scene
+          application-output application-camera application-lens
+          on-update! on-frame! set-paused! advance! request-stop! step! run!)
+  (import (scheme base) (scheme inexact) (only (srfi 1) filter)
+          (srfi 177) (ocotillo python) (only importlib import-module)
+          (only builtins hasattr) (bamboo scene))
+  (begin
+    (define-record-type <option>
+      (option name value) option?
+      (name option-name) (value option-value))
+    (define (title text)
+      (unless (and (string? text) (positive? (string-length text))
+                   (not (memv #\newline (string->list text)))
+                   (not (memv #\return (string->list text))))
+        (error "expected a single-line window title"))
+      (option 'title text))
+    (define (size width height)
+      (unless (and (exact-integer? width) (positive? width)
+                   (exact-integer? height) (positive? height))
+        (error "expected positive window dimensions"))
+      (option 'size (string-append (number->string width) " " (number->string height))))
+    (define (output-mode mode)
+      (unless (memq mode '(offscreen onscreen)) (error "unknown output mode" mode))
+      (option 'mode mode))
+    (define (coordinate-system axes)
+      (unless (memq axes '(z-up y-up-left)) (error "unsupported coordinate system" axes))
+      (option 'axes axes))
+    (define (borrow-host host)
+      (unless host (error "expected an existing ShowBase"))
+      (option 'borrow host))
+
+    (define-record-type <application>
+      (new-app options state host scene page task subscriptions paused stopped dispatching stepping failure)
+      application?
+      (options options set-options!)
+      (state state set-state!)
+      (host host-of set-host!)
+      (scene scene-of set-scene!)
+      (page page-of set-page!)
+      (task task-of set-task!)
+      (subscriptions subscriptions set-subscriptions!)
+      (paused paused? set-paused-state!)
+      (stopped stopped? stop!)
+      (dispatching dispatching? set-dispatching!)
+      (stepping stepping? set-stepping!)
+      (failure failure-of set-failure!))
+
+    (define (make-application . settings)
+      (let ((config '()))
+        (for-each
+          (lambda (setting)
+            (unless (option? setting) (error "unknown application option" setting))
+            (let ((key (option-name setting)))
+              (when (assq key config) (error "duplicate application option" key))
+              (set! config (cons (cons key (option-value setting)) config))))
+          settings)
+        (when (and (assq 'borrow config)
+                   (or (assq 'size config) (assq 'title config) (assq 'mode config)))
+          (error "borrowed host owns its window settings"))
+        (new-app config 'new #f #f #f #f '() #f #f #f #f #f)))
+
+    (define (setting app name fallback)
+      (let ((item (assq name (options app))))
+        (if item (cdr item) fallback)))
+    (define (require-open app)
+      (unless (eq? 'open (state app)) (error "application is not open")))
+    (define (application-host app) (require-open app) (host-of app))
+    (define (application-scene app) (require-open app) (scene-of app))
+    (define (application-output app) (attribute-ref (application-host app) 'win))
+    (define (application-camera app) (attribute-ref (application-host app) 'camera))
+    (define (application-lens app)
+      (call-method (attribute-ref (application-host app) 'camNode) 'get-lens))
+    (define (set-paused! app value)
+      (require-open app)
+      (unless (boolean? value) (error "expected a pause flag"))
+      (set-paused-state! app value))
+    (define (request-stop! app) (require-open app) (stop! app #t))
+
+    ;; The list changes only on registration and cancellation. Clearing
+    ;; a slot also cancels it in a dispatch already walking the old list.
+    (define-record-type <subscription>
+      (subscribe always callback) subscription?
+      (always always?) (callback callback set-callback!))
+    (define (register! app always proc)
+      (require-open app)
+      (unless (procedure? proc) (error "expected a frame procedure"))
+      (let ((entry (subscribe always proc)))
+        (set-subscriptions! app (append (subscriptions app) (list entry)))
+        (lambda ()
+          (when (callback entry)
+            (set-callback! entry #f)
+            (set-subscriptions! app (filter callback (subscriptions app)))))))
+    (define (on-frame! app proc) (register! app #t proc))
+    (define (on-update! app proc) (register! app #f proc))
+
+    (define (advance! app seconds)
+      (require-open app)
+      (unless (and (real? seconds) (finite? seconds) (>= seconds 0))
+        (error "expected finite nonnegative seconds" seconds))
+      (when (dispatching? app) (error "recursive frame dispatch"))
+      (dynamic-wind
+        (lambda () (set-dispatching! app #t))
+        (lambda ()
+          (for-each
+            (lambda (entry)
+              (when (and (callback entry) (not (stopped? app))
+                         (or (always? entry) (not (paused? app))))
+                ((callback entry) seconds)))
+            (subscriptions app)))
+        (lambda () (set-dispatching! app #f))))
+
+    (define (step! app)
+      (require-open app)
+      (when (setting app 'borrow #f) (error "only the host may step Panda"))
+      (when (or (stepping? app) (dispatching? app)) (error "recursive application step"))
+      (unless (stopped? app)
+        (dynamic-wind
+          (lambda () (set-stepping! app #t))
+          (lambda ()
+            (call-method (attribute-ref (host-of app) 'taskMgr) 'step)
+            (let ((failure (failure-of app)))
+              (when failure
+                (set-failure! app #f)
+                (raise (car failure)))))
+          (lambda () (set-stepping! app #f)))))
+    (define (run! app)
+      (require-open app)
+      (let loop () (unless (stopped? app) (step! app) (loop))))
+
+    ;; Delay Panda imports until opening. Scope startup overrides to the
+    ;; owned session so later hosts can choose their own configuration.
+    (define (core name) (attribute-ref (import-module "panda3d.core") name))
+    (define (start-host! app)
+      (let ((builtins (import-module "builtins")))
+        (when (hasattr builtins "base") (error "ShowBase already exists, use borrow-host"))
+        (set-page! app
+          ((core 'loadPrcFileData) "bamboo"
+           (str (string-append "window-title " (setting app 'title "Bamboo")
+                               "\nwin-size " (setting app 'size "800 600")
+                               "\ncoordinate-system " (symbol->string (setting app 'axes 'z-up))))))
+        (let ((constructor (attribute-ref (import-module "direct.showbase.ShowBase") 'ShowBase)))
+          (guard (failure
+                   (else
+                     (when (hasattr builtins "base") (set-host! app (attribute-ref builtins 'base)))
+                     (raise failure)))
+            (set-host! app
+              (call/kw constructor (windowType (str (symbol->string (setting app 'mode 'onscreen))))))))
+        (call-method (host-of app) 'disable-mouse)
+        ;; A close event should return from run! and allow Scheme cleanup.
+        (attribute-set! (host-of app) 'finalizeExit (lambda () (request-stop! app)))))
+
+    (define (validate-axes! app)
+      (let ((axes (setting app 'axes (if (setting app 'borrow #f) #f 'z-up))))
+        (when (and axes (not (= ((core 'getDefaultCoordinateSystem))
+                                (core (if (eq? axes 'z-up) 'CS-zup-right 'CS-yup-left)))))
+          (error "incompatible host coordinate system" axes))))
+
+    (define (open-application! app)
+      (unless (eq? (state app) 'new) (error "application already opened or closed"))
+      (let ((borrowed (setting app 'borrow #f)))
+        (set-state! app 'opening)
+        (guard (failure (else (close-application! app) (raise failure)))
+          (if borrowed (set-host! app borrowed) (start-host! app))
+          (validate-axes! app)
+          (let ((host (host-of app)))
+            (when (none? (attribute-ref host 'win)) (error "host has no graphics output"))
+            (set-scene! app (make-scene (attribute-ref host 'render) "bamboo"))
+            (unless borrowed
+              ;; After Panda input events and before the normal draw task.
+              (let ((clock (attribute-ref (attribute-ref host 'taskMgr) 'globalClock)))
+                (set-task! app
+                  (call-method (attribute-ref host 'taskMgr) 'add
+                    (lambda (task)
+                      ;; Panda removes a task that raises. Report the error
+                      ;; from step! once control returns to Scheme.
+                      (guard (e (else (set-failure! app (list e))))
+                        (advance! app (call-method clock 'get-dt)))
+                      (attribute-ref task 'cont))
+                    "bamboo-update" 0)))))
+          (set-state! app 'open)
+          app)))
+
+    (define (close-application! app)
+      (when (or (dispatching? app) (stepping? app))
+        (error "use request-stop! during a frame"))
+      (unless (memq (state app) '(closing closed))
+        (let ((errors '()))
+          (define (attempt proc)
+            (guard (e (else (set! errors (cons e errors)))) (proc)))
+          (set-state! app 'closing)
+          (for-each (lambda (entry) (set-callback! entry #f)) (subscriptions app))
+          (set-subscriptions! app '())
+          (when (task-of app) (attempt (lambda () (call-method (task-of app) 'remove))))
+          (when (scene-of app) (attempt (lambda () (dispose! (scene-of app)))))
+          (when (and (host-of app) (not (setting app 'borrow #f)))
+            (attempt (lambda () (call-method (host-of app) 'destroy))))
+          (when (page-of app) (attempt (lambda () ((core 'unloadPrcFile) (page-of app)))))
+          (set-options! app '())
+          (set-failure! app #f)
+          (set-host! app #f)
+          (set-task! app #f)
+          (set-scene! app #f)
+          (set-page! app #f)
+          (set-state! app 'closed)
+          (unless (null? errors) (error "application cleanup failed" (reverse errors))))))))

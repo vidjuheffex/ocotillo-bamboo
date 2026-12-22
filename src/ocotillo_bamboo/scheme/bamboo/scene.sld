@@ -1,0 +1,41 @@
+(define-library (bamboo scene)
+  (export make-scene scene? scene-root scene-disposed? on-dispose! dispose!
+          attach-node! remove-node!)
+  (import (scheme base) (ocotillo python))
+  (begin
+    ;; A false cleanup list marks a closed scene, even during cleanup.
+    (define-record-type <scene>
+      (new-scene root cleanups) scene?
+      (root scene-root)
+      (cleanups scene-cleanups set-scene-cleanups!))
+
+    (define (attach-node! parent name)
+      (when (call-method parent 'is-empty) (error "empty parent" name))
+      (call-method parent 'attach-new-node (str name)))
+
+    (define (remove-node! node)
+      (unless (call-method node 'is-empty)
+        (call-method node 'remove-node)))
+
+    (define (make-scene parent name)
+      (new-scene (attach-node! parent name) '()))
+
+    (define (scene-disposed? scene)
+      (not (scene-cleanups scene)))
+
+    (define (on-dispose! scene cleanup)
+      (when (scene-disposed? scene) (error "scene already disposed"))
+      (unless (procedure? cleanup) (error "expected a cleanup procedure" cleanup))
+      (set-scene-cleanups! scene (cons cleanup (scene-cleanups scene))))
+
+    (define (dispose! scene)
+      (let ((pending (scene-cleanups scene)) (failures '()))
+        (define (attempt! action)
+          (guard (reason (else (set! failures (cons reason failures))))
+            (action)))
+        (when pending
+          (set-scene-cleanups! scene #f)
+          (for-each attempt! pending)
+          (attempt! (lambda () (remove-node! (scene-root scene))))
+          (unless (null? failures)
+            (error "scene cleanup failed" (reverse failures))))))))

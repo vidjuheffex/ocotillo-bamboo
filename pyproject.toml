@@ -1,0 +1,30 @@
+[project]
+name = "ocotillo-bamboo"
+version = "0.1.0"
+description = "Packed Panda3D geometry, render state and scene ownership for Ocotillo Scheme"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.12,<3.15"
+dependencies = ["ocotillo-scheme>=0.15.1"]
+
+[project.optional-dependencies]
+desktop = ["panda3d==1.10.16"]
+
+[project.urls]
+Documentation = "https://vidjuheffex.github.io/ocotillo-bamboo/"
+Changelog = "https://github.com/vidjuheffex/ocotillo-bamboo/blob/main/CHANGELOG.md"
+Repository = "https://github.com/vidjuheffex/ocotillo-bamboo"
+
+[project.entry-points."ocotillo.library_sources"]
+bamboo = "ocotillo_bamboo.scheme"
+
+[tool.ocotillo]
+library-path = ["src/ocotillo_bamboo/scheme"]
+
+[build-system]
+requires = ["uv_build>=0.12,<0.13"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+namespace = true

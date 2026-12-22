@@ -1,0 +1,85 @@
+# Migration and measurement
+
+## Current status
+
+The [first geometry implementation](geometry.md) runs inside Bamboo.
+[Paired synthetic grids](benchmarks.md) exercise packing, attachment, removal
+and offscreen parity. Four [Walk West terrain packets](benchmarks.md#walk-west-terrain) now
+match under a common diagnostic shader. The standalone [showcase](showcase.md)
+uses the real ground, plant, water and sun depth shaders. Its
+[application](application.md) drives desktop and offscreen frames.
+The [lighting API](rendering.md#lights-and-shadows) now drives showcase lights
+without changing their parent or shader policy. A separate OpenGL two-pass test
+captures and samples a [scene-owned target](rendering.md#offscreen-render-targets).
+Targets are fixed-size; no resize or full postprocessing migration is claimed.
+A separate browser probe verifies explicit stepping. Full gameplay render passes,
+a game timing budget and permission to modify the game are still outstanding.
+
+## Milestones
+
+| Stage | Change | Evidence needed to advance |
+| --- | --- | --- |
+| 0. Review | Review the [inventory](audit.md) and [API proposal](architecture.md). Freeze a reproducible game revision and representative inputs. | Agreement on the host boundary and acceptance criteria. Record a fresh baseline before editing a game. |
+| 1. Static mesh | Validate packed input, produce a Geom and attach it under an existing parent. Release it deterministically. | Compare channels, counts, winding, bounds, render state and a fixed-camera image against the existing path. Reject invalid packets cleanly. A repeated install/remove cycle must return to steady live counts. |
+| 2. Embedded terrain | With permission, route one Walk West ground surface through a selectable installer. Expand to previews, water, grass, plant tiles and shader variants one at a time. | Match terrain contacts, shadow masks, reflections, fades and rebase behavior. Compare the same replay and walk on both installers. Retain the old installer as a rollback until acceptance. |
+| 3. Application and rendering | Add an owned native host and a page-driven host. Move output, cameras, lights, shaders, input collection and frame phases behind explicit arguments. | One draw per step. Pass offscreen startup, resize, fullscreen, capture loss, shader reload, browser worker recovery and clean shutdown. Keep a working game entry point throughout. |
+| 4. Interaction and audio | Replace the controller and voice wrappers independently. Expose ray queries where needed. Keep movement, animation and the sound mix in the game. | Compare recorded walking, jumping, crouching, swimming, sailing, sprint, grip, pause and mute traces. Recheck actual obstacles and clear space. |
+| 5. UI and removal | Replace quads, fonts, overlays, console and studio dependencies. Migrate browser probes and packaging last. | Compare the same screen layouts, text selection, developer shortcuts, controller flow and region counts. Run native and full browser regressions before removing Ursina and its unused dependencies. |
+
+Each step must be reversible without changing generated data, seed, camera
+or save format. If a comparison fails, keep the previous path active,
+record the smallest mismatch and add a regression test before the fix.
+Revisit whether the thin mesh library alone solves the measured problem
+before investing in a standalone application.
+
+## Existing evidence
+
+[Walk West's performance log](https://github.com/vidjuheffex/walk-west/blob/a82085cf60e1be5cfcb08504719a407ac9dd5e1e/docs/development.md#measuring-performance)
+reports a past reduction in installation time for a chunk with a water
+stage from 3.9–4.1 ms to 0.7–0.8 ms after moving packing to the worker.
+Another profile records 10.5–10.6 ms of drawing per frame, including
+6.2 ms for ground. These historical observations concern different
+experiments. They motivate separate CPU and draw measurements. The
+synthetic measurements are separate. No new game timings were collected.
+
+## Reproduction protocol
+
+1. Record both revisions, dirty state, seed, OS, CPU, GPU, driver, Python,
+   Ocotillo, Panda build, worker count, model cache, output, resolution,
+   shader profile and streaming mode. Warm compilation separately and
+   record cold launches too. Compare like configurations on one machine.
+2. Replay identical worker outputs for a grid, an irregular surface, water
+   with flow, grass and a shared plant tile. Record bytes and index counts.
+   Time format setup, validation, conversion, copy, state binding, graph
+   attachment, first draw and retirement separately. Include small and
+   large batches, empty inputs and eviction with late jobs. Keep worker
+   generation outside the replay timer.
+3. Vary the number of static nodes with a fixed callback count, then vary
+   the registered count with fixed geometry. Measure idle callback time,
+   allocations, live nodes, tasks, textures, process memory and GPU memory
+   where available. Check after warm-up and repeated install/evict cycles.
+   Distinguish caches that stabilize from retained owners that grow.
+4. From Walk West use `uv run --frozen ocotillo tools/perf.scm walk`.
+   Run at least three alternating baseline/candidate pairs. Match seed 4242,
+   1210 × 786 offscreen, vsync off, null audio, clear weather, 10:00 and
+   normal workers. Stand for 8 s, travel 480 m north at 5 m/s, return
+   at 10 m/s and settle for 16 s. Keep the graph setting fixed.
+5. Keep each run's `summary.json` and chronological `frames.json`.
+   Report launch-to-control, scene setup, phase median, p95, p99, worst
+   frame, shares above 16.67 and 33.33 ms, queued jobs and full-detail
+   readiness at the crossing and three chunks ahead for all 15 crossings
+   per leg. Check windowed presentation separately from offscreen submission.
+6. For the page, record compressed transfer bytes by asset, cold and warm
+   time to first draw and control, worker availability, frame tails, memory
+   and audio activation. Run the [browser checks](https://github.com/vidjuheffex/walk-west/blob/main/docs/browser.md)
+   with and without worker support. Keep software-rendered CI results
+   separate from hardware timings.
+
+## How to decide
+
+Require unchanged rendering, contact and readiness before interpreting a
+speedup. Report every paired result and the observed baseline spread.
+Investigate regressions in tail latency or memory even when medians improve.
+If gains fit inside that spread, report an inconclusive result. A simpler
+lifecycle may still be worthwhile, but any performance cost needs explicit
+review. Do not credit faster terrain generation to a renderer change.

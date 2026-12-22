@@ -1,0 +1,138 @@
+;; A small still life with one shared stem segment and one shared leaf.
+;; The same Bamboo application can open a window or render a still.
+(import (scheme base) (scheme inexact) (scheme write)
+        (scheme vector f32) (scheme vector u32)
+        (ocotillo python) (only sys argv)
+        (bamboo application) (bamboo camera)
+        (only panda3d.core Filename OrthographicLens loadPrcFileData)
+        (bamboo) (bamboo mesh) (bamboo material) (bamboo texture) (bamboo shader))
+
+(define glaze? (member "--glaze" (vector->list argv)))
+(define window? (member "--window" (vector->list argv)))
+(loadPrcFileData "" "audio-library-name null")
+(cond (glaze? (loadPrcFileData "" "gl-version 3 2\nback-buffers 0"))
+      ((not window?) (loadPrcFileData "" "load-display p3tinydisplay")))
+(define output (if glaze? "dist/glaze.png" "dist/bamboo.png"))
+(define app (make-application (size 960 800)
+                              (output-mode (if window? 'onscreen 'offscreen))))
+(define root #f)
+(define (tint rgb shade)
+  (append (map (lambda (x) (min 1.0 (* x shade))) rgb) '(1.0)))
+
+;; Revolve a profile of (height radius color) rings around Z. Duplicate
+;; the edges between facets so the baked lighting stays crisp.
+(define (lathe sides profile)
+  (define xyz '())
+  (define rgba '())
+  (define faces '())
+  (define base 0)
+  (define step (/ 6.283185307179586 sides))
+  (define (point row angle)
+    (let ((r (cadr row)))
+      (list (* r (cos angle)) (* r (sin angle)) (car row))))
+  (do ((i 0 (+ i 1))) ((= i sides))
+    (let* ((a (* i step)) (b (+ a step))
+           (shade (+ 0.81 (* 0.19 (cos (+ a (* 0.5 step) 2.45))))))
+      (let loop ((rows profile))
+        (when (pair? (cdr rows))
+          (let ((lo (car rows)) (hi (cadr rows)))
+            (set! xyz (cons (append (point lo a) (point lo b) (point hi b) (point hi a)) xyz))
+            (let ((low (tint (car (cddr lo)) shade)) (high (tint (car (cddr hi)) shade)))
+              (set! rgba (cons (append low low high high) rgba)))
+            (set! faces (cons (list base (+ base 1) (+ base 2) base (+ base 2) (+ base 3)) faces))
+            (set! base (+ base 4)))
+          (loop (cdr rows))))))
+  (make-geometry (list->f32vector (apply append (reverse xyz)))
+                 (list->u32vector (apply append (reverse faces)))
+                 (mesh-colors (list->f32vector (apply append (reverse rgba))))))
+
+(define (place parent name shape x y z)
+  (let ((path (attach-geometry! parent name shape)))
+    (set-position! path x y z)
+    path))
+
+(define segment
+  (lathe 10 '((0.0 0.094 (0.19 0.40 0.25))
+              (0.05 0.088 (0.39 0.67 0.29))
+              (0.60 0.095 (0.57 0.77 0.32))
+              (0.62 0.108 (0.79 0.85 0.39))
+              (0.65 0.108 (0.53 0.70 0.29))
+              (0.67 0.094 (0.18 0.39 0.24))
+              (0.67 0.0 (0.67 0.76 0.36)))))
+(define leaf
+  (make-geometry
+    (f32vector 0.0 0.0 0.0   0.45 0.03 -0.07   0.40 -0.06 0.07
+               0.44 0.04 0.18   1.0 0.0 -0.05)
+    (u32vector 0 1 2  0 2 3  2 1 4  3 2 4)
+    (mesh-colors
+      (f32vector 0.07 0.24 0.21 1.0  0.09 0.34 0.25 1.0  0.23 0.55 0.31 1.0
+                 0.59 0.76 0.32 1.0  0.16 0.42 0.22 1.0))))
+
+(define (sprig stem height side scale)
+  (let ((branch (attach-node! stem "sprig")))
+    (set-position! branch 0.0 0.0 height)
+    (set-hpr! branch (if (negative? side) 180 0) 0 0)
+    (set-scale! branch scale scale scale)
+    (for-each
+      (lambda (angle yaw length)
+        (let ((blade (place branch "leaf" leaf 0.0 0.0 0.0)))
+          (set-hpr! blade yaw 0 angle)
+          (set-scale! blade length 1.0 1.0)
+          (call-method blade 'set-two-sided #t)))
+      '(-53 -18 19) '(22 -12 10) '(0.82 1.02 0.76))))
+
+(define (stalk x y lean count side)
+  (let ((stem (attach-node! root "stem")))
+    (set-position! stem x y 0.20)
+    (set-hpr! stem 0 0 lean)
+    (do ((i 0 (+ i 1))) ((= i count))
+      (place stem "joint" segment 0.0 0.0 (* i 0.67)))
+    (sprig stem (* (- count 1) 0.67) side 0.95)
+    (sprig stem (* (- count 2) 0.67) (- side) 0.65)))
+
+(include "glaze.scm")
+
+(define (compose!)
+  (set! root (scene-root (application-scene app)))
+  (call-method (application-host app) 'set-background-color 0.97 0.95 0.89)
+  (let ((lens (OrthographicLens)) (camera (application-camera app)))
+    (call-method lens 'set-film-size 6.0 5.0)
+    (call-method (attribute-ref (application-host app) 'camNode) 'set-lens lens)
+    (call-method camera 'set-pos 2.6 -14.0 6.4)
+    (look-at! camera 0.0 0.0 1.55))
+  (let ((shadow (place root "shadow"
+                  (lathe 40 '((0.0 1.0 (0.86 0.82 0.74)) (0.0 0.0 (0.78 0.72 0.60))))
+                  0.25 0.10 -0.59)))
+    (call-method shadow 'set-color 0.84 0.80 0.71 1.0)
+    (set-scale! shadow 1.38 0.91 1.0))
+  (place root "bowl"
+    (lathe 32 '((-0.58 0.54 (0.12 0.21 0.22))
+                (-0.48 0.56 (0.16 0.30 0.30))
+                (-0.46 0.67 (0.80 0.38 0.20))
+                (-0.22 0.90 (0.96 0.49 0.25))
+                (0.13 1.01 (1.0 0.65 0.36))
+                (0.16 1.06 (0.91 0.40 0.19))
+                (0.25 1.06 (1.0 0.62 0.32))
+                (0.25 0.94 (1.0 0.78 0.51))
+                (0.20 0.94 (0.48 0.24 0.16))
+                (0.20 0.0 (0.21 0.15 0.13))))
+    0.0 0.0 0.0)
+  (when glaze?
+    (glaze! (call-method root 'find "bowl") (call-method (application-output app) 'get-gsg)))
+  (stalk -0.37 0.0 -13 4 -1)
+  (stalk 0.02 0.25 2 5 1)
+  (stalk 0.44 -0.15 17 3 1)
+  (sprig root 0.61 -1 0.53))
+
+(dynamic-wind
+  (lambda () (open-application! app))
+  (lambda ()
+    (compose!)
+    (if window?
+        (run! app)
+        (begin
+          (call-method (attribute-ref (application-host app) 'graphicsEngine) 'render-frame)
+          (unless (call-method (application-output app) 'save-screenshot (Filename output))
+            (error "could not save" output))
+          (display "Saved ") (display output) (newline))))
+  (lambda () (close-application! app)))

@@ -1,0 +1,38 @@
+(define-library (bamboo camera)
+  (export set-perspective! look-at! orbit-camera!)
+  (import (scheme base) (scheme inexact) (ocotillo python) (only importlib import-module))
+  (begin
+    (define (number! n)
+      (unless (and (real? n) (finite? n)) (error "expected a finite camera coordinate" n)))
+
+    (define (set-perspective! lens fov near far)
+      (for-each number! (list fov near far))
+      (unless (and (call-method lens 'is-perspective) (< 0 fov 180) (< 0 near far))
+        (error "expected a perspective lens, valid field of view and clip range"))
+      (call-method lens 'set-near-far near far)
+      (call-method lens 'set-fov fov))
+
+    (define (look-at! camera x y z)
+      (for-each number! (list x y z))
+      (call-method camera 'look-at x y z))
+
+    ;; Zero azimuth looks along the host's forward axis. Positive angles
+    ;; move the eye towards +X. The target is in the camera parent's space.
+    (define (orbit-camera! camera x y z azimuth elevation radius)
+      (for-each number! (list x y z azimuth elevation radius))
+      (unless (and (positive? radius) (< -90 elevation 90))
+        (error "expected positive radius and elevation between the poles"))
+      (let* ((core (import-module "panda3d.core"))
+             (axes ((attribute-ref core 'getDefaultCoordinateSystem)))
+             (radians (/ (acos -1.0) 180.0))
+             (angle (* radians azimuth)) (pitch (* radians elevation))
+             (horizontal (* radius (cos pitch)))
+             (east (* horizontal (sin angle)))
+             (south (* horizontal (cos angle)))
+             (height (* radius (sin pitch))))
+        (cond ((= axes (attribute-ref core 'CS-yup-left))
+               (call-method camera 'set-pos (+ x east) (+ y height) (- z south)))
+              ((= axes (attribute-ref core 'CS-zup-right))
+               (call-method camera 'set-pos (+ x east) (- y south) (+ z height)))
+              (else (error "unsupported orbit axes")))
+        (look-at! camera x y z)))))

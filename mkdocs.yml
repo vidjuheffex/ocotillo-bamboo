@@ -1,0 +1,36 @@
+site_name: Ocotillo Bamboo
+site_url: https://vidjuheffex.github.io/ocotillo-bamboo/
+site_dir: web/dist
+repo_url: https://github.com/vidjuheffex/ocotillo-bamboo
+theme:
+  name: null
+  custom_dir: web/doc_theme
+  static_templates: [404.html]
+extra:
+  ocotillo_url: https://vidjuheffex.github.io/ocotillo/docs/
+plugins:
+  - search:
+      min_search_length: 1
+markdown_extensions:
+  - fenced_code
+  - attr_list
+  - tables
+validation:
+  links:
+    anchors: warn
+nav:
+  - Home: index.md
+  - Search: search.md
+  - Using Bamboo:
+      - Application, camera and keyboard: application.md
+      - Geometry and scenes: geometry.md
+      - Materials, shaders, lights and targets: rendering.md
+      - Riverbank showcase: showcase.md
+      - Mesh benchmarks: benchmarks.md
+  - Design:
+      - Walk West audit: audit.md
+      - Architecture and API: architecture.md
+      - Migration and measurement: migration.md
+  - Development:
+      - Testing and releases: development.md
+      - Credits: credits.md

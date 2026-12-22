@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Search · {{ config.site_name }}{% endblock %}
+{% block content %}
+{{ page.content }}
+<label for="mkdocs-search-query">Search for a Scheme identifier or topic</label>
+<input id="mkdocs-search-query" type="search" autofocus placeholder="e.g. packed mesh">
+<div id="mkdocs-search-results" aria-live="polite">Loading search index…</div>
+<noscript>Enable JavaScript to search, or browse the design proposal.</noscript>
+{% endblock %}
+{% block scripts %}
+<script>var base_url = {{ base_url | tojson }}; var min_search_length = 0;</script>
+<script src="{{ 'search/main.js' | url }}"></script>
+{% endblock %}
