@@ -1,7 +1,7 @@
 ;; The same program must import Bamboo from a checkout and a wheel.
 (import (scheme base) (scheme process-context) (srfi 64)
         (only sys modules) (only operator contains)
-        (bamboo))
+        (bamboo) (bamboo collision) (bamboo audio) (bamboo pointer))
 
 (test-begin "bamboo import")
 (define results (test-runner-current))

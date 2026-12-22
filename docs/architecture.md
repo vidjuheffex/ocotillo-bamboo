@@ -155,7 +155,13 @@ The page retains the context, steps once per callback, handles canvas
 resizes, resets elapsed time on resume and cancels callbacks on disposal.
 A synchronous `dynamic-wind` around scheduling would close the app too
 early. A browser startup callback should return a cleanup procedure to the
-page. Resolve asset paths against a manifest, fetch and decode asynchronously
+page. The explicit [checkout page driver](application.md#explicit-browser-page-driver)
+implements scheduling, visibility suspension, clock reset, disposal and explicit
+CSS resize measurement/native-readiness callbacks. It uses the verified WebGL
+one-backing-pixel-per-CSS-pixel policy, not automatic high-DPI scaling. Only a
+page-selected lens/callback receives aspect changes; fixed-size render targets
+remain owner-managed. It does not take over the remaining page policy.
+Resolve asset paths against a manifest, fetch and decode asynchronously
 and ignore late completions after close. Unlock audio and request pointer
 capture during an eligible user gesture. Allow muted playback and loss of
 capture. Test focus, fullscreen and re-entry.

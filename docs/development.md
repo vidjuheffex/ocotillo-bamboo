@@ -12,10 +12,11 @@ The bare import check needs no graphics libraries.
 
 | Command | Result |
 | --- | --- |
-| `make test` | Run each `tests/test_*.scm` with Ocotillo and SRFI 64 in its own process |
+| `make test` | Run deterministic Node browser-driver tests, then each `tests/test_*.scm` with Ocotillo and SRFI 64 in its own process |
 | `make demo` | Render the [demo](geometry.md) into `dist/bamboo.png` |
 | `make glaze` | Render the [textured bowl](rendering.md) with desktop OpenGL |
 | `make check-render` | Exercise actual OpenGL shader compilation, uniforms, reload failure and two-pass render-target capture/sampling |
+| `make check-audio` | Opt in to an OpenAL lifecycle probe with generated PCM silence and gain zero; no audible-output claim |
 | `make benchmark-terrain` | [Compare Walk West meshes](benchmarks.md#walk-west-terrain) in a temporary snapshot |
 | `make showcase` | Open the [riverbank showcase](showcase.md) and its terminal REPL |
 | `make check-showcase` | Compare two desktop views with Ursina and stress chunk retirement |
@@ -26,6 +27,66 @@ The bare import check needs no graphics libraries.
 | `make dist` | Build a source archive and a wheel from that archive in `dist` |
 | `make check-wheel` | Rebuild, test the bare import and all desktop suites in isolated wheel environments outside the checkout |
 | `make check` | Run the tests, documentation build and installed wheel check |
+
+Node.js is required for `make test`/`make check`. Run just the deterministic page
+scheduler tests with `node --test tests/test_browser_driver.mjs`; no browser or
+external runtime is needed. They cover async overlap, stale delivery, hidden
+startup, visibility transitions, dispose during dispatch and failure cleanup.
+Resize cases cover duplicate suppression, invalid/zero sizes, readiness retries,
+async serialization, recovery clock reset and disposal during native acknowledgement.
+`make check-browser` checks actual WebGL output and screenshot sizes at CSS
+64×64 then 96×48, explicitly selected lens aspect and zero-size recovery using
+headless Chromium/SwiftShader. Its default emulated device DPR is 2; repeat with
+`BAMBOO_DPR=1 make check-browser` for DPR 1. The local Panda WebGL wheel uses one
+backing pixel per whole CSS pixel at both ratios, not high-DPI rendering. See the
+[resize contract](application.md#explicit-canvas-resizing). Existing runtime and
+browser dependencies are used read-only; this probe does not validate arbitrary
+browser/backend versions, fullscreen, real monitor-DPR transitions or hardware
+rendering.
+`tests/test_application.scm` independently checks the actual Panda clock baseline,
+reset notification and next-step dt after a synthetic inactive gap. The installed
+wheel suites cover that Scheme API; the checkout JS adapter is not in the wheel.
+
+`make check-pointer` (exactly: `uv run --locked --extra desktop ocotillo tests/pointer.scm`)
+is an **interactive opt-in**, excluded from `make check` and wheel suites. It opens
+an onscreen window; only pressing C requests relative capture and hides the cursor.
+R releases, Q quits; focus the window yourself. It never warps the pointer or
+simulates input. Before constructing the coordinator the probe, as host owner,
+explicitly requests only absolute mouse mode and a visible cursor. It steps
+until both actual fields are specified and match and neither controlled field
+is pending, bounded by 300 steps or five monotonic seconds (whichever comes
+first, checked between steps). It prints actual/pending startup snapshots;
+`BASELINE READY` and `COORDINATOR READY` are **not capture validation**. Timeout
+or startup failure reports `NOT VALIDATED`, closes the owned application and
+exits nonzero; record the diagnostic and OS/Panda/backend before retrying.
+No readiness loop can interrupt a native call that itself blocks.
+
+A user-run Cocoa attempt failed at the original immediate constructor handoff
+with an unsettled-baseline error. After correction the user reported the native
+pointer probe **“works great”**. This is a positive user-run result, not evidence
+that every focus, reacquisition, pending-release and teardown criterion below
+was individually exercised. No autonomous desktop interaction was performed.
+
+On a permitted desktop run record OS, Panda version and display backend. Check
+pending-to-captured (or bounded unconfirmed on unsupported backends), actual
+cursor visibility and confinement, movement signs/scale and continuous movement
+past screen edges, no repeated/stale motion while stationary, C then immediate R
+before acknowledgement, repeated capture/release, focus loss while moving, focus
+recovery without automatic recapture, explicit C reacquisition with zero initial
+sample, R baseline restoration and Q/close while pending. Confirm other window
+properties and host listeners survive in an embedding. Log unsupported/denied
+results as NOT VALIDATED, not a passing native capture test. Doubles cannot prove
+OS acknowledgement, relative movement, cursor behavior or asynchronous teardown.
+
+`make check-audio` runs separately from `make check` and headless wheel tests.
+It requires a real OpenAL backend, uses only generated silence at gain zero,
+and exits 77 with `SKIP / NOT VALIDATED` if initialization falls back to null.
+To exercise that rejection without changing system settings, run
+`ALSOFT_DRIVERS=bamboo-unavailable uv run --locked --extra desktop ocotillo tests/audio.scm`;
+expect exit 77, not success. The probe keeps Panda audio logging at `info`:
+Panda 1.10.16 debug initialization queries OpenAL strings even after a failed
+device open; the forced-unavailable run crashed with debug logging on this
+machine, but returned the expected null-fallback/exit-77 result at `info`.
 
 `make check-render` and `make glaze` need a working offscreen OpenGL
 3.2 context. They run separately from the windowless CI suite. Expect

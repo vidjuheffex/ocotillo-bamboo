@@ -100,8 +100,20 @@ its local Pyodide runtime, Python archive and Panda3D WebAssembly wheel,
 plus its Playwright dependency and Chromium installation. The test reads
 those files through Playwright routes, compiles Bamboo locally, and runs
 `tests/browser.scm` on a fresh page. No game assets or game code are loaded.
-The probe uses GLSL ES 3.00, verifies a textured triangle, changes a tint
-and disposes the scene. It checks one callback per step and closes
-the application. All three pixel checks passed on headless Chromium
-with SwiftShader. Porting the desktop river shaders and testing hardware
-WebGL drivers remain separate work.
+Set `WALK_WEST` to an alternate checkout root if needed; external dependencies
+are read-only. The probe uses the explicit [page driver](application.md#explicit-browser-page-driver)
+and cooperative runtime entry. Startup returns with a live app and zero frames;
+three delivered RAFs verify a GLSL ES 3.00 textured triangle, a changed tint and
+a disposed scene. An asynchronous dispatch delay checks cooperative lifetime.
+A suspend/resume injects a deterministic two-minute gap into the actual Panda
+clock, then asserts its baseline and next native dt were reset (not clamped).
+Disposal during the third callback closes after dispatch, and two later browser
+frames must not step. Visibility behavior and stale deliveries are additionally
+covered by deterministic Node tests, not real tab/background automation.
+
+These checks passed on headless Chromium **159.0.8154.6**, SwiftShader,
+`WebGLGraphicsPipe` / `WebGLGraphicsWindow`, with the local Panda3D 1.11.0
+WebAssembly wheel. This is software-rendered lifecycle/pixel evidence, not a
+hardware performance result. Porting desktop river shaders, real visibility/
+focus policy, resizing, fullscreen, pointer lock and audio activation remain
+separate work.

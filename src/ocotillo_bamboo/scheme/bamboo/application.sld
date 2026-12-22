@@ -2,7 +2,8 @@
   (export make-application title size output-mode coordinate-system borrow-host
           open-application! close-application! application-host application-scene
           application-output application-camera application-lens
-          on-update! on-frame! set-paused! advance! request-stop! step! run!)
+          on-update! on-frame! set-paused! advance! request-stop! step! run!
+          reset-elapsed-time!)
   (import (scheme base) (scheme inexact) (only (srfi 1) filter)
           (srfi 177) (ocotillo python) (only importlib import-module)
           (only builtins hasattr) (bamboo scene))
@@ -128,6 +129,21 @@
     (define (run! app)
       (require-open app)
       (let loop () (unless (stopped? app) (step! app) (loop))))
+
+    ;; Match TaskManager.run's reset after a long pause. The task clock, not
+    ;; a browser timestamp or a capped callback dt, owns elapsed time.
+    (define (reset-elapsed-time! app)
+      (require-open app)
+      (when (setting app 'borrow #f) (error "only the host may reset Panda's clock"))
+      (when (or (stepping? app) (dispatching? app))
+        (error "cannot reset elapsed time during a frame"))
+      (let* ((host (host-of app))
+             (clock (attribute-ref (attribute-ref host 'taskMgr) 'globalClock))
+             (time (call-method clock 'get-frame-time))
+             (delta (- time (call-method clock 'get-real-time))))
+        (call-method clock 'set-real-time time)
+        (call-method (attribute-ref host 'messenger) 'send
+          "resetClock" (list->python-list (list delta)))))
 
     ;; Delay Panda imports until opening. Scope startup overrides to the
     ;; owned session so later hosts can choose their own configuration.

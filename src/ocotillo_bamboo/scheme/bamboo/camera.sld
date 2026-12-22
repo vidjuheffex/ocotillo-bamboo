@@ -1,9 +1,16 @@
 (define-library (bamboo camera)
-  (export set-perspective! look-at! orbit-camera!)
+  (export set-perspective! set-aspect! look-at! orbit-camera!)
   (import (scheme base) (scheme inexact) (ocotillo python) (only importlib import-module))
   (begin
     (define (number! n)
       (unless (and (real? n) (finite? n)) (error "expected a finite camera coordinate" n)))
+
+    ;; The caller explicitly selects and has authority over this lens.
+    (define (set-aspect! lens width height)
+      (unless (and (exact-integer? width) (exact-integer? height)
+                   (< 0 width 2147483648) (< 0 height 2147483648))
+        (error "expected positive native pixel dimensions" width height))
+      (call-method lens 'set-aspect-ratio (/ width height)))
 
     (define (set-perspective! lens fov near far)
       (for-each number! (list fov near far))

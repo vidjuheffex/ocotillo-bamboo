@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Add explicit browser canvas measurement and asynchronous native-readiness callbacks serialized before steps, zero-size recovery clock reset, duplicate suppression and safe disposal; add explicitly selected lens `set-aspect!`. Verify CSS/native/backing 64×64 → 96×48 and WebGL pixels with the local Panda wheel at device DPR 1/2 under headless Chromium/SwiftShader: framebuffer policy remains one pixel per whole CSS pixel, not high-DPI scaling. Fixed-size render targets remain owner-managed.
+
+- Add an opt-in checkout browser page driver with explicit cooperative step/reset/close callbacks, one outstanding RAF, visibility suspension, async overlap protection and idempotent deferred disposal; add actual Panda elapsed-time baseline reset without changing native stepping. Verify deterministic lifecycle tests and three retained-app RAF WebGL2 pixel checks on headless Chromium/SwiftShader; no pointer lock, audio activation or game integration.
+- Fix the manual pointer probe's premature host handoff: explicitly request and boundedly observe the absolute/visible baseline before coordinator construction, report startup snapshots/failures and clean up; reject unspecified native baseline fields rather than trusting getter defaults. The user reports the corrected native probe works; individual focus/teardown criteria are not all independently validated.
+- Add explicit scene/application/window native relative-pointer coordination under a cooperative single-writer contract, with separate requested/observed state, bounded confirmation, focus-loss reset, ordered baseline compensation and scoped cleanup; cover protocol doubles and supply an opt-in manual probe (the corrected probe has a positive user report; full OS/focus/teardown coverage is not established).
+- Add lazily loaded scene-owned native audio voices with explicit borrowed managers, play/stop, validated looping/gain, constructor rollback and idempotent cleanup; test null-audio integration and an opt-in real OpenAL lifecycle with generated silence and gain zero, without claiming audible or browser playback.
+- Add lazily loaded scene-owned finite ray queries with subtree/mask filtering, reference-space hit snapshots, transform validation and idempotent cleanup; verify Y-up-left asymmetric contacts, native winding/reflection behavior and representable near/far origin rebasing.
 - Add native directional/spot lights, scene-owned attachments and bindings, and validated shadow lens/mask/tag-state configuration.
 - Add explicitly scene-owned fixed-size RGBA render targets with native access, rollback and idempotent cleanup; verify two-pass OpenGL pixels and resource lifetime.
 - Migrate showcase lighting without changing its host parent, shader policy or captured images.

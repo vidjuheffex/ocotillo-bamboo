@@ -1,10 +1,11 @@
-.PHONY: test docs dist check-wheel check demo glaze window benchmark benchmark-terrain check-render
+.PHONY: test docs dist check-wheel check demo glaze window benchmark benchmark-terrain check-render check-audio
 .PHONY: release-initial release-patch release-minor release-major
 
 # Only the comparison needs Ursina. Match Walk West's pinned revision.
 URSINA = ursina @ git+https://github.com/pokepetter/ursina@11ac1f7bab9986b09a4db284b3dc54f8c27cd502
 
 test:
+	node --test tests/test_browser_driver.mjs
 	@set -e; for suite in tests/test_*.scm; do uv run --locked --extra desktop ocotillo "$$suite"; done
 
 demo:
@@ -27,6 +28,10 @@ benchmark-terrain:
 
 check-render:
 	uv run --locked --extra desktop ocotillo tests/render.scm
+
+# Explicit opt-in: no null fallback credit, generated silence and gain zero.
+check-audio:
+	uv run --locked --extra desktop ocotillo tests/audio.scm
 
 docs:
 	uvx --from mkdocs==1.6.1 mkdocs build --strict
@@ -53,3 +58,8 @@ check-showcase:
 check-browser:
 	uv run --locked --python 3.14 --extra desktop ocotillo build -o dist/browser tests/browser.scm
 	node tools/check-browser.mjs
+
+# Interactive opt-in only; excluded from check and installed-wheel tests.
+.PHONY: check-pointer
+check-pointer:
+	uv run --locked --extra desktop ocotillo tests/pointer.scm

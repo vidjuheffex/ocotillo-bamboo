@@ -12,7 +12,11 @@ The [lighting API](rendering.md#lights-and-shadows) now drives showcase lights
 without changing their parent or shader policy. A separate OpenGL two-pass test
 captures and samples a [scene-owned target](rendering.md#offscreen-render-targets).
 Targets are fixed-size; no resize or full postprocessing migration is claimed.
-A separate browser probe verifies explicit stepping. Full gameplay render passes,
+A separate browser probe verifies an explicit cooperative page driver across
+animation frames, actual Panda clock resume reset, CSS/native framebuffer resize,
+explicit lens aspect, zero-size recovery and cleanup. The tested WebGL wheel uses
+one backing pixel per whole CSS pixel even at device DPR 2; high-DPI scaling and
+render-target recreation are not claimed. Full gameplay render passes,
 a game timing budget and permission to modify the game are still outstanding.
 
 ## Milestones

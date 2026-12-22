@@ -99,3 +99,66 @@ Removing a root disconnects its subtree from the host. Retained descendant
 paths and geometry references may keep objects alive. Drop these references
 when finished. An independent child scene needs its own disposal call.
 Register that call with its owner if their lifetimes should end together.
+
+## Finite ray queries
+
+Import `(bamboo collision)` for scene-owned, synchronous ray queries. Importing
+it leaves Panda3D and ShowBase unloaded; construction loads `panda3d.core`
+without starting an application or opening a window. Run queries and graph
+changes on the scene thread.
+
+```scheme
+(import (bamboo collision))
+;; owner is an open scene; targets and reference are live native NodePaths.
+(define query (make-ray-query owner targets reference))
+(define hit (raycast query 0 0 0  0 1 0  100 #xffffffff))
+(when hit
+  (ray-hit-path hit)       ; native into NodePath
+  (ray-hit-distance hit)   ; distance in reference units
+  (ray-hit-point hit)      ; independent native Point3, in reference coordinates
+  (ray-hit-normal hit))    ; independent unit Vec3, in reference coordinates
+(close-ray-query! query)
+```
+
+`(make-ray-query owner target reference)` borrows the target subtree and the
+coordinate reference. All paths, including the owner's root, must remain in
+one connected graph. The query owns one collider child of `reference`, its
+traverser and its queue. It only traverses `target`, never sibling subtrees.
+Native collision solids and collidable Geom triangles are supported, subject
+to Panda's into-mask and triangle winding rules. Native ray/Geom tests admit
+contacts from either side: index winding determines the contact normal, not
+vertex shading normals or render back-face culling. Mirrored uniform-magnitude
+scales preserve Panda's transformed local contact normal; Bamboo does not
+reverse it to match the mirrored world-space vertex winding. Bamboo does not
+install colliders on game objects or define movement/contact policy.
+
+`(raycast query ox oy oz dx dy dz reach mask)` returns the nearest hit or `#f`.
+Origin, direction, returned point/normal and reach use `reference` coordinates.
+Direction is normalized before native conversion, including very large or
+small finite components; zero or nonfinite directions are errors. Origin
+components must be finite and fit native float32; reach must also be positive
+and remain nonzero after conversion. Reach is inclusive, with a relative
+one-part-per-million allowance for native transform roundoff at the endpoint.
+The mask must be an exact integer from `0` through `#xffffffff`; zero misses.
+Masks filter native into masks, not draw masks. No entries survive a query,
+miss or error, and saved hit points/normals do not depend on subsequent queries
+or disposal. Hit paths remain native graph references, not frozen graph copies.
+
+Construction and every query validate connectivity and transforms, including
+target descendants. Net transforms must have finite native components,
+nonsingular uniform scale and no shear (relative tolerance `1e-5` for native
+roundoff). Translation, rotation and uniform-magnitude scale (including
+reflections) are supported; unsupported transforms raise rather than returning
+misleading sphere intersections. Native points and transforms use float32:
+fitting the native range does not guarantee small-feature accuracy far from
+the origin. Shift the target and ray origin together under caller-controlled
+rebasing; no double-precision world-coordinate contact guarantee is provided.
+Validation walks the target subtree per query; this is a small adapter, not
+a cached spatial index or a batched physics system.
+
+`ray-query?`, `ray-query-closed?` and `ray-hit?` inspect the records.
+`close-ray-query!` is idempotent, clears native collision state and removes
+only the owned collider. Scene disposal closes its queries automatically;
+manual close never removes borrowed targets or reference paths. Construction
+failure rolls back the collider attachment. Casting after close or scene
+disposal is an error.
