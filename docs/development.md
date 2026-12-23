@@ -4,8 +4,9 @@
 
 Use uv, Make and Python 3.12–3.14. The default environment is headless.
 Run `uv sync --locked` from the repository root. The command
-`uv sync --locked --extra desktop` selects the native Panda3D version
-used by Walk West. `make test` selects that extra automatically and runs
+`uv sync --locked --extra desktop` selects the retained native Panda3D
+1.10.16 pin; the approved 1.11 migration is blocked by the wheel matrix below.
+`make test` selects that extra automatically and runs
 without opening a visible window. The [application tests](application.md)
 use Panda's TinyDisplay for two successive offscreen sessions.
 The bare import check needs no graphics libraries.
@@ -261,6 +262,96 @@ but exited 2 at the documentation step because MkDocs needed an uncached
 reached. No network retry was attempted. The Make run's uv invocation recreated
 `.venv` from six cached packages; no new dependency was added to the project.
 
+## Desktop 1.11 migration gate (2026-12-22)
+
+The owner approved moving desktop to the Panda3D 1.11 development line, subject
+to official wheel availability without reducing Python/platform coverage.
+**Migration is blocked; the working `desktop` extra remains `panda3d==1.10.16`
+from PyPI.** No candidate was installed and no dependency, lock, source-index or
+CI change was made. This is an availability decision, not a failed 1.11 runtime
+test or evidence that the APIs are incompatible.
+
+Bounded, noninteractive HTTPS checks found:
+
+- [PyPI metadata](https://pypi.org/pypi/panda3d/json) reports 1.10.16 and contains
+  no 1.11 release. Do not substitute a guessed stable `1.11.0` pin.
+- The official [archive](https://archive.panda3d.org/) links its
+  [simple index](https://archive.panda3d.org/simple/panda3d/), whose development
+  wheels are hosted on `https://buildbot.panda3d.org/downloads/`.
+- The [development download page](https://www.panda3d.org/download.php?version=devel)
+  linked by the official SDK page returned HTTP 500; the archive index and the
+  three build directories below returned HTTP 200.
+
+The matrix preserves platforms represented by the current lock, not a claim
+that CI exercises every platform (CI runs Ubuntu on Python 3.12–3.14).
+Every present/absent entry below applies independently to **all three regular
+CPython ABIs: cp312, cp313 and cp314**. Universal2 covers both macOS architectures;
+free-threaded wheels do not substitute for regular-ABI wheels.
+
+| Exact indexed version | macOS x86_64/arm64 | Linux x86_64 | Linux aarch64 | Windows amd64 | Windows x86 |
+| --- | --- | --- | --- | --- | --- |
+| `1.11.0.dev3895` | universal2 | manylinux2014 | absent | present | absent |
+| `1.11.0.dev4050` | absent | manylinux2014 | manylinux2014 | present | absent |
+| `1.11.0.dev4025+cpp17.21` | absent | absent | absent | present | present |
+| `1.11.0.dev4085+shaderpipeline.388` | absent | manylinux2014 | absent | present | absent |
+
+The newest unsuffixed macOS build is dev3895; the newest unsuffixed Linux/Windows
+amd64 build is dev4050. Only the explicitly suffixed cpp17 branch supplies Windows
+x86 for these Pythons. Scanning all indexed 1.11 versions found **no common exact
+build across the 15 ABI/platform cells**, even including suffixed branches.
+Do not silently mix unrelated branches or remove Linux ARM/Windows x86 support.
+
+Artifact identities below are literal official index metadata, **not adopted
+pins or verified source attestations**. Each directory is under the buildbot
+`downloads/` URL above. Wheel names follow
+`panda3d-<version>-cp312-cp312-<platform>.whl` (likewise cp313/cp314).
+
+| Candidate / representative platform | Build directory identifier | Index `md5` fragment for cp312 / cp313 / cp314 |
+| --- | --- | --- |
+| dev3895 / `macosx_11_0_universal2` | `86d0376054173b993a3d329a36fb7e994a12b880` | `e6a6d089c814fccba72213f9052b51c7` / `4390d854a6e663a721e676ef9e3234e2` / `830440ae4286d752a10a5b14fdc5b4ee` |
+| dev4050 / `manylinux2014_aarch64` | `fb20b1b214ebaf167ff777ddd22ab00811fcb3c5` | `3613631c6762755b0848073a8c8cd5d4` / `9f7ef4c13cb88ab371c898ac2c9feecb` / `b1028079de7adc0eb521c2ff92207bd8` |
+| dev4025+cpp17.21 / `win32` | `736c1ee8bd3562643bf6f834cf5a98f5e5389528` | `37a4f826b8eff3b4e2f5e7af31c14656` / `11f7958809174871f40e38c357d4bb5a` / `027ff98fc791badf95b9f0d9f0cf08a9` |
+
+All nine representative wheel URLs returned HTTP 200 to HEAD requests. This
+confirms server availability, not downloaded contents, SHA-256, native behavior
+or exact source revision. The index publishes MD5 fragments (some not full-width),
+which are recorded verbatim, not promoted into a security guarantee. No candidate
+wheel was downloaded or hashed; there is no verified candidate SHA-256 to lock.
+The directory identifiers resemble revisions, and SDK filenames repeat their
+prefixes, but no independent source-to-wheel attestation was obtained.
+
+A future migration needs a common official build with complete wheels and
+verified provenance/hashes, or explicit approval for a different platform/build
+policy. An exact development dependency unavailable on PyPI also needs an
+explicit **consumer installation policy**: uv source-index settings are not
+carried in wheel `Requires-Dist` metadata and cannot make ordinary pip consumers
+find that version. Document the required official dev index and exact pin for
+consumers (or approve platform-specific direct URLs) before shipping it. Do not
+add a global fallback index or floating `latest` requirement as a workaround.
+
+The browser remains host-provided: its custom wheel reports `1.11.0`, built from
+`ec9ea0a93a7de249efea3f41b4fdf878f5e1650b` plus the sibling's local patch, with
+Python 3.14 / Emscripten wasm32. Its selective build enables WebGL but no audio
+backend. Aligning the development **line** would not establish identical source,
+features or behavior between desktop and wasm. Historical 1.10.16 measurements
+and native OpenAL caveats above remain historical evidence.
+
+The initial retained-pin baseline passed `make check`: 73 deterministic JS cases,
+768 assertions in 13 checkout Scheme suites, strict docs, source/wheel builds
+and the same 768 assertions from isolated installed-wheel environments. A native
+identity query reported Python 3.12.10, macOS 15.8.3 x86_64, Panda 1.10.16,
+Git `e560eb8da370d86b096d6cb65eafd9ab40879b9a`. A later isolated installed-wheel
+query reported the same Panda version/revision with Python 3.14.7. The native
+identity regression `tests/test_engine_version.scm` now checks the retained pin
+and prints the actual version/revision in checkout and installed-wheel suites.
+These are **not 1.11 results**.
+`make check-browser` built the Scheme probe with existing Python 3.14.7, then
+failed before browser launch because sibling `playwright-core` was unavailable;
+no runtime was installed. Native rendering/device checks and gesture-driven
+pointer/fullscreen/audio checks were not run. This migration gate does not
+change or revalidate the separately approved browser-audio slice, its positive
+user-run manual report or its still-unvalidated live BrowserJsProxy bridge.
+
 ## How discovery works
 
 Follow [Ocotillo's packaging guide](https://github.com/vidjuheffex/ocotillo/blob/main/docs/packaging.md).
@@ -273,10 +364,9 @@ The `(bamboo mesh)` library lives in `scheme/bamboo/mesh.sld` under that
 carrier. Keep one tree so editor, REPL and installed imports agree.
 
 The dependency floor follows Reactive and Shotgun. The lockfile selects
-the development runtime. The `desktop` extra pins Panda3D 1.10.16 to
-match the comparison target. A Pyodide host supplies its
-own compatible WebAssembly engine and bundle Scheme sources. Neither
-the optional native wheel nor this documentation site provides that host.
+the development runtime. A Pyodide host supplies its own compatible WebAssembly
+engine and bundled Scheme sources. Neither the optional native wheel nor this
+documentation site provides that host.
 
 ## Configure publishing once
 

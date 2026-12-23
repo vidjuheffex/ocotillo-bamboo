@@ -48,6 +48,17 @@ manually **NOT VALIDATED**. This does not bridge Panda managers, automatically r
 Scheme scenes, change native voices or modify Walk West. Combined browser-policy
 integration and milestone 4 game acceptance remain later work.
 
+## Desktop Panda development-line alignment
+
+Desktop alignment with the browser's 1.11 development line is approved, but the
+[official-wheel availability gate](development.md#desktop-111-migration-gate-2026-12-22)
+found no common exact build for the existing Python 3.12–3.14/platform matrix.
+The optional desktop dependency therefore remains 1.10.16; this is not completion
+of a native 1.11 migration. Do not narrow support, mix branch builds or start
+source/toolchain installs without approval. Browser 1.11 is a patched,
+host-provided Emscripten build, not a stable PyPI desktop release or a promise
+of matching native source/features. Historical comparison evidence stays intact.
+
 ## Milestones
 
 | Stage | Change | Evidence needed to advance |
