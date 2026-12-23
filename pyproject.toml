@@ -1,6 +1,6 @@
 [project]
 name = "ocotillo-bamboo"
-version = "0.1.0"
+version = "0.2.0"
 description = "Packed Panda3D geometry, render state and scene ownership for Ocotillo Scheme"
 readme = "README.md"
 license = "MIT"
