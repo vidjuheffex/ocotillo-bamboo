@@ -601,15 +601,19 @@ optional audible-mode control lets the user request a short generated tone inste
 Activation alone does not play. Status reports actual running state and source
 lifetime, not proof of speaker output. See the [manual checklist](development.md#manual-browser-audio).
 The user manually tested the standalone JS audio probe and reported **“all good”**.
-Browser/version, OS and an audible-specific checklist were not supplied; this is
-not a manual pass of the new Scheme-integrated mode or every race/denial case.
+Browser/version, OS and an audible-specific checklist were not supplied for that
+standalone report. After the integrated real-context scene checklist, the user
+subsequently reports **“no errors”** and authorizes 0.2.0; no OS/browser/version,
+audible-output or individual race/denial matrix was supplied for that run either.
 For that opt-in mode run `make serve-browser-audio`, open the printed `?scene=1`
 URL yourself and Construct; controls remain inert until the real scene acknowledges
 ownership. Dispose calls real Scheme scene disposal and then awaits backend close.
 The server uses existing sibling runtime files read-only, never opens a browser,
-and does not start the game. Manual integrated real-AudioContext behavior and
-speaker output remain **NOT VALIDATED**. No autonomous device activation,
-playback, input simulation, focus, pointer or fullscreen operations were performed.
+and does not start the game. Its JS fallback disposal also runs after Scheme
+cleanup, so the positive manual report alone cannot isolate the Scheme cleanup
+path; the separate injected-fake transport probe above does. Speaker output
+remains **NOT VALIDATED**. No autonomous device activation, playback, input
+simulation, focus, pointer or fullscreen operations were performed.
 
 ## Native relative pointer coordinator
 

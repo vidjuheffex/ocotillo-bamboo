@@ -203,8 +203,12 @@ Deterministic API-double tests validate graph/lifecycle protocol. A separate
 headless Chromium probe validates actual JsProxy/Ocotillo transport and real scene
 cleanup with injected fake audio, never an audio device. The user reports the
 standalone JS manual probe “all good”; browser/version, OS and audible-specific
-coverage were not supplied. The new opt-in real-context Scheme scene mode and
-speaker output remain manually **NOT VALIDATED**.
+coverage were not supplied. After the opt-in integrated real-context scene
+checklist, the user reports “no errors” and authorizes 0.2.0. No OS/browser/version,
+audible-output or individual race/denial matrix was supplied. The manual page's
+JS fallback cleanup means this report alone does not isolate Scheme cleanup;
+the separate injected-fake transport probe supplies that evidence. Speaker output
+remains **NOT VALIDATED**.
 
 Today the caller supplies GLSL source for its active context. The optional
 checked binding prepares the shader before replacement. Future platform

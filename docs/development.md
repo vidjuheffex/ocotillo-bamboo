@@ -350,7 +350,8 @@ failed before browser launch because sibling `playwright-core` was unavailable;
 no runtime was installed. Native rendering/device checks and gesture-driven
 pointer/fullscreen/audio checks were not run. This migration gate does not
 change or revalidate the separately approved browser-audio slice, its positive
-user-run manual report or its still-unvalidated live BrowserJsProxy bridge.
+user-run manual reports or its separate injected-fake BrowserJsProxy transport
+evidence below.
 
 ## How discovery works
 
@@ -370,11 +371,12 @@ documentation site provides that host.
 
 ## Configure publishing once
 
-The project is unreleased. Before the first public release, connect
-`origin` to `vidjuheffex/ocotillo-bamboo`, select GitHub Actions as the
-Pages source and configure the GitHub `pypi` environment with appropriate
-release protections. Register a pending publisher in the
-[PyPI publishing settings](https://pypi.org/manage/account/publishing/).
+The 0.1.0 release established trusted publishing. The one-time setup connects
+`origin` to `vidjuheffex/ocotillo-bamboo`, selects GitHub Actions as the
+Pages source and uses the GitHub `pypi` environment with appropriate release
+protections. New repositories register a pending publisher in the
+[PyPI publishing settings](https://pypi.org/manage/account/publishing/); an existing
+working publisher does not need to be registered again for each release.
 
 | Field | Value |
 | --- | --- |
@@ -438,10 +440,15 @@ settlement before navigation; pagehide is best effort. Check independently owned
 backends/scenes survive each other's disposal in embeddings. Keep JsProxy/session
 references alive until the real scene is disposed and backend `finished` settles.
 The user manually tested the standalone JS audio probe and reported **“all good”**.
-Browser/version, OS and an audible-specific matrix were not supplied. This report
-does not manually validate the new Scheme scene mode or every denial/race case.
-Integrated real-context manual behavior and speaker output remain **NOT VALIDATED**.
-No interactive browser or audio/device operation was performed autonomously.
+Browser/version, OS and an audible-specific matrix were not supplied for that
+standalone report. After the integrated real-context scene checklist, the user
+subsequently reports **“no errors”** and authorizes 0.2.0. This is a positive
+user-run integrated result, without OS/browser/version, audible-output or an
+individual denial/race matrix. The manual page calls JS fallback disposal even
+after Scheme cleanup, so this report alone cannot isolate successful Scheme
+cleanup; the separate injected-fake transport probe below supplies that evidence.
+Speaker output remains **NOT VALIDATED**. No interactive browser or audio/device
+operation was performed autonomously.
 
 Backend regressions began with deterministic failing JS protocol tests and a
 failing SRFI 64 bridge import, followed by additional failing denial/close-state
@@ -513,3 +520,20 @@ All long checks used detached bounded watchdogs, ignored stdin and existing offl
 caches. No dependency install, Walk West edit, audio-device activation, interactive
 browser/input/focus operation or push was performed. The audio slice is committed
 separately from the preserved desktop-version investigation.
+
+### 0.2.0 release validation
+
+After the user's integrated real-context checklist report **“no errors”**, the
+exact preview `UV_OFFLINE=1 make release-minor ARGS=--dry-run` selects **0.2.0**.
+Fresh `UV_OFFLINE=1 make check` passes **73/73** strict Node cases, **14 checkout
+Scheme suites / 669 assertions**, strict MkDocs, source/wheel builds, the bare
+installed import and isolated installed-wheel suites (**669 assertions**).
+`UV_OFFLINE=1 make check-browser-audio` also passes using headless
+Chrome **159.0.8154.6**, real JsProxy/Ocotillo/Scheme transport and Panda **1.11.0**,
+with injected audio protocol fakes, not an audio device. Native suites report
+Panda **1.10.16**, revision `e560eb8da370d86b096d6cb65eafd9ab40879b9a`.
+Logs: `/tmp/bamboo-020-dryrun.log` and `/tmp/bamboo-020-validation.log`.
+The manual user report, automatic transport isolation and unvalidated speaker
+output remain distinct. No dependency, Walk West or software-setting changes,
+interactive browser/input/focus operations or autonomous audio activation/playback
+were performed. Long operations use detached bounded watchdogs and ignored stdin.

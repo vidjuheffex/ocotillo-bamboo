@@ -43,8 +43,11 @@ lifetimes; the opt-in manual page uses that same backend, silent by default and
 with a separately chosen audible mode. The user reports that standalone JS probe
 “all good” without browser/version, OS or an audible-specific matrix. A headless
 real JsProxy/Ocotillo/Scheme scene probe now verifies cleanup using fake audio,
-not hardware. The new opt-in integrated real-context mode and speaker output remain
-manually **NOT VALIDATED**. This does not bridge Panda managers, automatically register
+not hardware. After the opt-in integrated real-context scene checklist, the user
+reports “no errors” and authorizes 0.2.0; no OS/browser/version, audible-output or
+individual race/denial matrix was supplied. Manual JS fallback cleanup does not
+isolate Scheme cleanup; the separate injected-fake transport probe does. Speaker
+output remains **NOT VALIDATED**. This does not bridge Panda managers, automatically register
 Scheme scenes, change native voices or modify Walk West. Combined browser-policy
 integration and milestone 4 game acceptance remain later work.
 
