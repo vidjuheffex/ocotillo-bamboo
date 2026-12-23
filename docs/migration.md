@@ -1,5 +1,78 @@
 # Migration and measurement
 
+## Authorized embedded ground trial
+
+The owner explicitly granted Walk West edit permission for one static upload
+seam. Initial status was clean in both checkouts: Bamboo
+`31fa9a1a60aacd934083967395dc13ecdd9a4175` (0.4.0), Walk West
+`da5437deddfe20228b12b014350d33509996622e`. During the trial an unrelated
+Walk West `CHANGELOG.md` edit appeared (aquatic life/boulders/jump notes);
+it was left untouched. Trial results therefore describe the named HEAD plus
+the uncommitted integration diff, not a clean released game.
+
+Walk West now pins the official PyPI `ocotillo-bamboo==0.4.0` wheel, SHA-256
+`106e5d1a69e8fa1803db0173564056e435b264275e381e45ab9900285cf7b0b6`.
+Only that package was installed in the existing project environment; lock
+resolution retained Ocotillo 0.15.3, Panda3D 1.10.16 and Ursina's existing Git
+revision. No Bamboo engine API change was needed.
+
+`WALK_WEST_BAMBOO_GROUND=1` opts into `(bamboo mesh)` for the main detailed
+packed drawing only; absent/other values preserve Ursina. Grid fallback,
+distant drawings, roofs, later cave-bed replacements, horizon, vegetation,
+water and all application/frame/camera/input/audio/postprocessing policy remain
+unchanged. The game adapter passes generator-owned f32 position, normal, RGBA,
+UV and u32 index channels to `make-geometry` / `attach-geometry!`, without
+normal generation or coordinate/winding conversion. Entity.model still owns
+reparenting, shader/material state and cleanup. The temporary detached upload
+parent is removed even on error. No Bamboo application or borrowed-host
+mutation occurs; default headless imports do not load Bamboo's mesh/application.
+
+The new SRFI-64 test first failed on the missing selector before implementation.
+It replays actual seed 4242 detail chunk `(-4,3)` (3,295 vertices / 6,387
+triangles), compares every packed channel and index byte, tight bounds,
+invalid-index rejection, unchanged source bytes, exact nonblank 96×96
+TinyDisplay pixels in four ordinary/mirrored/rebased combinations, and thirty
+alternating Entity install/remove cycles returning to steady live child counts.
+Retained native handles may retain disconnected objects: this is graph cleanup,
+not proof of GPU-memory reclamation. Production chunk tests also compare shader,
+survey input values, transforms, bounds and visibility masks. Red parity exposed
+Ursina Mesh's default RenderModeAttrib; the game adapter now preserves it.
+
+Validation (`CI=1`, stdin ignored, detached bounded watchdogs):
+Walk West default focused run (`tests/test_bamboo_ground.scm`,
+`tests/test_chunk_scene.scm`, `tests/test_terrain_mesh.scm`, `tests/test_buffers.scm`)
+passed **161 / 0 failed**. With `WALK_WEST_BAMBOO_GROUND=1`, production
+chunk and sun-shadow suites passed **95 / 0 failed**. The standalone diagnostic
+suite passes **53 / 0 failed** including headless import. Bamboo offline
+`make check` passed checkout tests, strict manual build and isolated installed
+wheel suites; no interactive/device probe targets were run.
+
+Only after these correctness checks passed, optional
+`WALK_WEST_BAMBOO_TIMING=1` on the new suite measured three rounds of 31
+alternating warmed batch pairs, 30 uploads per batch. Darwin arm64, CPython
+3.14.7 free-threaded (Panda enables GIL), Ocotillo 0.15.3, Panda 1.10.16,
+Ursina 8.4.0, official Bamboo 0.4.0. Microseconds per upload/remove, median / p95
+of batch means (legacy vs Bamboo): **64.43 / 67.01 vs 68.28 / 71.18**;
+**64.36 / 64.85 vs 68.10 / 68.75**; **64.37 / 64.81 vs 68.23 / 68.57**.
+This includes selection, validation, packed copy, temporary attachment/detachment
+and removal; excludes generation, Entity/material setup, draw/GPU submission and
+whole-chunk install. The bounded candidate costs about 3.8–3.9 microseconds more
+here, **not a speedup** and not a full-game/frame-rate result. Absolute hardware
+CPU model/GPU timing was not collected. Logs for this trial are local `/tmp/`
+`trial-correctness4.log`, `trial-upload-timing.log`, `trial-bamboo-check.log`;
+they are ephemeral, not packaged release artifacts.
+
+A second initial assertion compared per-install survey ShaderInput identity;
+that was a test mistake, corrected to compare the matrix contents according to
+the existing tile-owner contract, not a production workaround.
+
+No interactive window, input simulation, pointer/focus/fullscreen action or
+audio output was used. Full production-material image parity, a streaming
+walkthrough, hardware GPU resource counts and actual game browser packaging/
+runtime remain **NOT VALIDATED**. Browser archives/runtime assets were not rebuilt.
+This bounded evidence does not complete migration milestone 2 or justify changing
+the default uploader.
+
 ## Current status
 
 The [first geometry implementation](geometry.md) runs inside Bamboo.
@@ -17,7 +90,9 @@ animation frames, actual Panda clock resume reset, CSS/native framebuffer resize
 explicit lens aspect, zero-size recovery and cleanup. The tested WebGL wheel uses
 one backing pixel per whole CSS pixel even at device DPR 2; high-DPI scaling and
 render-target recreation are not claimed. Full gameplay render passes,
-a game timing budget and permission to modify the game are still outstanding.
+a game timing budget and full gameplay acceptance are still outstanding.
+The owner has now explicitly authorized the bounded, legacy-default embedded
+ground trial described below; this does not authorize broader host migration.
 A standalone opt-in JS [pointer-lock page adapter](application.md#explicit-browser-pointer-lock)
 now has deterministic recording-DOM coverage for gesture-only requests, actual-lock
 confirmation, motion reset, loss, single-owner isolation and late compensation.

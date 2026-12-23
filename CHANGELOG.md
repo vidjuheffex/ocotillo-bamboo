@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Record the explicitly authorized, legacy-default Walk West main detailed-ground
+  upload trial using the published 0.4.0 public Scheme mesh API. Document packed
+  channel/render/cleanup evidence and the unchanged Entity/host boundary; no
+  Bamboo engine API, native pin, browser runtime or release change. Full game
+  walkthrough and production-material/browser parity remain unvalidated.
+
 ## 0.4.0 - 2026-12-23
 
 - Replace implicit sibling-game browser startup with an explicit local version/file/feature runtime manifest, verified file digests and allowlisted loopback serving. Add an offline artifact selector (Ocotillo dependencies only, no Ursina/game archives), Bamboo-owned generic Pyodide bootstrap, and portable sdist example host consuming installed-wheel adapters/compiled Scheme outside the checkout. Reject missing/incompatible runtime input and path escapes; use an explicit existing Playwright module for the older probe. No runtime release/download, dependency/lock/native pin change, authored Python or game change. Browser custom Panda 1.11.0 remains distinct from desktop 1.10.16. The user reports the replacement standalone setup “yep works great”; OS/browser/version, audible-output specifics and individual denial/race coverage were not supplied. This is positive user-run acceptance, not exhaustive permission/device validation or independently verified audible output. Keep local artifact provenance private rather than serving it over HTTP.
