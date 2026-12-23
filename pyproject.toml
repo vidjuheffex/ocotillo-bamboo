@@ -28,3 +28,6 @@ build-backend = "uv_build"
 
 [tool.uv.build-backend]
 namespace = true
+# Production .mjs files live under the namespace carrier and ship in both artifacts.
+# Only the asset-free example (not diagnostic tools/runtime) is extra sdist content.
+source-include = ["examples/browser/**"]

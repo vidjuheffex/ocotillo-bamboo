@@ -6,23 +6,28 @@ import { createServer } from 'node:http';
 import { spawn } from 'node:child_process';
 import { resolve, join } from 'node:path';
 import { homedir, tmpdir } from 'node:os';
+const example=process.argv.includes('--example');
 const combined=process.argv.includes('--lifecycle');
-const fixture=combined?'browser-lifecycle':'browser-audio';
+const fixture=example?'browser-example':combined?'browser-lifecycle':'browser-audio';
 const dist=resolve(process.env.WALK_WEST || '../walk-west','web/dist');
 const wheels=(await readdir(dist)).filter(name=>/^panda3d-.*\.whl$/.test(name));
 if (wheels.length!==1) throw new Error('Expected exactly one host-provided Panda wheel');
 const wheel=wheels[0], files={};
 for (const name of await readdir('dist/'+fixture)) if (name.endsWith('.py')) files[name]=await readFile(join('dist',fixture,name),'utf8');
-const source=await readFile('tests/'+fixture+'.scm','utf8');
+let source=await readFile(example?'examples/browser/app.scm':'tests/'+fixture+'.scm','utf8');
+if(example && !process.argv.includes('--serve')) source+='\n'+await readFile('tests/browser-example-checks.scm','utf8');
+const sources=example?{'policy.scm':await readFile('examples/browser/policy.scm','utf8')}:{};
 const server=createServer(async (request,response)=>{
   try {
     const pathname=new URL(request.url,'http://localhost').pathname;
     if (pathname==='/audio-scene.json') {
-      response.setHeader('Content-Type','application/json'); return response.end(JSON.stringify({wheel,files,source}));
+      response.setHeader('Content-Type','application/json'); return response.end(JSON.stringify({wheel,files,source,sources}));
     }
     let path;
-    if (pathname==='/') path='tools/'+fixture+'.html';
-    else if (/^\/browser-(?:audio(?:-scene|-probe)?|lifecycle(?:-probe|-doubles)?|driver|pointer|fullscreen)\.mjs$/.test(pathname)) path='tools'+pathname;
+    if (pathname==='/') path=example?'examples/browser/index.html':'tools/'+fixture+'.html';
+    else if (example && /^\/example\/(?:app|visibility)\.mjs$/.test(pathname)) path='examples/browser/'+pathname.split('/').pop();
+    else if (/^\/browser-(?:driver|pointer|fullscreen|audio|lifecycle)\.mjs$/.test(pathname)) path='src/ocotillo_bamboo/browser'+pathname;
+    else if (/^\/browser-(?:audio(?:-scene|-probe)|lifecycle(?:-probe|-doubles)|example-probe)\.mjs$/.test(pathname)) path='tools'+pathname;
     else if (['/runtime.js','/python.zip','/'+wheel].includes(pathname) || /^\/pyodide\/[\w.\/-]+$/.test(pathname) && !pathname.includes('..')) path=join(dist,pathname);
     else {response.writeHead(404); return response.end();}
     response.setHeader('Content-Type',path.endsWith('.html')?'text/html':/\.(mjs|js)$/.test(path)?'text/javascript':path.endsWith('.wasm')?'application/wasm':'application/octet-stream');
@@ -76,7 +81,7 @@ if (process.argv.includes('--serve')) {
     const loaded=new Promise(resolve=>events.set('Page.loadEventFired',message=>{if(message.sessionId===sessionId) resolve();}));
     await send('Page.navigate',{url},sessionId);
     await loaded; // do not evaluate in the old about:blank execution context
-    const expression=combined ? `import('/browser-lifecycle-probe.mjs').then(module=>module.probeLifecycle())` : `import('/browser-audio-probe.mjs').then(module=>module.probeAudioScene())`;
+    const expression=example ? `import('/browser-example-probe.mjs').then(module=>module.probeExample())` : combined ? `import('/browser-lifecycle-probe.mjs').then(module=>module.probeLifecycle())` : `import('/browser-audio-probe.mjs').then(module=>module.probeAudioScene())`;
     const result=await send('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true,timeout:120000},sessionId);
     if (result.exceptionDetails) throw new Error(JSON.stringify(result.exceptionDetails));
     console.log(result.result.value);

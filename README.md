@@ -54,3 +54,19 @@ Run a Scheme file with `uv run --locked --extra desktop ocotillo file.scm`.
 wheel checks. See [Testing and releases](docs/development.md) for details.
 
 This is an unreleased first implementation. [Walk West migration](docs/migration.md) is planned.
+
+## Small browser example and adapter assets
+
+`UV_OFFLINE=1 make serve-browser-example` builds an asset-free Bamboo triangle
+and prints a local URL for you to open. It uses an existing host-provided
+Pyodide/Ocotillo/Panda wasm runtime (by default the sibling `walk-west/web/dist`,
+read-only), not the Walk West game. No runtime downloader or auto-open is included.
+Start, canvas capture, fullscreen, audio activation and Play are separate controls;
+audio is silent unless you explicitly opt in to the generated tone and press Play.
+
+The wheel/sdist now carry the five production JS adapters in
+`ocotillo_bamboo/browser/`; copy/serve that complete static directory at your own
+HTTP prefix. The wheel does **not** include a browser runtime or diagnostic tools.
+The sdist additionally includes `examples/browser/` source. See
+[asset discovery, host prerequisites and manual instructions](docs/development.md#browser-assets-and-small-example).
+See the changelog for release scope and validation limits.

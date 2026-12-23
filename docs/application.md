@@ -121,7 +121,7 @@ The opt-in ES module `tools/browser-driver.mjs` exports
 `startBrowserDriver({requestFrame, cancelFrame, document, step, resetClock, close, resize})`.
 The optional asynchronous `resize` callback runs before stepping; returning exactly
 `false` skips that step and requests a clock reset before the next attempt.
-It is a checkout page adapter, not an implicitly installed Scheme service or a
+It is an explicit page adapter (also shipped as static JS assets), not an implicitly installed Scheme service or a
 browser host bundled in the wheel. The page explicitly supplies its document,
 scheduler and retained application closures; startup schedules and returns
 immediately. For example, after obtaining Scheme procedures from an Ocotillo
@@ -229,7 +229,7 @@ opt-in page adapter below.
 ### Explicit browser pointer lock
 
 `tools/browser-pointer.mjs` exports `createBrowserPointer({document, canvas})`.
-This standalone checkout ES module imports no runtime and discovers no host at
+This standalone ES module imports no runtime and discovers no host at
 import. It adds no Scheme service or game integration; native `(bamboo pointer)`
 semantics are unchanged. The page explicitly supplies the canvas's owner document
 and agrees to **one cooperative writer for pointer lock across that document**.
@@ -310,7 +310,7 @@ WebGL smoke tests. Fullscreen, audio and native/game integration are excluded.
 ### Explicit browser fullscreen
 
 `tools/browser-fullscreen.mjs` exports
-`createBrowserFullscreen({document, element, gestureTarget})`. This checkout-only,
+`createBrowserFullscreen({document, element, gestureTarget})`. This explicit,
 headless-import-safe JS adapter has no runtime/native dependencies. The page supplies
 one connected **light-DOM** element and the explicit control receiving its gesture;
 `element.getRootNode()` must be the supplied owner document. Shadow-root targets
@@ -491,7 +491,7 @@ game. No Walk West changes or private context discovery are involved.
 
 ### Owned browser Web Audio backend
 
-`tools/browser-audio.mjs` exports the checkout-only
+`tools/browser-audio.mjs` forwards to the distributed static module exporting
 `createBrowserAudio({AudioContext, document, gestureTarget})`. It imports no
 runtime and has no import-time side effects. Construction creates only an inert
 wrapper: `context` is `null`, state is `uninitialized`, and no device/context or
@@ -500,8 +500,10 @@ nodes are allocated. Only an accepted explicit trusted activation gesture calls
 resume on that same context. Activation never plays. The injected constructor must
 create a fresh exclusively owned context, not return a borrowed/game context. The
 backend closes it on teardown. A module-local WeakSet rejects observed reuse, not arbitrary
-sharing. JS tools are checkout-only; the small `(bamboo browser-audio)` ownership
-bridge below is a public R7RS library included in the wheel.
+sharing. The five production JS adapters ship as static namespace assets (see
+[distribution](development.md#browser-assets-and-small-example)); diagnostic tools
+remain checkout-only. The small `(bamboo browser-audio)` ownership bridge below
+is a public R7RS library included in the wheel.
 
 ```javascript
 const audio = createBrowserAudio({ AudioContext, document, gestureTarget: activateButton });
@@ -718,7 +720,8 @@ unverified.
 
 This approved checkout-only slice composes the independent adapters around **one
 persistent owned Bamboo application and its actual scene**. It is not a game,
-Walk West integration, new wheel API, release, or permission-platform acceptance.
+Walk West integration, release, or permission-platform acceptance. The production
+composition now also ships among the static JS assets; the diagnostic fixture does not.
 `tests/browser-lifecycle.scm` retains the app/output and explicitly selected lens;
 it renders a triangle and verifies actual screenshot dimensions and RGB each step.
 The Panda host deliberately uses null audio; the explicitly scene-owned Web Audio

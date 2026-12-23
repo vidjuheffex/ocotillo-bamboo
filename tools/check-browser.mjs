@@ -24,7 +24,7 @@ try {
       return route.fulfill({ contentType: 'text/html', body: '<canvas id="canvas" width="64" height="64" style="width:64px;height:64px;display:block;border:0;padding:0"></canvas>' });
     }
     if (pathname === '/browser-driver.mjs') {
-      return route.fulfill({ path: resolve('tools/browser-driver.mjs'), contentType: 'text/javascript' });
+      return route.fulfill({ path: resolve('src/ocotillo_bamboo/browser/browser-driver.mjs'), contentType: 'text/javascript' });
     }
     if (!['/runtime.js', '/python.zip', '/' + wheel].includes(pathname) && !pathname.startsWith('/pyodide/')) {
       return route.abort();

@@ -1,0 +1,22 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Bamboo browser triangle</title>
+<style>
+body{font:16px system-ui;max-width:900px;margin:2em auto;padding:1em;background:#eee}button{margin:4px;padding:8px}#stage{background:#ddd;padding:1em}#stage:fullscreen{box-sizing:border-box;width:100vw;height:100vh}canvas{display:block;width:min(480px,80vw);height:320px;border:0;padding:0;transform:none;background:#222}#stage:fullscreen canvas{width:85vw;height:65vh}pre{white-space:pre-wrap}
+</style>
+<h1>Bamboo: one world-space triangle</h1>
+<p>Start loads the host-provided Pyodide/Ocotillo/Panda runtime. No permissions or sound on startup.
+Click the canvas separately to capture the pointer and turn the triangle; Escape releases.
+Fullscreen and audio activation each require their own button gesture. Resize the window to change the selected lens aspect.
+Pause stops frames; returning from a hidden tab resets the clock without recapture or playback.</p>
+<section id="stage">
+<canvas id="canvas" width="480" height="320"></canvas>
+<button id="start">Start</button><button id="pause" disabled>Pause</button>
+<button id="full" disabled>Fullscreen</button><button id="release" disabled>Release capture/fullscreen</button>
+<button id="activate" disabled>Activate optional audio (no play)</button>
+<label><input id="audible" type="checkbox" disabled>Opt in to a quiet generated tone</label>
+<button id="play" disabled>Play once (silence unless opted in)</button><button id="stop" disabled>Stop sound</button>
+<button id="status" disabled>Read status</button><button id="dispose" disabled>Dispose</button>
+<pre id="log">Not started. Dispose and wait before navigating away; pagehide cleanup is best effort.</pre>
+</section>
+<script type="module" src="/example/app.mjs"></script>

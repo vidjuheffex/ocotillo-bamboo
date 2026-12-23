@@ -5,7 +5,7 @@
 URSINA = ursina @ git+https://github.com/pokepetter/ursina@11ac1f7bab9986b09a4db284b3dc54f8c27cd502
 
 test:
-	node --unhandled-rejections=strict --test tests/test_browser_driver.mjs tests/test_browser_pointer.mjs tests/test_browser_fullscreen.mjs tests/test_browser_audio.mjs tests/test_browser_lifecycle.mjs
+	node --unhandled-rejections=strict --test tests/test_browser_driver.mjs tests/test_browser_pointer.mjs tests/test_browser_fullscreen.mjs tests/test_browser_audio.mjs tests/test_browser_lifecycle.mjs tests/test_browser_assets.mjs tests/test_browser_example.mjs
 	@set -e; for suite in tests/test_*.scm; do uv run --locked --extra desktop ocotillo "$$suite"; done
 
 demo:
@@ -85,3 +85,13 @@ check-browser-lifecycle:
 serve-browser-lifecycle:
 	uv run --locked --python 3.14 --extra desktop ocotillo build -o dist/browser-lifecycle tests/browser-lifecycle.scm
 	node tools/check-browser-audio.mjs --lifecycle --serve
+
+# Small application example, not the diagnostic lifecycle fixture.
+.PHONY: serve-browser-example check-browser-example
+serve-browser-example:
+	uv run --locked --python 3.14 --extra desktop ocotillo build -o dist/browser-example examples/browser/app.scm
+	node tools/check-browser-audio.mjs --example --serve
+
+check-browser-example:
+	uv run --locked --python 3.14 --extra desktop ocotillo build -o dist/browser-example examples/browser/app.scm
+	node tools/check-browser-audio.mjs --example

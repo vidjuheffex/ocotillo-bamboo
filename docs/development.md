@@ -31,7 +31,7 @@ The bare import check needs no graphics libraries.
 
 Node.js is required for `make test`/`make check`. Run just the deterministic page
 scheduler/pointer/fullscreen/audio tests with
-`node --unhandled-rejections=strict --test tests/test_browser_driver.mjs tests/test_browser_pointer.mjs tests/test_browser_fullscreen.mjs tests/test_browser_audio.mjs`; no browser or
+`node --unhandled-rejections=strict --test tests/test_browser_driver.mjs tests/test_browser_pointer.mjs tests/test_browser_fullscreen.mjs tests/test_browser_audio.mjs tests/test_browser_lifecycle.mjs tests/test_browser_assets.mjs tests/test_browser_example.mjs`; no browser or
 external runtime is needed. They cover async overlap, stale delivery, hidden
 startup, visibility transitions, dispose during dispatch and failure cleanup.
 Resize cases cover duplicate suppression, invalid/zero sizes, readiness retries,
@@ -47,7 +47,8 @@ browser/backend versions, fullscreen, real monitor-DPR transitions or hardware
 rendering.
 `tests/test_application.scm` independently checks the actual Panda clock baseline,
 reset notification and next-step dt after a synthetic inactive gap. The installed
-wheel suites cover that Scheme API; the checkout JS adapter is not in the wheel.
+wheel suites cover that Scheme API; they now also check the installed static JS
+closure and run all deterministic production-adapter suites outside the checkout.
 
 `make check-pointer` (exactly: `uv run --locked --extra desktop ocotillo tests/pointer.scm`)
 is an **interactive opt-in**, excluded from `make check` and wheel suites. It opens
@@ -637,3 +638,137 @@ four resets, serialized entry and bridge-cleanup evidence. Logs:
 `/tmp/bamboo-lifecycle-commit-check.log` and
 `/tmp/bamboo-lifecycle-commit-browser.log`. No autonomous real permission/device
 interaction was performed.
+
+## Browser assets and small example
+
+The wheel and source archive carry exactly five canonical production ES modules
+under `ocotillo_bamboo/browser/`: `browser-driver.mjs`, `browser-pointer.mjs`,
+`browser-fullscreen.mjs`, `browser-audio.mjs`, `browser-lifecycle.mjs`. The lifecycle
+module imports its sibling driver; the other modules have no imports. Keep the
+whole directory together when serving it as static JavaScript. Existing `tools/`
+module paths are thin checkout re-exports, not a second implementation. Use one
+canonical URL per module in a page, so module-local cooperative owner registries
+are shared. No npm package, browser-global loader or Python shim is added.
+
+Install a locally built wheel using your existing environment's package installer
+(`uv pip install dist/ocotillo_bamboo-0.2.0-py3-none-any.whl`, for example), then
+resolve its static directory through distribution metadata using the checked-in
+Scheme utility:
+
+```sh
+ocotillo /absolute/path/to/checkout/tools/browser-assets-path.scm
+```
+
+Run that command in the environment containing the installed wheel. Copy/serve the
+printed directory under an explicit HTTP prefix and import, for example,
+`import {startBrowserLifecycle} from '/bamboo/browser-lifecycle.mjs'`. The wheel is
+not itself an HTTP server. `make check-wheel` discovers the **installed** directory
+outside the checkout, imports the complete closure and runs the same 83 production
+adapter protocol tests against installed files. The wheel is built from the sdist,
+so this also checks that canonical assets survive that route. Diagnostic HTML,
+protocol doubles, runtime transport and Chromium launchers do not ship in the wheel.
+
+The asset-free `examples/browser/` source is explicitly included in the sdist,
+not the wheel. It shows one real owned application, world-projected triangle,
+explicit camera/lens and example-local pointer-to-transform policy, not game
+integration or a diagnostic pixel scene. From a checkout:
+
+```sh
+UV_OFFLINE=1 make serve-browser-example
+# Open the printed loopback URL yourself. Ctrl-C stops the server.
+UV_OFFLINE=1 make check-browser-example
+```
+
+The serve/check harness uses **existing host-provided** runtime assets read-only
+from `${WALK_WEST:-../walk-west}/web/dist`: compatible Pyodide/Ocotillo,
+`runtime.js`, `python.zip` and one Panda 1.11 wasm wheel. Nothing downloads or
+bundles that runtime into Bamboo, starts Walk West, installs browser dependencies
+or auto-opens the URL. The example contains no game assets. The current transport
+contract is `startPython`, `installGame` and cooperative `callScheme` from that
+host's `/runtime.js`; it supplies compiled Scheme files and the example source to
+the virtual filesystem and retains procedure/session proxies until disposal.
+This is an explicit example host protocol, not a claim that any arbitrary runtime
+implements it. The source archive includes example sources; running the supplied
+Make/server harness still requires a repository checkout and those existing assets.
+
+Start never requests permissions or allocates an AudioContext. Canvas click,
+Fullscreen, Activate and Play are separate user operations. Play creates only a
+half-second generated buffer; default zero gain is silent. Only checking the
+explicit opt-in box **and then pressing Play** selects a quiet generated tone;
+changing the box stops any current voice. No autoplay or visibility replay exists.
+Pause stops scheduling, releases pointer intent and stops the voice. Manual pause
+survives tab hiding/restoration; explicit Resume resets the clock. CSS/native
+readiness uses pixelRatio 1, updating only the selected lens; no canvas attribute
+writes, render-target recreation or borrowed-lens discovery is introduced.
+Dispose and wait before navigation. Pending uncancellable permissions may delay
+disposal; pagehide is best effort. Startup failure rolls back untransferred owners;
+transferred owners are released by the shared production lifecycle composition.
+
+After the new example checklist, the user reports **“works great, tested
+everything”** and authorizes the 0.3.0 release. This is positive user-run
+acceptance of this page, separate from the earlier combined diagnostic report.
+OS/browser/version, audible-output specifics and individual denial/race coverage
+were not supplied; no exhaustive device/browser matrix or independently verified
+speaker output is claimed. The checklist covers start/blue triangle,
+resize/window/fullscreen aspect, click/move/release, Pause then hide/show (still
+paused), explicit Resume, independent audio activation, silent Play/Stop,
+optional audible Play only with consent, tab restoration without capture/playback
+and Dispose. Record platform details and exact failures on future runs.
+Automated headless checks use passive rendering and isolated permission/audio
+doubles only; no autonomous activation, pointer/fullscreen operation or sound
+is performed.
+
+### Example and distribution validation record
+
+Red-first checks failed on the missing static asset directory and missing example
+Scheme policy (`/tmp/bamboo-example-assets-red.log`); the explicit pause policy
+check separately failed on its missing module (`/tmp/bamboo-example-pause-red.log`).
+The real world-projection probe initially caught a black first frame during
+WebGL/window-event warmup. It now permits only two warmup frames, then requires
+actual screenshot dimensions and center RGB on **every** subsequent step,
+including resize/recovery. It also exposed startup CSS/native sizes settling
+from 400×320 to 480×320. The example reconciles only its explicitly owned lens
+when ShowBase window events change its aspect, after events and before drawing;
+it does not replace world projection with clip-space geometry.
+
+Fresh offline `make check` passes **85 strict checkout JS cases**, **15 Scheme
+suites / 679 assertions** in both checkout and installed-wheel environments,
+strict MkDocs, source/wheel builds and source archive membership assertions.
+Installed static closure imports pass; all **83 production adapter protocol
+cases** pass against the installed wheel's copied canonical assets outside the
+checkout. The five relocated implementations were also compared byte-for-byte
+with their committed pre-move sources: all unchanged. A read-only independent
+review found no actionable example/packaging issue.
+
+`make check-browser-example`, `make check-browser-lifecycle` and
+`make check-browser-audio` all pass offline with existing headless Chrome
+**159.0.8154.6 / SwiftShader**, real Pyodide/Ocotillo/Panda **1.11.0** and no
+real permission/audio operation. The new example reports **7 frames, 5 resets**,
+actual 480×320 → 360×240 → 320×240 after startup settling, selected lens final
+aspect **1.333333373**, device DPR **2** / pixelRatio **1**, maximum concurrent
+Scheme entry **1**, and **bridgeCleanup true**. Pause, zero-size and protocol
+visibility recovery are checked. The new page module is loaded passively; its
+real user-event handlers are not invoked. The existing combined probe retains
+its five-frame screenshot/motion/late-compensation result, and the audio transport
+isolation check still passes. Logs: `/tmp/bamboo-example-final-check.log` and
+`/tmp/bamboo-example-final-browser.log`. Native Panda remains **1.10.16**;
+`uv.lock` and dependencies are unchanged. All long work runs detached with bounded
+watchdogs, ignored stdin and offline caches. No game edits, runtime downloads,
+software installs, autonomous input/focus/device operations, push/tag/publication
+or release were performed during those implementation checks. The subsequent
+new-example user report is recorded above; it does not establish an exhaustive
+platform/race matrix or independently verified audibility.
+
+### 0.3.0 release preparation
+
+After the new-example user report above, fresh offline `make check` passes again:
+85 checkout JS cases, all 15 Scheme suites / 679 assertions in both checkout and
+installed-wheel environments, strict MkDocs, sdist-to-wheel builds, archive
+membership, installed asset discovery/closure and 83 installed adapter cases.
+The example, combined lifecycle and audio-transport headless targets also pass
+again with the existing Chrome 159 / SwiftShader and Panda 1.11 runtime; example
+7 frames / 5 resets and combined 5 frames / 4 resets retain serialized Scheme
+entry and bridge cleanup. Logs: `/tmp/bamboo-030-check.log` and
+`/tmp/bamboo-030-browser.log`. No autonomous permission, input/focus, playback or
+real audio-device operation was performed. Native Panda remains 1.10.16; runtime
+assets and cached dependencies were reused without unrelated installations.

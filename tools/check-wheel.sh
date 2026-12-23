@@ -5,11 +5,21 @@ version=$(uv version --short)
 wheel="$PWD/dist/ocotillo_bamboo-$version-py3-none-any.whl"
 test -f "dist/ocotillo_bamboo-$version.tar.gz"
 test -f "$wheel"
+node tools/check-browser-distribution.mjs "dist/ocotillo_bamboo-$version.tar.gz"
 consumer=$(mktemp -d)
 trap 'rm -rf "$consumer"' EXIT
-cp tests/test_*.scm "$consumer/"
+mkdir -p "$consumer/tests" "$consumer/examples/browser" "$consumer/tools"
+cp tests/test_*.scm tests/test_browser_*.mjs "$consumer/tests/"
+cp examples/browser/policy.scm examples/browser/visibility.mjs "$consumer/examples/browser/"
+cp tools/browser-assets-path.scm tools/browser-lifecycle-doubles.mjs "$consumer/tools/"
 unset OCOTILLO_LIBRARY_PATH PYTHONPATH
-cd "$consumer"
+cd "$consumer/tests"
+# Resolve actual installed wheel resources, not checkout paths. All deterministic
+# JS suites run against this closure outside the checkout (no browser/runtime).
+assets=$(uv run --isolated --with "$wheel" ocotillo ../tools/browser-assets-path.scm)
+BAMBOO_BROWSER_ASSETS="$assets" node --unhandled-rejections=strict --test test_browser_assets.mjs
+cp "$assets/"*.mjs ../tools/
+node --unhandled-rejections=strict --test test_browser_driver.mjs test_browser_pointer.mjs test_browser_fullscreen.mjs test_browser_audio.mjs test_browser_lifecycle.mjs
 # Check the bare package first. The other suites require native Panda3D.
 uv run --isolated --with "$wheel" ocotillo test_import.scm
 for suite in test_*.scm; do
