@@ -29,8 +29,8 @@ The bare import check needs no graphics libraries.
 | `make check` | Run the tests, documentation build and installed wheel check |
 
 Node.js is required for `make test`/`make check`. Run just the deterministic page
-scheduler/pointer/fullscreen tests with
-`node --unhandled-rejections=strict --test tests/test_browser_driver.mjs tests/test_browser_pointer.mjs tests/test_browser_fullscreen.mjs`; no browser or
+scheduler/pointer/fullscreen/audio tests with
+`node --unhandled-rejections=strict --test tests/test_browser_driver.mjs tests/test_browser_pointer.mjs tests/test_browser_fullscreen.mjs tests/test_browser_audio.mjs`; no browser or
 external runtime is needed. They cover async overlap, stale delivery, hidden
 startup, visibility transitions, dispose during dispatch and failure cleanup.
 Resize cases cover duplicate suppression, invalid/zero sizes, readiness retries,
@@ -182,6 +182,85 @@ The strict combined Node run passes 50 cases (17 fullscreen, 14 pointer and 19
 scheduler/resize); offline `make check` passes checkout Scheme suites, strict docs,
 source/wheel builds and isolated installed-wheel suites. These checks are headless.
 
+## Browser audio activation prerequisite
+
+The post-0.1.0 source investigation found no real Panda browser playback context
+to borrow: the sibling `web/panda3d/build.sh` enables no audio backend, its
+`p3dweb.c` registers only image/WebGL plugins, and `tests/browser.scm` explicitly
+uses null audio. Walk West's `world_web.sld` privately owns the context used by
+its `browser-clip` playback; `web/runtime.js` does not expose it. See the
+[backend and ownership findings](application.md#browser-audio-activation-backend-prerequisite).
+The sibling checkout was read only; no runtime, dependency or game changes were
+made. These source findings do not attest an arbitrary prebuilt wheel.
+
+That original blocker remains true for Panda/game playback. The owner subsequently
+approved a separate Bamboo-owned Web Audio playback backend and context. The
+[owned backend](application.md#owned-browser-web-audio-backend) now implements that
+path, with an explicit real-scene ownership bridge, not an unrelated unlock shim.
+Neither `make check-audio` (native OpenAL) nor `make check-browser` (null audio/WebGL)
+validates it. At that investigation stage actual browser audio was unvalidated;
+see the later manual report and integrated transport evidence below. Do not
+automate activation, playback, input, focus, pointer capture or fullscreen to fill
+that gap. Combined browser-policy integration remains out of scope.
+
+Investigation validation: the strict combined Node command above passed all 50
+existing cases. Offline `make check` passed all 12 checkout Scheme suites (653
+assertions), strict MkDocs, source/wheel builds and the isolated installed-wheel
+suites. Runs used existing local caches, ignored stdin and detached watchdogs;
+no interactive browser/window or audio activation/playback was performed. These
+regressions validate the unchanged implementation, not a new activation backend.
+
+## Browser audio backend investigation
+
+The initial post-0.1.0 activation investigation stopped at a concrete backend
+prerequisite; at that stage no activation implementation, Scheme API or manual
+activation page was added. The later approved owned-backend slice below supersedes
+that implementation status, without changing these recorded findings.
+Read-only ZIP inspection of the actual sibling `web/dist` files found:
+
+| Artifact | SHA-256 |
+| --- | --- |
+| `panda3d-1.11.0-cp314-cp314-pyemscripten_2026_0_wasm32.whl` | `070e418b5de97478085968ed618a2a349fe0a8d803901907d9c2d8c5e3e68971` |
+| `python.zip` | `db6bdc0f6b82648ea6bc05bff4a6a89e7502259c366dd3a4c56bfe299a502d81` |
+
+The wheel metadata reports Panda3D 1.11.0 and its bootstrap loads one
+`_static.cpython-314-wasm32-emscripten.so`. Inspection found null-manager strings,
+not OpenAL/FMOD manager or WebAudio/HTMLMedia context strings. The packaged
+`ursina/audio.py:22,87,102,145,158–164` constructs a module-global Panda manager,
+loads native clips and plays them; its `resume()` is clip playback, not browser
+context activation. This packaged Ursina manager is not the game's actual browser
+playback path: `src/world_assets.sld:33–36` selects `web-sound`, and
+`src/world_web.sld:341–373` privately creates/owns the real WebAudio context, master
+gain, wake listeners and clips. That private context is not handed to Bamboo.
+Walk West's `web/panda3d/build.sh:25,76–79,91–97` pins Panda
+`ec9ea0a93a7de249efea3f41b4fdf878f5e1650b` and enables no audio backend;
+`web/panda3d/p3dweb.c:4–15` registers only image types and WebGL. Cached pinned
+Panda sources `panda/src/audio/config_audio.cxx:42–43`,
+`audioManager.cxx:49–118` and `nullAudioManager.cxx:38–56,135–145` document the
+null default, null fallback, invalid/inactive observation and no-op activation.
+These are source/archive findings, **not live backend-state confirmation**.
+
+A temporary JS-only passive headless probe attempted to load the existing runtime
+and inspect only a default-null manager (no gesture, playback, resume or device
+activation). It exited 1 before launching a browser: `Cannot find module
+'playwright-core'` from `walk-west/web/package.json`. No dependency installation or
+software-setting changes were attempted. The existing graphics probe explicitly
+sets `audio-library-name null` and does not resolve this gap. The
+[application contract](application.md#browser-audio-activation-backend-prerequisite)
+records why a disconnected standalone AudioContext adapter is not a solution.
+
+**User-gesture activation/manual/audio-output NOT VALIDATED.** The initial
+investigation required resolving backend ownership. That was subsequently resolved
+by approval for a new independently owned playback backend, not by exposing the
+game's private context. Nothing modifies Walk West or borrowed-manager cleanup.
+
+In a separate validation attempt for the archive findings, the strict combined
+Node run passed all 50 existing tests; offline `make check` passed all 753 checkout Scheme assertions
+but exited 2 at the documentation step because MkDocs needed an uncached
+`markupsafe>=2.0.1` registry download. Installed-wheel checks were therefore not
+reached. No network retry was attempted. The Make run's uv invocation recreated
+`.venv` from six cached packages; no new dependency was added to the project.
+
 ## How discovery works
 
 Follow [Ocotillo's packaging guide](https://github.com/vidjuheffex/ocotillo/blob/main/docs/packaging.md).
@@ -237,3 +316,110 @@ The tag workflow matches the version to the newest dated notes, runs
 the checks, creates a GitHub Release with the wheel and source distribution,
 then publishes the same artifacts to PyPI using trusted publishing.
 Retry a failed upload from the failed job to reuse the built files.
+
+## Manual browser audio
+
+`tools/browser-audio.html` is opt-in and excluded from automated checks. Serve the
+checkout with an existing HTTP server and open it yourself. No context exists on
+page load or Construct: Construct creates only an inert wrapper with null context.
+Activate alone lazily constructs the owned, muted playback context and synchronously
+requests resume on that exact context but never plays. Before activation Read status,
+Stop, Close and Dispose must not create a context; disposing a never-activated wrapper
+must succeed. Play before activation must report the requirement, not allocate.
+Play after actual running confirmation separately decodes generated
+half-second PCM silence at gain zero. Only checking the optional audible box and
+then pressing Play requests a low-gain tone. Never automate these controls, focus
+or audio activation. The page uses the same production checkout backend, not a
+dummy unlock context. Without a query parameter it is a standalone JS page owner.
+For the new integrated mode, `make serve-browser-audio` compiles the scene and
+prints a local `?scene=1` URL; open it yourself. Construct loads existing sibling
+Pyodide/Ocotillo/Panda files read-only, makes a real Bamboo scene and transfers
+backend ownership before making audio available. Dispose invokes real scene
+disposal, then awaits backend `finished`. No server command opens a browser,
+activates audio or starts the game. The server is local-only and uses Node 22+
+(with built-in WebSocket for the separate automated probe).
+
+Record OS/browser/version and embedding policy. Check construction without start,
+actual state versus pending/Promise settlement, denial and explicit retry, silent
+Play/Stop/replay, optional audible mode only with consent, live-source end, external
+suspension/interruption and recovery without reactivation/replay, explicit retry,
+Dispose pending activation/decode/playback and repeated Dispose. Wait for close
+settlement before navigation; pagehide is best effort. Check independently owned
+backends/scenes survive each other's disposal in embeddings. Keep JsProxy/session
+references alive until the real scene is disposed and backend `finished` settles.
+The user manually tested the standalone JS audio probe and reported **“all good”**.
+Browser/version, OS and an audible-specific matrix were not supplied. This report
+does not manually validate the new Scheme scene mode or every denial/race case.
+Integrated real-context manual behavior and speaker output remain **NOT VALIDATED**.
+No interactive browser or audio/device operation was performed autonomously.
+
+Backend regressions began with deterministic failing JS protocol tests and a
+failing SRFI 64 bridge import, followed by additional failing denial/close-state
+race tests before fixes. Recording doubles construct the exact playback context,
+exercise source/gain/destination connections, fresh sources on replay, old ended
+callbacks, settings validation, denial/loss, state/Promise orders, late load/decode,
+stop/disconnect-before-close and rejected close. SRFI 64 tests call real scene
+disposal through the foreign-object method bridge, checking rollback, removed
+roots, cleanup failures and independent sibling ownership. These tests do not
+prove browser JsProxy transport or physical output. Historical 653/753 assertion
+reports above describe earlier runs; use the current validation record rather
+than treating them as a fresh count.
+
+The lazy-context regression run began red (`/tmp/bamboo-audio-red.log`): eager
+construction violated zero-allocation observation and preactivation voice creation
+reported a buffer error rather than requiring activation. The final validation
+record below supersedes earlier intermediate owned-backend counts. All validation
+uses cached/offline dependencies, detached bounded watchdogs and ignored stdin;
+the earlier runs did not execute browser/audio activation or JsProxy integration.
+The later integrated transport result below supersedes only the JsProxy limitation.
+
+Final owned-backend validation: strict targeted Node audio tests pass **23/23**,
+and the targeted SRFI 64 scene-ownership bridge passes **15 assertions**. The full
+strict deterministic Node command passes **73/73** cases. Offline `make check`
+passes all **13 checkout Scheme suites / 668 assertions**, strict MkDocs,
+source/wheel builds, the isolated bare import and all installed-wheel suites
+(**668 assertions** including import). `git diff --check` is clean. Logs are
+`/tmp/bamboo-audio-targeted-final.log`, `/tmp/bamboo-audio-bridge.log`,
+`/tmp/bamboo-audio-alljs.log` and `/tmp/bamboo-audio-check.log` (local temporary
+validation artifacts, not distributed files). Cached dependencies only; no project
+dependency or lockfile changes, browser/input/focus operations, autonomous audio
+activation/playback, Walk West edits, commits or pushes in that historical run.
+Manual audio-device and JsProxy limitations in that run are superseded only as
+explicitly recorded above/below, not by inferred audible output.
+
+### Integrated browser/Scheme cleanup validation
+
+`UV_OFFLINE=1 make check-browser-audio` uses the existing cached Chromium executable
+(or explicit `BAMBOO_CHROMIUM`), Node's built-in CDP WebSocket client and sibling
+`web/dist` runtime read-only; no Playwright install is required. It passes in
+headless **Chrome 159.0.8154.6**, Pyodide Python 3.14, host Panda **1.11.0**.
+The production JS backend crosses the actual Pyodide JsProxy/Ocotillo call path
+into `own-browser-audio!` on real Panda NodePath-backed scenes. Injected recording
+AudioContext/buffer protocol fakes exercise voice stop/disconnect before context
+close and root removal, late decode/activation invalidation, harmless repeated
+cleanup, and independently playing sibling/host survival. No real AudioContext,
+input events, device activation or sound is used. Manual real-context scene mode
+is available but was not autonomously run.
+
+The first integrated run reached the cleanup assertions, then failed at the
+version diagnostic: Ocotillo dot syntax encoded hyphens differently. Changing
+that probe to `(call-method PandaSystem 'get-version-string)` made the complete
+probe pass. No production callable/receiver workaround was needed: `procedure?`
+already uses Python callability, and actual JsProxy `dispose` works through
+`call-method`. Logs: `/tmp/bamboo-integrated-red.log` and
+`/tmp/bamboo-integrated-green.log`. These are transport/protocol results, not
+hardware playback or audibility evidence.
+
+Current audio-slice full validation: `UV_OFFLINE=1 make check` passes **73/73**
+strict Node cases (23 audio), strict MkDocs, source/wheel builds, bare import and
+checkout/isolated installed-wheel Scheme suites. With the separately preserved
+uncommitted engine-version regression present this is **14 suites / 669 assertions**
+per environment; the audio slice alone is **13 suites / 668 assertions**. The
+native pin remains 1.10.16 and `pyproject.toml`/`uv.lock` are unchanged. Logs:
+`/tmp/bamboo-audio-slice-check.log`, `/tmp/bamboo-audio-slice-final.log` and
+`/tmp/bamboo-integrated-final.log`. An explicit missing-Chromium-path regression
+exits 1 rather than hanging (`/tmp/bamboo-audio-harness-failure.log`).
+All long checks used detached bounded watchdogs, ignored stdin and existing offline
+caches. No dependency install, Walk West edit, audio-device activation, interactive
+browser/input/focus operation or push was performed. The audio slice is committed
+separately from the preserved desktop-version investigation.

@@ -30,6 +30,24 @@ late-compensation coverage. Actual fullscreen manual behavior is **NOT VALIDATED
 this is not milestone 3 fullscreen acceptance or permission for game integration.
 capture-loss acceptance or permission for gameplay integration.
 
+Post-0.1.0 [browser audio investigation](application.md#browser-audio-activation-backend-prerequisite)
+confirmed the local Panda WebAssembly audio limitation and the game's private
+Web Audio context, neither of which provides a Bamboo playback handoff. With
+explicit approval to own a real backend, the checkout now supplies a separate
+[owned Web Audio path](application.md#owned-browser-web-audio-backend): explicit
+inert wrapper construction, lazy context creation only in a trusted gesture,
+trusted-gesture resume, actual-running activation, decoded/buffer
+voices with reusable stop/restart and live gain/loop, explicit real Scheme scene
+registration through `own-browser-audio!`, and owned-context disposal. Deterministic doubles cover graph and late-result
+lifetimes; the opt-in manual page uses that same backend, silent by default and
+with a separately chosen audible mode. The user reports that standalone JS probe
+“all good” without browser/version, OS or an audible-specific matrix. A headless
+real JsProxy/Ocotillo/Scheme scene probe now verifies cleanup using fake audio,
+not hardware. The new opt-in integrated real-context mode and speaker output remain
+manually **NOT VALIDATED**. This does not bridge Panda managers, automatically register
+Scheme scenes, change native voices or modify Walk West. Combined browser-policy
+integration and milestone 4 game acceptance remain later work.
+
 ## Milestones
 
 | Stage | Change | Evidence needed to advance |

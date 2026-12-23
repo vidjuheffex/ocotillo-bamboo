@@ -182,6 +182,30 @@ foreign topmost element or requests pointer lock. Existing resize observation ha
 layout changes; no buffers or render targets are resized by fullscreen policy.
 Actual fullscreen manual behavior is **NOT VALIDATED**; deterministic evidence only.
 
+The [audio backend investigation](application.md#browser-audio-activation-backend-prerequisite)
+established that the local Panda WebAssembly build registers no audio backend and
+Bamboo's graphics probe uses null audio. Walk West's private Web Audio context and
+clips are not a Panda bridge or a supported handoff. Those findings still apply.
+With explicit approval for expanded scope, the separate checkout
+[owned Web Audio backend](application.md#owned-browser-web-audio-backend) now owns
+an inert wrapper until an explicit trusted gesture constructs its one exclusively
+owned context and muted buffer-source/gain/destination playback graph. Activation
+resumes that very context, requiring actual running
+state, not Promise fulfillment. The public `(bamboo browser-audio)` bridge's
+`own-browser-audio!` registers a Scheme cleanup lambda with an actual scene;
+scene disposal synchronously invalidates/stops/disconnects its backend voices,
+then the page separately awaits `finished` for owned context close. This is not
+implicit registration, a Panda AudioManager implementation, game integration or
+a borrowed-context adapter. No game globals are discovered or patched. Decode and
+late activation cannot resurrect disposed resources; visibility/state changes
+never resume or play. Mixing, spatial/group policy and game logic stay out.
+Deterministic API-double tests validate graph/lifecycle protocol. A separate
+headless Chromium probe validates actual JsProxy/Ocotillo transport and real scene
+cleanup with injected fake audio, never an audio device. The user reports the
+standalone JS manual probe “all good”; browser/version, OS and audible-specific
+coverage were not supplied. The new opt-in real-context Scheme scene mode and
+speaker output remain manually **NOT VALIDATED**.
+
 Today the caller supplies GLSL source for its active context. The optional
 checked binding prepares the shader before replacement. Future platform
 adapters should select the desktop OpenGL or WebGL2 profile at compilation.

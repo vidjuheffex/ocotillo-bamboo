@@ -175,8 +175,8 @@ The [browser probe](showcase.md#browser-smoke-test) verifies retained startup,
 three delivered animation frames with WebGL2 pixels, actual Panda clock reset on
 resume, CSS/native framebuffer resizing, zero-size recovery and cleanup. The
 separate [pointer-lock adapter](#explicit-browser-pointer-lock) has deterministic
-coverage only. Fullscreen, browser audio activation, gamepads, workers and assets
-remain page/future-adapter work.
+coverage only. Fullscreen and browser audio have separate opt-in page adapters below;
+gamepads, workers and assets remain page/future-adapter work.
 
 ### Explicit canvas resizing
 
@@ -462,6 +462,154 @@ OpenAL Soft 1.24.3, selection of the default device, and enumerated
 `MacBook Pro Speakers` as default; its public manager API does not expose
 the active physical device name. This establishes only the silent native
 lifecycle, not speaker output. Audible output and browser playback remain
+**NOT VALIDATED**.
+
+### Browser audio activation: backend prerequisite
+
+The initial investigation established a boundary that still applies to native voices. The local Panda
+WebAssembly build used by the browser probe has no registered audio backend:
+`../walk-west/web/panda3d/build.sh` selects `--nothing` and enables Python,
+zlib, FreeType, PNG, Direct and GLES2, but no audio backend; its side-module
+link contains no audio plugin. `web/panda3d/p3dweb.c` registers image types and
+WebGL only. Bamboo's `tests/browser.scm` also explicitly selects
+`audio-library-name null`. A successful null sound operation is not playback
+or activation evidence. These are checked-in build/source findings, not runtime
+attestation of every prebuilt Panda wheel.
+
+Walk West's established browser sound path is different: `world_assets.sld`
+selects `web-sound`, and `world_web.sld` owns a private, lazily created
+`AudioContext`, master output and `browser-clip` objects. Those clips decode and
+play on that same context; they do not come from Panda's audio manager.
+The game installs its own document-wide wake listeners. Neither the context nor
+a manager bridge is supplied to Bamboo or by `web/runtime.js`. Bamboo's browser
+probe loads the runtime and Panda, not the game's sound implementation.
+
+Resuming an unrelated context still cannot activate `(bamboo audio)` voices.
+With explicit owner approval for the expanded backend scope, Bamboo now offers
+its **own actual Web Audio playback path**, not an unlock shim for Panda or the
+game. No Walk West changes or private context discovery are involved.
+
+### Owned browser Web Audio backend
+
+`tools/browser-audio.mjs` exports the checkout-only
+`createBrowserAudio({AudioContext, document, gestureTarget})`. It imports no
+runtime and has no import-time side effects. Construction creates only an inert
+wrapper: `context` is `null`, state is `uninitialized`, and no device/context or
+nodes are allocated. Only an accepted explicit trusted activation gesture calls
+`new AudioContext()`, connects a muted owned output and synchronously requests
+resume on that same context. Activation never plays. The injected constructor must
+create a fresh exclusively owned context, not return a borrowed/game context. The
+backend closes it on teardown. A module-local WeakSet rejects observed reuse, not arbitrary
+sharing. JS tools are checkout-only; the small `(bamboo browser-audio)` ownership
+bridge below is a public R7RS library included in the wheel.
+
+```javascript
+const audio = createBrowserAudio({ AudioContext, document, gestureTarget: activateButton });
+// If using Scheme, transfer ownership before enabling playback controls (below).
+activateButton.addEventListener('click', event => audio.activate(event));
+let wind;
+// Separate explicit controls; production handlers must display/catch errors.
+loadButton.addEventListener('click', async () => {
+  try {
+    if (!audio.active) throw new Error('Activate first; actual state must be running');
+    const buffer = await audio.load(async () => {
+      const response = await fetch(explicitAssetURL); // explicit URL/auth/abort policy
+      if (!response.ok) throw new Error(`Asset HTTP ${response.status}`);
+      return response.arrayBuffer();
+    });
+    wind?.dispose();
+    wind = audio.createVoice(buffer, { gain: 0.2, loop: true }); // stopped
+  } catch (error) { console.error(error); }
+});
+playButton.addEventListener('click', () => { // no automatic play after load/resume
+  try { wind?.play(); } catch (error) { console.error(error); }
+});
+stopButton.addEventListener('click', () => wind?.stop());
+// After disposing the real Scheme scene (or explicitly on a standalone page):
+await audio.dispose(); // same Promise as audio.finished
+```
+
+For actual Bamboo scene ownership, explicitly transfer the whole backend with
+`(own-browser-audio! scene backend)` from `(bamboo browser-audio)`. It validates a
+callable `dispose`, registers a **Scheme lambda** with real `on-dispose!`, and returns
+the exact backend. Registration failure attempts disposal and preserves the original
+error. No Panda imports or device work occur on bridge import. One backend should
+belong to one scene; use separate backends for independently disposable scenes.
+
+```scheme
+(import (bamboo browser-audio))
+;; scene is a real make-scene/application-scene result, retained by this session.
+(define (bind-audio! backend)
+  (own-browser-audio! scene backend)
+  #t)
+```
+
+The page passes `audio` to its retained `session.get('bind-audio!')` procedure using
+the embedding runtime's established `callScheme`/`callPromising` path, awaits the
+`#t` acknowledgement, and only then enables controls. On bridge invocation failure,
+`await audio.dispose()` before releasing proxies. The registered Scheme lambda uses
+Ocotillo `call-method` on the foreign backend's `dispose`. Scene disposal synchronously
+invalidates voices and disconnects the graph **before removing the real root**; it
+does not await JavaScript Promises. After disposing the scene, the page must separately
+await `audio.finished` before releasing procedure/session proxies. Async close errors
+reject `finished` and appear on `error`, not in Scheme's synchronous cleanup report.
+The headless SRFI 64 suite verifies real scene registration, rollback and sibling
+isolation using foreign Python methods. Separately, `make check-browser-audio`
+validates actual JS → Pyodide JsProxy → Ocotillo → Scheme scene transport in
+headless Chromium with the production backend and an injected recording audio
+protocol fake. It checks stop/disconnect before close, cleanup before root removal,
+late decode/activation, repeated cleanup and unrelated sibling/host survival.
+It never creates a real AudioContext, dispatches input or uses an audio device.
+`procedure?` already duck-checks Python callability in this Ocotillo runtime;
+`call-method` correctly invokes the JsProxy method without an extra receiver.
+Native `get_sound` remains separate; there is no Panda manager bridge.
+
+| Operation / observation | Contract |
+| --- | --- |
+| `activate(event)` | Synchronously call this playback context's `resume()` inside a trusted click/pointer/mouse down/up or keydown listener on exactly `gestureTarget`. Refuse hidden/disconnected controls, inactive user activation, overlap or closed/disposed backend. Return submission boolean, not success. Browser enforcement is authoritative; the checks are not a security boundary. |
+| `active`, `state`, `pending`, `error`, `disposed`, `context` | Active requires explicit authorization AND actual `running`. Promise fulfillment alone is insufficient. State is `uninitialized`, native state or `disposed`; pending is resume in flight. `context` is null until the accepted gesture acquires it, then exposes exact ownership identity for diagnostics/generated buffers, not permission for other writers. |
+| `createVoice(audioBuffer, {gain=1, loop=false})` | Require an already acquired live context (otherwise reject with explicit activation required), validate buffer/settings and construct a stopped reusable voice. Does not require current running/authorized state. Buffer is borrowed; native source assignment makes the final brand check on play. |
+| `decode(encodedArrayBuffer)` | Decode nonempty bytes on this exact context, resolving an AudioBuffer, never a playing voice. Native decode may detach input: supply bytes you can relinquish. Reject late completion after closure/disposal. |
+| `load(loadBytes)` | Await explicit caller callback returning encoded ArrayBuffer, then decode. Caller supplies fetch/asset/auth/abort policy; no arbitrary URL fetch, cache or retry. Late fetch/decode cannot resurrect disposed resources. |
+| `voice.play()` / `voice.stop()` | Play requires active authorization and actual running state; restart from zero with a fresh source. Graph: source → per-voice gain → owned mute gate → exact context destination. No overlap within one voice. Stop is reusable and idempotent, including after disposal. Natural end affects only its own source generation. |
+| `voice.setLoop(boolean)` / `voice.setGain(number)` | Validate before mutation, finite gain in [0,1]; update live source/gain and replay settings. |
+| `voice.playing`, `disposed`, `loop`, `gain` | Source lifetime and control/settings observations, not proof of audibility. |
+| `voice.dispose()` | Permanent invalidation, stop/disconnect and release references; idempotent even after failure. Play/setters reject disposed voices. |
+| `dispose()`, `finished` | Immediately mute, invalidate, dispose voices in reverse order, disconnect graph/remove listener before closing owned context. Return the same `finished` Promise on every call. Reject cleanup/close failures, including fulfillment without actual closed state. Never wait for uncancellable resume/decode/fetch. |
+
+There are no visibility listeners, automatic resumes, autoplay, global wake/input
+listeners, pointer/fullscreen/resize changes or automatic backend replacement.
+Observed suspension/interruption retires playing sources, mutes and revokes
+authorization. Later running-state recovery never reactivates or replays them;
+retry requires another explicit gesture. External closure disposes voices.
+Lazy graph acquisition failure rolls back nodes/context and permanently invalidates
+the partial backend, preserving the original failure on `error`. Constructor failure
+before acquiring a context permits another explicit gesture retry. `createVoice`,
+`decode` and `load` reject before context acquisition; `load` never invokes its
+callback in that case. Disposing a never-activated wrapper succeeds without creating
+or closing a context. Accepted retries reuse the acquired context, never replace it.
+Await/catch `decode` and `load` errors explicitly. `finished` is internally observed
+for synchronous Scheme cleanup safety but still rejects for awaiters; inspect
+`error` too. A failed native stop/close cannot guarantee device silence, though
+invalidation and other cleanup continue. Disposal never waits on pending fetch,
+decode or resume; those operations may remain browser-pending. No mixing, ramps,
+spatial/group policy or browser lifecycle composition is provided.
+
+The opt-in `tools/browser-audio.html` uses **this same backend**, defaulting to a
+separate explicit Play request for generated PCM silence at gain zero. An unchecked
+optional audible-mode control lets the user request a short generated tone instead.
+Activation alone does not play. Status reports actual running state and source
+lifetime, not proof of speaker output. See the [manual checklist](development.md#manual-browser-audio).
+The user manually tested the standalone JS audio probe and reported **“all good”**.
+Browser/version, OS and an audible-specific checklist were not supplied; this is
+not a manual pass of the new Scheme-integrated mode or every race/denial case.
+For that opt-in mode run `make serve-browser-audio`, open the printed `?scene=1`
+URL yourself and Construct; controls remain inert until the real scene acknowledges
+ownership. Dispose calls real Scheme scene disposal and then awaits backend close.
+The server uses existing sibling runtime files read-only, never opens a browser,
+and does not start the game. Manual integrated real-AudioContext behavior and
+speaker output remain **NOT VALIDATED**. No autonomous device activation,
+playback, input simulation, focus, pointer or fullscreen operations were performed.
 
 ## Native relative pointer coordinator
 

@@ -1,0 +1,130 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Bamboo owned Web Audio probe (opt-in)</title>
+<h1>Owned Web Audio backend — explicit manual probe</h1>
+<p>Construct creates only an inert backend wrapper. No audio context exists until your explicit Activate click. Activation never plays.
+Playback defaults to generated PCM silence at gain zero. Audible mode is optional:
+check the box yourself before clicking Play. Do not automate this page.</p>
+<button id="construct">Construct owned backend (no playback)</button>
+<button id="activate">Activate / retry (no playback)</button>
+<label><input id="audible" type="checkbox">Optional audible 440 Hz tone, gain 0.05</label>
+<button id="play">Play generated clip (default silent)</button>
+<button id="stop">Stop</button><button id="close">Close voice</button>
+<button id="dispose">Dispose backend</button><button id="read">Read status</button>
+<pre id="status"></pre>
+<p>Play restarts this one voice from zero; Stop leaves it reusable. Context state and
+source lifetime are not proof of speaker output. Dispose and wait before leaving;
+pagehide cleanup is best effort. This is not Panda/native voice or Walk West integration.</p>
+<script type="module">
+import { createBrowserAudio } from './browser-audio.mjs';
+const control = document.querySelector('#activate');
+const status = document.querySelector('#status');
+let audio = null, scene = null, constructing = false, disposalRequested = false, disposing = null;
+const integrated = new URL(location.href).searchParams.get('scene') === '1';
+async function disposeOwned() {
+  disposalRequested = true;
+  if (disposing) return disposing;
+  if (!scene && !audio) return; // startup may still return a scene to retire
+  disposing = (async () => {
+    try {
+      if (scene) {
+        await scene.call('probe-dispose!');
+        await scene.call('probe-sibling-dispose!');
+      }
+    } finally {
+      // Also invalidate if bridge cleanup failed; await close before proxy release.
+      try { await audio?.dispose(); }
+      finally { scene?.release(); scene = null; }
+    }
+  })();
+  return disposing;
+}
+document.querySelector('#construct').addEventListener('click', async () => {
+  try {
+    if (audio || constructing || disposalRequested) throw new Error('Backend constructed/loading or disposed; reload to repeat.');
+    constructing = true;
+    if (integrated) {
+      message = 'Loading real Pyodide/Ocotillo Scheme scene; no audio context.'; show();
+      const { openAudioScene } = await import('./browser-audio-scene.mjs');
+      scene = await openAudioScene();
+      if (disposalRequested) { await disposeOwned(); throw new Error('Disposed during scene startup; reload to repeat.'); }
+    }
+    const backend = createBrowserAudio({ document, gestureTarget: control, AudioContext });
+    try {
+      if (scene && !await scene.call('probe-bind!', backend)) throw new Error('Scene registration not acknowledged');
+      audio = backend;
+    } catch (error) { await backend.dispose(); await disposeOwned(); throw error; }
+    message = 'Inert wrapper constructed' + (scene ? ' and owned by real Scheme scene' : '') + '; no context. Activate and then Play are separate explicit requests.';
+  } catch (error) { message = error.message; }
+  finally { constructing = false; }
+  show();
+});
+let voice = null, generation = 0, observedContext = null, mode = null, message = 'Not activated; no playback or audibility validated.';
+function show() {
+  status.textContent = JSON.stringify({ owner: integrated ? 'real Scheme scene (opt-in runtime)' : 'standalone JS', constructing,
+    state: audio?.state ?? 'not constructed', actualContextState: audio?.context?.state ?? null,
+    playbackAuthorized: audio?.active ?? false, activationPending: audio?.pending ?? false, disposed: audio?.disposed ?? false,
+    sourceAlive: voice?.playing ?? false, voiceDisposed: voice?.disposed ?? null,
+    mode, message, error: audio?.error?.message ?? null }, null, 2);
+}
+function wav(audible) {
+  const rate = 8000, count = rate / 2, bytes = new ArrayBuffer(44 + count * 2), view = new DataView(bytes);
+  const text = (at, s) => [...s].forEach((c, i) => view.setUint8(at + i, c.charCodeAt(0)));
+  text(0, 'RIFF'); view.setUint32(4, bytes.byteLength - 8, true); text(8, 'WAVE'); text(12, 'fmt ');
+  view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+  view.setUint32(24, rate, true); view.setUint32(28, rate * 2, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true);
+  text(36, 'data'); view.setUint32(40, count * 2, true);
+  if (audible) for (let i = 0; i < count; i++) {
+    const envelope = Math.min(1, i / 80, (count - 1 - i) / 80);
+    view.setInt16(44 + i * 2, Math.sin(i * 2 * Math.PI * 440 / rate) * 16000 * envelope, true);
+  }
+  return bytes;
+}
+control.addEventListener('click', event => {
+  generation++; // a new activation must never complete an old pending Play
+  message = audio?.activate(event) ? 'Activation submitted, read actual state after settlement.' : 'Activation not submitted; inspect state/error.';
+  if (audio?.context && observedContext !== audio.context) {
+    observedContext = audio.context;
+    observedContext.addEventListener('statechange', () => {
+      if (audio.context.state !== 'running') generation++; // cancel pending Play on loss
+      show();
+    });
+  }
+  show();
+});
+document.querySelector('#play').addEventListener('click', async () => {
+  const token = ++generation, audible = document.querySelector('#audible').checked;
+  try {
+    if (!audio?.active) throw new Error('Construct and activate first; actual context must be running.');
+    if (!voice || voice.disposed || mode !== (audible ? 'optional tone' : 'zero-gain silence')) {
+      voice?.dispose(); voice = null;
+      const decoded = await audio.decode(wav(audible));
+      if (token !== generation || audio.disposed) return;
+      voice = audio.createVoice(decoded, { gain: audible ? .05 : 0 }); mode = audible ? 'optional tone' : 'zero-gain silence';
+    }
+    if (token !== generation) return;
+    voice.play(); message = 'Explicit playback submitted. Source lifetime is not proof of audibility.';
+  } catch (error) { message = error.message; }
+  show();
+});
+for (const [id, fn] of [['stop', () => voice?.stop()], ['close', () => voice?.dispose()]]) {
+  document.querySelector(`#${id}`).addEventListener('click', () => {
+    generation++; try { fn(); message = id; } catch (error) { message = error.message; } show();
+  });
+}
+document.querySelector('#dispose').addEventListener('click', async () => {
+  generation++;
+  try { await disposeOwned(); message = 'Disposed' + (integrated ? ' through real Scheme scene' : '') + '; owned context close settled; interop proxies released.'; }
+  catch (error) { message = error.message; }
+  show();
+});
+document.querySelector('#read').addEventListener('click', show);
+window.addEventListener('pagehide', () => {
+  generation++;
+  // Navigation cannot guarantee an async Scheme call. Invalidate synchronously,
+  // then attempt scene cleanup; keep proxies retained until close settles.
+  audio?.dispose();
+  void disposeOwned().catch(error => { message = error.message; });
+});
+show();
+</script>
