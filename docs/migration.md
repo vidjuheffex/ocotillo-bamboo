@@ -23,12 +23,12 @@ now has deterministic recording-DOM coverage for gesture-only requests, actual-l
 confirmation, motion reset, loss, single-owner isolation and late compensation.
 Its manual browser probe has **NOT VALIDATED** real pointer lock; native pointer
 semantics and Walk West remain unchanged. This is not completion of milestone 3
+capture-loss acceptance or permission for gameplay integration.
 
 An independent opt-in [fullscreen page adapter](application.md#explicit-browser-fullscreen)
 now has deterministic gesture, Promise/event ordering, actual-state, stack isolation and
 late-compensation coverage. Actual fullscreen manual behavior is **NOT VALIDATED**;
 this is not milestone 3 fullscreen acceptance or permission for game integration.
-capture-loss acceptance or permission for gameplay integration.
 
 Post-0.1.0 [browser audio investigation](application.md#browser-audio-activation-backend-prerequisite)
 confirmed the local Panda WebAssembly audio limitation and the game's private
