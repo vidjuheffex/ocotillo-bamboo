@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add an opt-in combined browser lifecycle probe retaining one real owned Bamboo application/scene, with actual Pyodide/Ocotillo/Panda rendering, native framebuffer readiness and explicitly selected lens, serialized Scheme callbacks, consuming pointer motion and real scene-owned Web Audio cleanup. Add red-first composition regressions and a same-application manual serve target that only prints its URL. Automated permission/audio parts use isolated protocol doubles, never real browser input/device requests; the user reports “tested them all” for the combined manual controls, without OS/browser/version or exhaustive denial/race evidence. The page uses zero-gain silence; audible output remains unvalidated. Preserve uncancellable-request guards/proxies through drain, error-continuing cleanup, unrelated-resource isolation and no automatic reacquisition/replay. Reuse the audio runtime/server harness; retry temporary Chromium profile removal after an observed shutdown race. No game, native-pointer, fixed-target, dependency, public API or release change.
+
 ## 0.2.0 - 2026-12-23
 
 - Verify the approved desktop Panda3D 1.11 migration against the official development-wheel index: no single exact build covers the existing CPython 3.12–3.14/platform matrix. Retain the working optional desktop 1.10.16 pin and lock; document exact candidate builds, missing platforms, official artifact identities and consumer-index constraints, and check/report the retained native version/revision in checkout and installed-wheel suites. The browser's patched host-provided 1.11 wheel remains separate; no 1.11 native validation or migration is claimed.

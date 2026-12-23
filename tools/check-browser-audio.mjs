@@ -6,12 +6,14 @@ import { createServer } from 'node:http';
 import { spawn } from 'node:child_process';
 import { resolve, join } from 'node:path';
 import { homedir, tmpdir } from 'node:os';
+const combined=process.argv.includes('--lifecycle');
+const fixture=combined?'browser-lifecycle':'browser-audio';
 const dist=resolve(process.env.WALK_WEST || '../walk-west','web/dist');
 const wheels=(await readdir(dist)).filter(name=>/^panda3d-.*\.whl$/.test(name));
 if (wheels.length!==1) throw new Error('Expected exactly one host-provided Panda wheel');
 const wheel=wheels[0], files={};
-for (const name of await readdir('dist/browser-audio')) if (name.endsWith('.py')) files[name]=await readFile(join('dist/browser-audio',name),'utf8');
-const source=await readFile('tests/browser-audio.scm','utf8');
+for (const name of await readdir('dist/'+fixture)) if (name.endsWith('.py')) files[name]=await readFile(join('dist',fixture,name),'utf8');
+const source=await readFile('tests/'+fixture+'.scm','utf8');
 const server=createServer(async (request,response)=>{
   try {
     const pathname=new URL(request.url,'http://localhost').pathname;
@@ -19,8 +21,8 @@ const server=createServer(async (request,response)=>{
       response.setHeader('Content-Type','application/json'); return response.end(JSON.stringify({wheel,files,source}));
     }
     let path;
-    if (pathname==='/') path='tools/browser-audio.html';
-    else if (/^\/browser-audio(?:-scene|-probe)?\.mjs$/.test(pathname)) path='tools'+pathname;
+    if (pathname==='/') path='tools/'+fixture+'.html';
+    else if (/^\/browser-(?:audio(?:-scene|-probe)?|lifecycle(?:-probe|-doubles)?|driver|pointer|fullscreen)\.mjs$/.test(pathname)) path='tools'+pathname;
     else if (['/runtime.js','/python.zip','/'+wheel].includes(pathname) || /^\/pyodide\/[\w.\/-]+$/.test(pathname) && !pathname.includes('..')) path=join(dist,pathname);
     else {response.writeHead(404); return response.end();}
     response.setHeader('Content-Type',path.endsWith('.html')?'text/html':/\.(mjs|js)$/.test(path)?'text/javascript':path.endsWith('.wasm')?'application/wasm':'application/octet-stream');
@@ -30,7 +32,7 @@ const server=createServer(async (request,response)=>{
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 const url=`http://127.0.0.1:${server.address().port}`;
 if (process.argv.includes('--serve')) {
-  console.log(`Manual integrated audio probe: ${url}/?scene=1 (open yourself; no automatic activation). Ctrl-C to stop.`);
+  console.log(`Manual ${fixture} probe: ${url}/?scene=1 (open yourself; no automatic activation). Ctrl-C to stop.`);
 } else {
   let browser, profile, socket, failRun;
   const failed=new Promise((_,reject)=>{failRun=reject;});
@@ -45,7 +47,7 @@ if (process.argv.includes('--serve')) {
       executable=join(cache,builds[0],'chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing');
     }
     profile=await mkdtemp(join(tmpdir(),'bamboo-audio-cdp-'));
-    browser=spawn(executable,['--headless=new','--no-first-run','--no-default-browser-check','--disable-background-networking','--autoplay-policy=user-gesture-required','--remote-debugging-port=0',`--user-data-dir=${profile}`,'about:blank'],{stdio:['ignore','ignore','pipe']});
+    browser=spawn(executable,['--headless=new','--use-angle=swiftshader','--enable-unsafe-swiftshader','--enable-gpu','--ignore-gpu-blocklist','--force-device-scale-factor=2','--no-first-run','--no-default-browser-check','--disable-background-networking','--autoplay-policy=user-gesture-required','--remote-debugging-port=0',`--user-data-dir=${profile}`,'about:blank'],{stdio:['ignore','ignore','pipe']});
     const endpoint=await new Promise((resolve,reject)=>{
       let output=''; browser.stderr.on('data',chunk=>{output+=chunk; const match=output.match(/DevTools listening on (ws:\/\/[^\s]+)/); if(match) resolve(match[1]);});
       browser.once('error',reject); browser.once('exit',code=>reject(new Error(`Chromium exited ${code}: ${output}`)));
@@ -74,7 +76,8 @@ if (process.argv.includes('--serve')) {
     const loaded=new Promise(resolve=>events.set('Page.loadEventFired',message=>{if(message.sessionId===sessionId) resolve();}));
     await send('Page.navigate',{url},sessionId);
     await loaded; // do not evaluate in the old about:blank execution context
-    const result=await send('Runtime.evaluate',{expression:`import('/browser-audio-probe.mjs').then(module=>module.probeAudioScene())`,awaitPromise:true,returnByValue:true,timeout:120000},sessionId);
+    const expression=combined ? `import('/browser-lifecycle-probe.mjs').then(module=>module.probeLifecycle())` : `import('/browser-audio-probe.mjs').then(module=>module.probeAudioScene())`;
+    const result=await send('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true,timeout:120000},sessionId);
     if (result.exceptionDetails) throw new Error(JSON.stringify(result.exceptionDetails));
     console.log(result.result.value);
     await send('Browser.close');
@@ -86,6 +89,6 @@ if (process.argv.includes('--serve')) {
       await new Promise(resolve=>{browser.once('exit',resolve);setTimeout(()=>{browser.kill('SIGKILL');resolve();},2000).unref();});
     }
     server.closeAllConnections(); await new Promise(resolve=>server.close(resolve));
-    if(profile) await rm(profile,{recursive:true,force:true});
+    if(profile) await rm(profile,{recursive:true,force:true,maxRetries:5,retryDelay:100});
   }
 }

@@ -537,3 +537,103 @@ The manual user report, automatic transport isolation and unvalidated speaker
 output remain distinct. No dependency, Walk West or software-setting changes,
 interactive browser/input/focus operations or autonomous audio activation/playback
 were performed. Long operations use detached bounded watchdogs and ignored stdin.
+
+## Combined browser lifecycle checklist
+
+Manual command (existing runtime/cache only):
+
+```sh
+UV_OFFLINE=1 make serve-browser-lifecycle
+```
+
+This builds the Scheme fixture and prints a loopback URL. It never opens a
+browser; the user may run the server in their terminal and stop it with Ctrl-C.
+`WALK_WEST` optionally selects an existing sibling checkout read-only;
+`BAMBOO_CHROMIUM` selects an already installed executable for the separate
+`UV_OFFLINE=1 make check-browser-lifecycle` headless command. No dependencies or
+software are installed. Automatic checks do not click/focus, invoke real fullscreen
+or pointer lock, create real AudioContexts, or emit sound. The real DOM canvas is
+used only for passive CSS/WebGL rendering; all gesture/device doubles live on a
+separate protocol document. Do not replace those doubles with fake events on a
+real element: adapter checks are not a browser security boundary.
+
+Record **OS, browser/version, embedding policy, DPR, exact status JSON/errors and
+PASS / FAIL / NOT RUN for every row**. Prior separate-adapter user reports do not
+validate this combined page. The user subsequently reports **“tested them all”**
+for the combined page controls and approves proceeding. This is a positive user-run
+combined-controls result. OS/browser/version, DPR, individual status captures,
+denial/interruption paths and exhaustive pending-request races were not supplied;
+none are inferred. The page plays zero-gain silence only, so this report does not
+validate audible output. The table remains the reproduction checklist, not an
+invented per-row measurement record.
+
+| User operation | Required observation/evidence |
+| --- | --- |
+| Open URL; Start application; Read exact status | RUNNING; native Panda version, frames/pixels increasing, width/height 64×64; null/uninitialized audio context; pointer/fullscreen released; no permission prompt on startup. |
+| Toggle CSS; Read status | Native, backing and floored CSS agree at 96×48, then 64×64; lastSize pixelRatio 1 at reported DPR; screenshot/pixel assertions produce no errors; selected lens assertion passes. |
+| Toggle zero CSS width; wait; Read status; restore; Read status | Frame count stops at zero size; restoration recovers native sizing and advances frames with increased resets and no clock error. |
+| Request fullscreen with its own button; Read status; Escape; repeat | Pending is not success; only actual topmost fullscreen is active. Native/backing/CSS and lens synchronize to fullscreen layout. Loss never re-enters; no pointer/audio request. Unsupported/denied browser policy is recorded, not PASS. |
+| Click canvas explicitly, move, Read status; Escape/focus/tab loss | Capture requires this gesture; Scheme motion counters change once per consumed motion; lost buffered movement is not applied later. Restoration never recaptures; explicit canvas click is needed again. |
+| Activate owned audio; Read status | Submission/pending is distinct from actual running/active; activation itself never plays. A denial requires explicit retry. |
+| Play silence; Stop; Play silence | Exact owned context, zero gain, separate explicit play. This cannot validate audible output. No audible mode is provided in this combined page. |
+| Switch tabs/return; externally interrupt/suspend context if available; restore | Scheduling resumes with clock reset. Observed audio state loss stops voices and revokes authorization; restoration does not resume authorization/playback. Visibility alone need not interrupt AudioContext. Explicit Activate and separate Play are required after actual loss. Record NOT RUN if external loss cannot be induced safely. |
+| Dispose application; Read final status | DISPOSAL PENDING until drains settle, then DISPOSED with schemeBridgeCleanup true; no later frame/resize work, audio disposed, no own capture/fullscreen. Repeated teardown/navigation is harmless. |
+| Reload; dispose while activation/fullscreen/pointer request pending, or navigate while loading/running | Controls disabled immediately; retained guards compensate late own acquisition; no late playback/decode/resize/step. Pending requests cannot be canceled and may remain pending. Browser unload is best effort, never claimed complete. Record individually NOT RUN when a race cannot be exercised. |
+
+No real permission/device behavior or audible output is automatically validated.
+The combined manual page has no asynchronous asset/decode control; pending decode
+is covered by injected protocol tests only. Foreign fullscreen stacks, real device
+interruptions/denials, immediate unload completion and OS permission ordering remain
+manual/platform limitations; do not mark them passed from the deterministic suite.
+Full game UI/controller/assets/workers, automatic target recreation, borrowed lens
+policy and Walk West integration remain out of scope.
+
+### Combined probe validation record
+
+Implementation started with a failing strict composition import
+(`/tmp/bamboo-lifecycle-red.log`), then deterministic scheduling/ownership/error
+regressions; no existing engine/adapter behavior change was needed. Additional
+SRFI 64 application assertions establish scene audio cleanup before the real root
+and host disappear and exactly once. The first browser run exposed a temporary
+Chromium profile removal `ENOTEMPTY` race; the shared harness now retries that
+removal boundedly. Subsequent probe assertions caught incorrect *probe* assumptions:
+Promise-only audio activation must be explicitly retried after running restoration,
+and real Scheme cleanup must finish before resolving the injected late decode.
+No production permission/audio workaround was added.
+
+Final strict JS coverage is **83/83** (10 combined tests); the targeted Scheme
+application suite is **69 assertions**. `UV_OFFLINE=1 make check` passes all
+**14 checkout suites / 672 assertions**, strict MkDocs, sdist/wheel builds, bare
+installed import and isolated installed-wheel suites (**672 assertions**).
+The existing real audio transport probe still passes. The combined headless run
+uses **Chrome 159.0.8154.6 / SwiftShader**, real Pyodide Python 3.14 / Ocotillo /
+Panda **1.11.0** with passive real CSS/WebGL rendering. It reports **5 frames,
+5 screenshot/RGB checks, 4 clock resets**, actual native/backing **64×64 → 96×48**,
+explicit lens aspects **1 → 2**, **device DPR 2 / framebuffer pixelRatio 1**, Scheme
+motion **(7, -3)**, maximum concurrent Scheme entries **1**, and
+**bridgeCleanup true**. Pending pointer/fullscreen requests and activation/decode
+complete only against injected protocol doubles; audio restoration neither
+authorizes nor replays. Scene/root cleanup and separately owned playing fake-audio
+survival are verified. These are not real fullscreen/lock/device results.
+
+Logs: `/tmp/bamboo-lifecycle-final-js.log`,
+`/tmp/bamboo-lifecycle-targeted.log`, `/tmp/bamboo-lifecycle-final-browser.log`,
+`/tmp/bamboo-lifecycle-audio-regression.log`, `/tmp/bamboo-lifecycle-final-check.log`.
+The detached manual serve smoke printed its URL without opening anything and was
+terminated by its 15-second watchdog (`/tmp/bamboo-lifecycle-serve.log`).
+All long work used the existing detached watchdog runner, ignored stdin, CI and
+offline cached dependencies. Native Panda remains **1.10.16** with the existing
+engine revision; no dependency/lockfile/software install, Walk West edit,
+interactive window/focus/input, real permission request, AudioContext/device
+activation/playback, commit, tag, push or publication was performed. Combined
+manual controls subsequently received the user report **“tested them all”**, as
+qualified above; audible output remains **NOT VALIDATED**.
+
+Fresh pre-commit validation after that user report: offline `make check` passes
+83 strict JS cases, 14 Scheme suites / 672 assertions in checkout and installed
+wheel environments, strict docs and source/wheel builds. The combined headless
+probe again passes with the same 64×64 → 96×48, DPR 2 / pixelRatio 1, five frames,
+four resets, serialized entry and bridge-cleanup evidence. Logs:
+`/tmp/bamboo-lifecycle-commit-check.log` and
+`/tmp/bamboo-lifecycle-commit-browser.log`. No autonomous real permission/device
+interaction was performed.

@@ -1,9 +1,9 @@
 /** Real Pyodide/Ocotillo scene transport; no AudioContext or input operations. */
-export async function openAudioScene() {
-  const { wheel, files, source } = await (await fetch('/audio-scene.json')).json();
+export async function openAudioScene({manifest = '/audio-scene.json', packages = []} = {}) {
+  const { wheel, files, source } = await (await fetch(manifest)).json();
   const { startPython, installGame, callScheme } = await import('/runtime.js');
   const py = await startPython();
-  await py.loadPackage([new URL(wheel, location.href).href]);
+  await py.loadPackage([new URL(wheel, location.href).href, ...packages]);
   await installGame(py, ['python']);
   py.FS.mkdirTree('/game/.scheme-build');
   for (const [name, data] of Object.entries(files)) py.FS.writeFile('/game/.scheme-build/' + name, data);

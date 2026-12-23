@@ -1,0 +1,66 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Bamboo combined lifecycle probe</title>
+<style>
+body{font:14px system-ui;background:#eee} #stage{background:#ddd;padding:12px} #stage:fullscreen{box-sizing:border-box;width:100vw;height:100vh}
+canvas{display:block;border:0;padding:0;transform:none;width:64px;height:64px;background:black} #stage:fullscreen canvas{width:80vw!important;height:65vh!important}
+pre{white-space:pre-wrap} button{margin:3px}
+</style>
+<h1>Combined Bamboo lifecycle probe</h1>
+<p>Manual only. Start loads one real application (null Panda host audio). Separate gestures below never chain permissions. Audio Play generates silence at gain zero. No audible mode.</p>
+<section id="stage">
+<canvas id="canvas" width="64" height="64"></canvas>
+<button id="start">Start application</button><button id="full" disabled>Request fullscreen</button><button id="release" disabled>Release pointer/fullscreen</button>
+<button id="activate" disabled>Activate owned audio (no play)</button><button id="play" disabled>Play silence</button><button id="stop" disabled>Stop silence</button>
+<button id="resize" disabled>Toggle CSS 96×48 / 64×64</button><button id="zero" disabled>Toggle zero CSS width</button>
+<button id="status" disabled>Read exact status</button><button id="dispose" disabled>Dispose application</button>
+<p>Pointer capture: explicitly click the canvas. Escape/browser loss releases; restoration must never reacquire or replay.</p>
+<pre id="log">NOT STARTED. Manual permission/device behavior NOT VALIDATED by automation.</pre>
+</section>
+<script type="module">
+import {openAudioScene} from './browser-audio-scene.mjs';
+import {startBrowserLifecycle} from './browser-lifecycle.mjs';
+import {createBrowserPointer} from './browser-pointer.mjs';
+import {createBrowserFullscreen} from './browser-fullscreen.mjs';
+import {createBrowserAudio} from './browser-audio.mjs';
+const $=id=>document.getElementById(id),canvas=$('canvas');let app,audio,pointer,fullscreen,voice,starting=false,leaving=false,frames=0,lastSize;
+const log=value=>{$('log').textContent=typeof value==='string'?value:JSON.stringify(value,null,2);};
+const report=error=>log('ERROR (record exact text): '+(error.stack||error));
+async function dispose(){
+  for(const b of document.querySelectorAll('button'))b.disabled=true;
+  log('DISPOSAL PENDING: waiting for in-flight Scheme callbacks and uncancellable browser requests; pagehide is best effort.');
+  if(app){await app.dispose();log({status:'DISPOSED',schemeBridgeCleanup:app.bridgeCleanup,frames,lastSize,audio:audio.state,pointer:pointer.state,fullscreen:fullscreen.state,devicePixelRatio,pixelRatio:1});}
+}
+$('start').onclick=async()=>{
+  if(starting)return;starting=true;$('start').disabled=true;log('LOADING real Pyodide/Panda owned application...');
+  let scene,transferred=false;
+  try{
+    scene=await openAudioScene({packages:['pillow']});
+    pointer=createBrowserPointer({document,canvas});fullscreen=createBrowserFullscreen({document,element:$('stage'),gestureTarget:$('full')});
+    audio=createBrowserAudio({AudioContext:window.AudioContext,document,gestureTarget:$('activate')});
+    transferred=true;
+    app=await startBrowserLifecycle({scene,document,canvas,pointer,fullscreen,audio,devicePixelRatio:()=>devicePixelRatio,
+      requestFrame:fn=>requestAnimationFrame(fn),cancelFrame:id=>cancelAnimationFrame(id),
+      onFrame:()=>{frames++;},onResize:size=>{if(canvas.width!==size.width||canvas.height!==size.height)throw new Error('native/backing mismatch');lastSize=size;}});
+    app.finished.catch(report);
+    if(leaving){void dispose().catch(report);return;}
+    for(const b of document.querySelectorAll('button'))if(b.id!=='start')b.disabled=false;
+    log('RUNNING. No permissions requested; audio context is null. Read status, then operate each gesture separately.');
+  }catch(error){
+    // Composition owns scene once invoked; earlier construction failures need rollback.
+    if(!transferred&&scene){try{await scene.call('probe-close!');}catch{}try{await Promise.allSettled([pointer?.dispose(),fullscreen?.dispose(),audio?.dispose()]);}finally{scene.release();}}
+    report(error);
+  }
+};
+canvas.onclick=event=>{if(app)log({pointerSubmitted:app.capture(event),pointer:pointer.state});};
+$('full').onclick=event=>log({fullscreenSubmitted:app.fullscreen(event),fullscreen:fullscreen.state});
+$('activate').onclick=event=>log({activationSubmitted:app.activate(event),state:audio.state,pending:audio.pending,active:audio.active});
+$('release').onclick=()=>{pointer.release();fullscreen.release();};
+$('play').onclick=()=>{try{if(!voice){const buffer=audio.context?.createBuffer(1,4000,8000);voice=audio.createVoice(buffer,{gain:0});}voice.play();log('SILENCE PLAY requested explicitly; gain zero.');}catch(error){report(error);}};
+$('stop').onclick=()=>{voice?.stop();};
+$('resize').onclick=()=>{canvas.style.width=canvas.style.width==='96px'?'64px':'96px';canvas.style.height=canvas.style.width==='96px'?'48px':'64px';};
+$('zero').onclick=()=>{canvas.style.width=canvas.style.width==='0px'?'96px':'0px';};
+$('status').onclick=async()=>{try{const native=await app.inspect();if(native===undefined)return;log({status:'RUNNING',native:JSON.parse(native),css:canvas.getBoundingClientRect().toJSON(),backing:[canvas.width,canvas.height],lastSize,devicePixelRatio,pixelRatio:1,pointer:{state:pointer.state,pending:pointer.pending,captured:pointer.captured},fullscreen:{state:fullscreen.state,pending:fullscreen.pending,actual:fullscreen.active},audio:{state:audio.state,pending:audio.pending,active:audio.active,hasContext:audio.context!==null,playing:voice?.playing??false}});}catch(error){report(error);}};
+$('dispose').onclick=()=>{void dispose().catch(report);};
+addEventListener('pagehide',()=>{leaving=true;if(app)void dispose().catch(()=>{});},{once:true});
+</script>

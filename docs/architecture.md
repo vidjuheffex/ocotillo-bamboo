@@ -218,3 +218,19 @@ and float render targets on the actual build. Supply explicit fallbacks
 for unavailable passes. Avoid patching Python classes or compiling on
 import. Probe worker support, bound in-flight jobs and provide cooperative
 fallback work. A native wheel test cannot establish WebAssembly compatibility.
+
+### Combined checkout lifecycle boundary
+
+The approved [combined browser probe](application.md#combined-browser-lifecycle-probe)
+now retains one real owned application/scene and composes the separate page
+adapters without changing their production contracts. One serialized `callScheme`
+queue covers reset, native-readiness sizing, explicit lens, motion/step, diagnostics
+and disposal. Real scene ownership invalidates Web Audio before root/host teardown;
+page proxies survive asynchronous cleanup and uncancellable permission compensation.
+Automated headless permission/device parts use isolated protocol doubles, never
+fake gestures against real DOM. The user-operated same-application page is separate
+and has the positive user report “tested them all” for its combined controls.
+OS/browser/version, audible output and exhaustive races were not supplied; its
+zero-gain silence cannot establish audibility. No borrowed-lens discovery,
+render-target recreation, native pointer change, Walk West integration or game
+milestone acceptance is implied.

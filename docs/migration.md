@@ -48,8 +48,14 @@ reports “no errors” and authorizes 0.2.0; no OS/browser/version, audible-out
 individual race/denial matrix was supplied. Manual JS fallback cleanup does not
 isolate Scheme cleanup; the separate injected-fake transport probe does. Speaker
 output remains **NOT VALIDATED**. This does not bridge Panda managers, automatically register
-Scheme scenes, change native voices or modify Walk West. Combined browser-policy
-integration and milestone 4 game acceptance remain later work.
+Scheme scenes, change native voices or modify Walk West. The approved checkout-only
+[combined lifecycle probe](application.md#combined-browser-lifecycle-probe) now
+composes these independent adapters around one retained real application, using
+protocol doubles for automated permissions/devices and a separate user-operated
+same-app page. The user reports “tested them all” for the combined controls;
+OS/browser/version and exhaustive denial/race coverage were not supplied. The
+page uses zero-gain silence, not audible-output validation. This is not game
+integration, and milestone 3/4 game acceptance remains later work.
 
 ## Desktop Panda development-line alignment
 

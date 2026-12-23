@@ -1,6 +1,7 @@
 (import (scheme base) (scheme process-context) (srfi 64) (ocotillo python)
         (only sys modules) (only operator contains) (only importlib import-module)
-        (bamboo scene) (bamboo application) (bamboo camera) (bamboo input))
+        (bamboo scene) (bamboo application) (bamboo camera) (bamboo input)
+        (bamboo browser-audio) (only types SimpleNamespace))
 
 (test-begin "application")
 (define results (test-runner-current))
@@ -148,8 +149,19 @@
 (test-equal "one update per step" 1 frames)
 (run! app)
 (test-equal "stop exits loop" 3 frames)
+;; Combined browser ownership contract, using the native protocol backend here:
+;; real application close must invoke scene audio before root and host teardown.
+(define audio-cleanups 0)
+(define audio-backend (SimpleNamespace))
+(attribute-set! audio-backend 'dispose (lambda ()
+  (test-assert "owned audio cleanup precedes root removal"
+    (not (call-method (scene-root scene) 'is-empty)))
+  (test-assert "owned audio cleanup precedes host destruction" (call-method output 'is-valid))
+  (set! audio-cleanups (+ audio-cleanups 1))))
+(own-browser-audio! scene audio-backend)
 (close-application! app)
 (close-application! app)
+(test-equal "application audio cleanup once" 1 audio-cleanups)
 (test-assert "owned scene released" (scene-disposed? scene))
 (test-assert "owned output closed" (not (call-method output 'is-valid)))
 (test-error "no access after close" #t (application-host app))

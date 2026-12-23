@@ -713,3 +713,54 @@ coordinators, borrowed host/listener survival, rollback and cleanup. These are
 **not real-window validation**. The opt-in `make check-pointer` manual probe is
 excluded from `make check`; see [development](development.md) for remaining checks.
 unverified.
+
+## Combined browser lifecycle probe
+
+This approved checkout-only slice composes the independent adapters around **one
+persistent owned Bamboo application and its actual scene**. It is not a game,
+Walk West integration, new wheel API, release, or permission-platform acceptance.
+`tests/browser-lifecycle.scm` retains the app/output and explicitly selected lens;
+it renders a triangle and verifies actual screenshot dimensions and RGB each step.
+The Panda host deliberately uses null audio; the explicitly scene-owned Web Audio
+backend is independent and does not replace a Panda AudioManager.
+
+`tools/browser-lifecycle.mjs` exports `startBrowserLifecycle` with explicit
+`scene`, document/canvas, already-constructed pointer/fullscreen/audio adapters,
+RAF/cancel/DPR functions and optional `onFrame`/`onResize` diagnostics. The scene
+transport calls retained Scheme procedures through runtime `callScheme`. Ownership
+is acknowledged by `probe-own-audio!` / real `own-browser-audio!` **before** frames
+start. Reset, native sizing, step, status and close share one Promise queue, so no
+Scheme entries overlap. Pointer motion is consumed once per step into Scheme
+counters, not a gameplay controller. `capture(event)`, `fullscreen(event)` and
+`activate(event)` are synchronous, independent gesture submissions, not success
+claims. No constructor, resume/visibility hook or status request captures, enters
+fullscreen, activates audio or plays. Audio state restoration revokes prior
+permission and does not replay; visibility alone is not an AudioContext loss signal.
+
+`dispose()` immediately disables gesture submission, invalidates resize/RAF work,
+and starts pointer/fullscreen compensation; the driver drains current callbacks
+before closing the real app. Scene cleanup invalidates audio before removing its
+root and destroying the host. The page awaits audio close and permission drains
+before releasing procedure/session proxies. `bridgeCleanup` records whether
+Scheme actually invalidated audio; fallback disposal on failed cleanup is not
+bridge evidence. Cleanup attempts continue after failures and reject explicitly.
+**Never await dispose from a lifecycle callback.** Pending browser requests cannot
+be canceled and may keep cleanup pending indefinitely; there is no fake successful
+timeout. `pagehide` initiates best-effort cleanup, not guaranteed browser unload
+completion. Manual Start may still be loading when a page leaves; completion
+immediately closes rather than enabling controls.
+
+The CSS contract is borderless, padding-free, untransformed canvas sizing independent
+of backing attributes. Actual native readiness is checked before updating only the
+selected lens or stepping. Device DPR is reported, but framebuffer policy remains
+**pixelRatio 1**. Zero CSS size suspends stepping; recovery and visibility resume
+reset Panda's actual clock. No fixed-size render target is recreated, and no
+borrowed lens or native pointer behavior is changed.
+
+Run `UV_OFFLINE=1 make check-browser-lifecycle` for the real retained application,
+Pyodide/Ocotillo/Panda WebGL2 transport with isolated protocol doubles for all
+permission/audio operations. No fake trusted event is dispatched to real DOM and
+no real pointer/fullscreen request or AudioContext is made. The **same Scheme
+application and composition module** back `UV_OFFLINE=1 make serve-browser-lifecycle`:
+it prints a local URL, never opens a window. Open it yourself and follow the exact
+[manual checklist](development.md#combined-browser-lifecycle-checklist).
