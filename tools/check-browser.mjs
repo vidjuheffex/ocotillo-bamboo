@@ -1,52 +1,47 @@
-/** Run the browser probe from local files without starting a server or the game. */
+/** Run the browser probe from allowlisted local files on loopback, never the game. */
 import { readFile, readdir } from 'node:fs/promises';
-import { createRequire } from 'node:module';
 import { resolve, join } from 'node:path';
-
-const web = resolve(process.env.WALK_WEST || '../walk-west', 'web');
-const { chromium } = createRequire(join(web, 'package.json'))('playwright-core');
-const dist = join(web, 'dist');
-const wheel = (await readdir(dist)).find(name => /^panda3d-.*\.whl$/.test(name));
-if (!wheel) throw new Error('Build Walk West web/dist first');
-const browser = await chromium.launch({
+import {pathToFileURL} from 'node:url';
+import {loadRuntime} from '../examples/browser/runtime.mjs';
+import {createExampleServer} from '../examples/browser/serve.mjs';
+await loadRuntime(process.env.BAMBOO_BROWSER_RUNTIME);
+if(!process.env.BAMBOO_PLAYWRIGHT_MODULE)throw new Error('Set BAMBOO_PLAYWRIGHT_MODULE to an existing playwright-core/index.mjs; no dependency installation');
+const {chromium}=await import(pathToFileURL(resolve(process.env.BAMBOO_PLAYWRIGHT_MODULE)));
+const {server,url}=await createExampleServer({assets:process.env.BAMBOO_BROWSER_ASSETS||resolve('src/ocotillo_bamboo/browser'),build:resolve('dist/browser'),source:resolve('tests/browser.scm'),sources:{}});
+let browser;
+try {
+browser = await chromium.launch({
   channel: 'chromium',
   headless: true,
   args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--enable-gpu', '--ignore-gpu-blocklist'],
 });
-try {
   console.log('Browser engine:', browser.version(), '(headless Chromium / SwiftShader)');
   const page = await browser.newPage({ deviceScaleFactor: Number(process.env.BAMBOO_DPR || 2) });
   page.setDefaultTimeout(120000);
   page.on('console', message => console.log(message.text()));
   await page.route('**/*', async route => {
-    const { pathname } = new URL(route.request().url());
+    const requested=new URL(route.request().url());
+    if(requested.origin!==url)throw new Error('Unexpected external browser request: '+requested.href);
+    const { pathname } = requested;
     if (pathname === '/') {
       return route.fulfill({ contentType: 'text/html', body: '<canvas id="canvas" width="64" height="64" style="width:64px;height:64px;display:block;border:0;padding:0"></canvas>' });
     }
-    if (pathname === '/browser-driver.mjs') {
-      return route.fulfill({ path: resolve('src/ocotillo_bamboo/browser/browser-driver.mjs'), contentType: 'text/javascript' });
-    }
-    if (!['/runtime.js', '/python.zip', '/' + wheel].includes(pathname) && !pathname.startsWith('/pyodide/')) {
-      return route.abort();
-    }
-    return route.fulfill({ path: join(dist, pathname) });
+    return route.continue();
   });
-  await page.goto('http://localhost/');
+  await page.goto(url+'/');
   const files = {};
   const build = 'dist/browser';
   for (const name of await readdir(build)) {
     if (name.endsWith('.py')) files[name] = await readFile(join(build, name), 'utf8');
   }
   const source = await readFile('tests/browser.scm', 'utf8');
-  await page.evaluate(async ({ wheel, files, source }) => {
-    const { startPython, installGame, callScheme } = await import('/runtime.js');
+  await page.evaluate(async ({ files, source }) => {
+    const { startPython, callScheme } = await import('/bootstrap.mjs');
     const py = await startPython();
-    await py.loadPackage([new URL(wheel, location.href).href, 'pillow']);
-    await installGame(py, ['python']);
-    py.FS.mkdirTree('/game/.scheme-build');
-    for (const [name, data] of Object.entries(files)) py.FS.writeFile('/game/.scheme-build/' + name, data);
-    py.FS.writeFile('/game/browser.scm', source);
-    const session = await callScheme(py.pyimport('ocotillo').load, '/game/browser.scm');
+    for (const [name, data] of Object.entries(files)) py.FS.writeFile('/bamboo/.scheme-build/' + name, data);
+    py.FS.writeFile('/bamboo/browser.scm', source);
+    const loader=py.pyimport('ocotillo');let session;
+    try{session=await callScheme(loader.load,'/bamboo/browser.scm');}finally{loader.destroy();}
     const get = name => session.get(name);
     const frames = get('probe-frames'), closed = get('probe-closed?');
     const step = get('probe-step!'), reset = get('probe-reset!'), close = get('probe-close!');
@@ -126,7 +121,8 @@ try {
         session.destroy();
       }
     }
-  }, { wheel, files, source });
+  }, { files, source });
 } finally {
-  await browser.close();
+  try{await browser?.close();}
+  finally{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
 }

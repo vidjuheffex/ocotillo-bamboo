@@ -136,3 +136,19 @@ Investigate regressions in tail latency or memory even when medians improve.
 If gains fit inside that spread, report an inconclusive result. A simpler
 lifecycle may still be worthwhile, but any performance cost needs explicit
 review. Do not credit faster terrain generation to a renderer change.
+
+## Standalone browser tooling boundary
+
+Bamboo browser commands no longer require a sibling Walk West checkout. The
+[explicit offline runtime contract](development.md#explicit-offline-browser-runtime-contract)
+selects one tested custom Pyodide/Python/Ocotillo/Panda build and an exact file
+allowlist; startup fails without it. Explicit offline assembly may select nongame
+artifacts from an existing compatible build, read-only, but copies no Ursina/game
+code or host game loader. No released independent runtime bundle or arbitrary Panda
+compatibility is claimed. The sdist portable example host can consume compiled
+installed-wheel Scheme and metadata-discovered adapters outside either repository.
+Desktop stays 1.10.16, browser custom 1.11.0; no game integration or native migration
+is performed. The user reports the standalone setup “yep works great”, without
+OS/browser/version, audible-output specifics or individual denial/race coverage.
+Passive headless evidence does not independently validate real permissions/devices
+or audible output (**NOT VALIDATED**).

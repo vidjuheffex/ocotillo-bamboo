@@ -57,16 +57,22 @@ This is an unreleased first implementation. [Walk West migration](docs/migration
 
 ## Small browser example and adapter assets
 
-`UV_OFFLINE=1 make serve-browser-example` builds an asset-free Bamboo triangle
-and prints a local URL for you to open. It uses an existing host-provided
-Pyodide/Ocotillo/Panda wasm runtime (by default the sibling `walk-west/web/dist`,
-read-only), not the Walk West game. No runtime downloader or auto-open is included.
+`BAMBOO_BROWSER_RUNTIME=/absolute/runtime UV_OFFLINE=1 make serve-browser-example`
+builds an asset-free Bamboo triangle and prints a local URL for you to open.
+The runtime directory and versioned `bamboo-runtime.json` are mandatory: no sibling
+game checkout/default, wheel scanning, silent download or auto-open. An offline
+assembly command explicitly selects nongame dependencies from an existing compatible
+build; no standalone runtime release is supplied. Desktop Panda 1.10.16 and the
+custom browser 1.11.0 build remain distinct.
 Start, canvas capture, fullscreen, audio activation and Play are separate controls;
 audio is silent unless you explicitly opt in to the generated tone and press Play.
 
 The wheel/sdist now carry the five production JS adapters in
 `ocotillo_bamboo/browser/`; copy/serve that complete static directory at your own
 HTTP prefix. The wheel does **not** include a browser runtime or diagnostic tools.
-The sdist additionally includes `examples/browser/` source. See
+The sdist additionally includes `examples/browser/` source and its portable Node
+host/bootstrap; with installed wheel assets and explicit runtime it can run outside
+the checkout. The user reports the standalone setup “yep works great”; platform,
+audible-output specifics and individual denial/race coverage were not supplied. See
 [asset discovery, host prerequisites and manual instructions](docs/development.md#browser-assets-and-small-example).
 See the changelog for release scope and validation limits.

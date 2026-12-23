@@ -2,40 +2,25 @@
  * --serve is opt-in manual mode: prints URL, never opens a browser.
  */
 import { readFile, readdir, mkdtemp, rm } from 'node:fs/promises';
-import { createServer } from 'node:http';
+import { createExampleServer } from '../examples/browser/serve.mjs';
 import { spawn } from 'node:child_process';
 import { resolve, join } from 'node:path';
 import { homedir, tmpdir } from 'node:os';
 const example=process.argv.includes('--example');
 const combined=process.argv.includes('--lifecycle');
 const fixture=example?'browser-example':combined?'browser-lifecycle':'browser-audio';
-const dist=resolve(process.env.WALK_WEST || '../walk-west','web/dist');
-const wheels=(await readdir(dist)).filter(name=>/^panda3d-.*\.whl$/.test(name));
-if (wheels.length!==1) throw new Error('Expected exactly one host-provided Panda wheel');
-const wheel=wheels[0], files={};
-for (const name of await readdir('dist/'+fixture)) if (name.endsWith('.py')) files[name]=await readFile(join('dist',fixture,name),'utf8');
-let source=await readFile(example?'examples/browser/app.scm':'tests/'+fixture+'.scm','utf8');
-if(example && !process.argv.includes('--serve')) source+='\n'+await readFile('tests/browser-example-checks.scm','utf8');
-const sources=example?{'policy.scm':await readFile('examples/browser/policy.scm','utf8')}:{};
-const server=createServer(async (request,response)=>{
-  try {
-    const pathname=new URL(request.url,'http://localhost').pathname;
-    if (pathname==='/audio-scene.json') {
-      response.setHeader('Content-Type','application/json'); return response.end(JSON.stringify({wheel,files,source,sources}));
-    }
-    let path;
-    if (pathname==='/') path=example?'examples/browser/index.html':'tools/'+fixture+'.html';
-    else if (example && /^\/example\/(?:app|visibility)\.mjs$/.test(pathname)) path='examples/browser/'+pathname.split('/').pop();
-    else if (/^\/browser-(?:driver|pointer|fullscreen|audio|lifecycle)\.mjs$/.test(pathname)) path='src/ocotillo_bamboo/browser'+pathname;
-    else if (/^\/browser-(?:audio(?:-scene|-probe)|lifecycle(?:-probe|-doubles)|example-probe)\.mjs$/.test(pathname)) path='tools'+pathname;
-    else if (['/runtime.js','/python.zip','/'+wheel].includes(pathname) || /^\/pyodide\/[\w.\/-]+$/.test(pathname) && !pathname.includes('..')) path=join(dist,pathname);
-    else {response.writeHead(404); return response.end();}
-    response.setHeader('Content-Type',path.endsWith('.html')?'text/html':/\.(mjs|js)$/.test(path)?'text/javascript':path.endsWith('.wasm')?'application/wasm':'application/octet-stream');
-    response.end(await readFile(path));
-  } catch(error) {response.writeHead(500); response.end(String(error));}
+const root=new URL('../',import.meta.url);
+const at=path=>new URL(path,root).pathname;
+const routes={};
+for(const name of ['browser-audio-probe','browser-lifecycle-probe','browser-lifecycle-doubles','browser-example-probe'])routes['/'+name+'.mjs']=at('tools/'+name+'.mjs');
+const {server,url}=await createExampleServer({
+ assets:process.env.BAMBOO_BROWSER_ASSETS||at('src/ocotillo_bamboo/browser'),
+ build:process.env.BAMBOO_BROWSER_BUILD||at('dist/'+fixture),
+ source:at(example?'examples/browser/app.scm':'tests/'+fixture+'.scm'),
+ sources:example?{'policy.scm':at('examples/browser/policy.scm')}:{},
+ extraSource:example&&!process.argv.includes('--serve')?'\n'+await readFile(at('tests/browser-example-checks.scm'),'utf8'):'',
+ index:at(example?'examples/browser/index.html':'tools/'+fixture+'.html'),routes,
 });
-await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
-const url=`http://127.0.0.1:${server.address().port}`;
 if (process.argv.includes('--serve')) {
   console.log(`Manual ${fixture} probe: ${url}/?scene=1 (open yourself; no automatic activation). Ctrl-C to stop.`);
 } else {
@@ -78,6 +63,15 @@ if (process.argv.includes('--serve')) {
     const {targetId}=await send('Target.createTarget',{url:'about:blank'});
     const {sessionId}=await send('Target.attachToTarget',{targetId,flatten:true});
     await send('Page.enable',{},sessionId);
+    // Fail closed: diagnostic runs may fetch only their explicit loopback host.
+    events.set('Fetch.requestPaused',message=>{
+      const {requestId,request}=message.params;
+      if(new URL(request.url).origin!==url){
+        void send('Fetch.failRequest',{requestId,errorReason:'BlockedByClient'},sessionId).catch(failRun);
+        failRun(new Error('Unexpected external browser request: '+request.url));
+      }else void send('Fetch.continueRequest',{requestId},sessionId).catch(failRun);
+    });
+    await send('Fetch.enable',{patterns:[{urlPattern:'http*'}]},sessionId);
     const loaded=new Promise(resolve=>events.set('Page.loadEventFired',message=>{if(message.sessionId===sessionId) resolve();}));
     await send('Page.navigate',{url},sessionId);
     await loaded; // do not evaluate in the old about:blank execution context

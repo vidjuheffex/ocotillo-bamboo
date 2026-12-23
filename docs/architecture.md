@@ -234,3 +234,20 @@ OS/browser/version, audible output and exhaustive races were not supplied; its
 zero-gain silence cannot establish audibility. No borrowed-lens discovery,
 render-target recreation, native pointer change, Walk West integration or game
 milestone acceptance is implied.
+
+### Standalone browser runtime ownership
+
+The example's Node host/bootstrap ships with its **sdist source**, not as a wheel
+CLI. The wheel still carries the five canonical runtime-independent page adapters.
+Startup requires an explicit local `BAMBOO_BROWSER_RUNTIME` and exact schema/version/
+file/feature manifest; there is no game-root discovery, arbitrary wheel selection,
+CDN fallback or implicit download. Only enumerated assets are served on loopback;
+relative runtime URLs resolve against the bootstrap module, with traversal and
+symlink escapes rejected. The generic Bamboo-owned loader unpacks an Ocotillo-only
+dependency archive, not Ursina or game archives, and owns retained Scheme proxies.
+See the [offline runtime contract](development.md#explicit-offline-browser-runtime-contract)
+and [installed-wheel example](development.md#installed-wheel-example-outside-a-checkout).
+The tested custom browser Panda 1.11.0/Pyodide build remains host-provided and distinct
+from desktop 1.10.16. External artifact availability is not a Bamboo runtime release;
+the user reports the standalone setup “yep works great”, without platform,
+audible-output specifics or individual denial/race coverage.

@@ -425,8 +425,8 @@ then pressing Play requests a low-gain tone. Never automate these controls, focu
 or audio activation. The page uses the same production checkout backend, not a
 dummy unlock context. Without a query parameter it is a standalone JS page owner.
 For the new integrated mode, `make serve-browser-audio` compiles the scene and
-prints a local `?scene=1` URL; open it yourself. Construct loads existing sibling
-Pyodide/Ocotillo/Panda files read-only, makes a real Bamboo scene and transfers
+prints a local `?scene=1` URL; open it yourself. Construct loads Pyodide/Ocotillo/Panda
+read-only from the required explicit `BAMBOO_BROWSER_RUNTIME`, makes a real Bamboo scene and transfers
 backend ownership before making audio available. Dispose invokes real scene
 disposal, then awaits backend `finished`. No server command opens a browser,
 activates audio or starts the game. The server is local-only and uses Node 22+
@@ -488,8 +488,8 @@ explicitly recorded above/below, not by inferred audible output.
 ### Integrated browser/Scheme cleanup validation
 
 `UV_OFFLINE=1 make check-browser-audio` uses the existing cached Chromium executable
-(or explicit `BAMBOO_CHROMIUM`), Node's built-in CDP WebSocket client and sibling
-`web/dist` runtime read-only; no Playwright install is required. It passes in
+(or explicit `BAMBOO_CHROMIUM`), Node's built-in CDP WebSocket client and the required
+explicit `BAMBOO_BROWSER_RUNTIME` read-only; no Playwright install is required. It passes in
 headless **Chrome 159.0.8154.6**, Pyodide Python 3.14, host Panda **1.11.0**.
 The production JS backend crosses the actual Pyodide JsProxy/Ocotillo call path
 into `own-browser-audio!` on real Panda NodePath-backed scenes. Injected recording
@@ -549,7 +549,8 @@ UV_OFFLINE=1 make serve-browser-lifecycle
 
 This builds the Scheme fixture and prints a loopback URL. It never opens a
 browser; the user may run the server in their terminal and stop it with Ctrl-C.
-`WALK_WEST` optionally selects an existing sibling checkout read-only;
+`BAMBOO_BROWSER_RUNTIME` must select an explicit local runtime matching the
+[offline contract](#explicit-offline-browser-runtime-contract);
 `BAMBOO_CHROMIUM` selects an already installed executable for the separate
 `UV_OFFLINE=1 make check-browser-lifecycle` headless command. No dependencies or
 software are installed. Automatic checks do not click/focus, invoke real fullscreen
@@ -668,28 +669,141 @@ adapter protocol tests against installed files. The wheel is built from the sdis
 so this also checks that canonical assets survive that route. Diagnostic HTML,
 protocol doubles, runtime transport and Chromium launchers do not ship in the wheel.
 
-The asset-free `examples/browser/` source is explicitly included in the sdist,
-not the wheel. It shows one real owned application, world-projected triangle,
-explicit camera/lens and example-local pointer-to-transform policy, not game
-integration or a diagnostic pixel scene. From a checkout:
+The asset-free `examples/browser/` source **and portable Node host/bootstrap**
+ship in the sdist, not the wheel. It shows one real owned application,
+world-projected triangle, explicit camera/lens and example-local motion policy.
+The five wheel adapters remain unchanged. There is no Python shim or npm install.
+Node 24 (including built-in WebSocket for diagnostic CDP) and an existing Ocotillo
+compiler environment are prerequisites.
 
-```sh
-UV_OFFLINE=1 make serve-browser-example
-# Open the printed loopback URL yourself. Ctrl-C stops the server.
-UV_OFFLINE=1 make check-browser-example
+### Explicit offline browser runtime contract
+
+Every serve/check command requires `BAMBOO_BROWSER_RUNTIME=/absolute/runtime`.
+There is **no sibling default, WALK_WEST compatibility discovery, runtime.js,
+installGame or python.zip startup dependency**. Remote runtime input is deliberately
+unsupported: the loopback host serves local allowlisted files, and the bootstrap
+resolves all runtime URLs relative to its own module, including Pyodide's package
+fallback base. No CDN fallback, downloader or arbitrary wheel scanning is used.
+
+`examples/browser/runtime.mjs` defines schema **1** of `bamboo-runtime.json`:
+Pyodide **314.1.0.dev0**, build **30373fb51ecf**, Python **3.14.2**, ABI **2026_0**,
+platform **emscripten_5_0_3**, Ocotillo **0.15.2**, custom Panda **1.11.0**.
+Required declared features are `webgl2`, `css-pixel-framebuffer`,
+`cooperative-scheme`, `null-panda-audio` (in that canonical order). This is the
+one locally exercised build contract, **not arbitrary Panda/Pyodide compatibility**.
+Desktop remains **1.10.16**; matching source/features are not promised.
+
+The exact HTTP file allowlist is:
+
+```text
+pyodide/pyodide.mjs
+pyodide/pyodide.asm.mjs
+pyodide/pyodide.asm.wasm
+pyodide/python_stdlib.zip
+pyodide/pyodide-lock.json
+pyodide/pillow-13.0.0-cp314-cp314-pyemscripten_2026_0_wasm32.whl
+panda3d-1.11.0-cp314-cp314-pyemscripten_2026_0_wasm32.whl
+ocotillo-runtime.zip
 ```
 
-The serve/check harness uses **existing host-provided** runtime assets read-only
-from `${WALK_WEST:-../walk-west}/web/dist`: compatible Pyodide/Ocotillo,
-`runtime.js`, `python.zip` and one Panda 1.11 wasm wheel. Nothing downloads or
-bundles that runtime into Bamboo, starts Walk West, installs browser dependencies
-or auto-opens the URL. The example contains no game assets. The current transport
-contract is `startPython`, `installGame` and cooperative `callScheme` from that
-host's `/runtime.js`; it supplies compiled Scheme files and the example source to
-the virtual filesystem and retains procedure/session proxies until disposal.
-This is an explicit example host protocol, not a claim that any arbitrary runtime
-implements it. The source archive includes example sources; running the supplied
-Make/server harness still requires a repository checkout and those existing assets.
+The local manifest includes SHA256 for every file and private provenance (original
+artifact paths, source archive digest, selected trees and dependency versions).
+The HTTP manifest omits provenance; local machine paths/metadata are not served.
+Startup verifies those digests, exact versions, lock ABI and Pillow's empty
+package dependency closure. Hashes detect accidental changes, not trust in an
+untrusted host's manifest. Use trusted artifacts. Only enumerated files are served:
+no directory browsing, arbitrary runtime subtrees, encoded/traversing paths or
+symlink escapes. This local development host is not a hardened Internet service;
+do not mutate its trusted input directories while serving.
+
+There is **no released standalone Bamboo runtime download**. If you already have
+the matching local build artifacts, explicitly select them into a new directory:
+
+```sh
+node examples/browser/assemble-runtime.mjs /absolute/existing-build/dist /absolute/new-runtime
+export BAMBOO_BROWSER_RUNTIME=/absolute/new-runtime
+UV_OFFLINE=1 make serve-browser-example
+# Open printed loopback URL yourself. Ctrl-C stops it; no auto-open.
+UV_OFFLINE=1 make check-browser-example check-browser-lifecycle check-browser-audio
+```
+
+Assembly is opt-in, offline, output-must-not-exist and never edits its input.
+It needs existing `zip`/`unzip`, checks source Pyodide/Panda/Ocotillo metadata and
+selects only `ocotillo/`, `ocotillo_scheme.dist-info/`, `urllib3/` **2.8.0**,
+`pywhatwgurl/` **0.1.2**, `idna/` **3.22** from the existing `python.zip`.
+It excludes Ursina/game packages and all game/code/template/assets archives;
+third-party notices/resources within those trees and supplied Pyodide/Python/Pillow
+licenses are retained. For this validation only, the existing sibling build's
+`web/dist` was accessed read-only. That is artifact provenance, **not a startup
+prerequisite**. Its staged Ocotillo really is 0.15.2;
+the game's newer lockfile version is not substituted. Obtaining/rebuilding these
+custom artifacts independently remains the host's responsibility; no download or
+unverified build recipe is invented here.
+
+### Installed-wheel example outside a checkout
+
+Extract the matching sdist to `/absolute/example-source` using your archive tool;
+use an **already installed wheel** in your existing compiler environment. The
+sdist carries `serve.mjs`, `runtime.mjs`, `bootstrap.mjs`, `scene.mjs` and assembly
+utility alongside the page; none are promised as wheel CLIs. Discover the installed
+assets with the Scheme utility above, or this same metadata expression from a
+Scheme script in your consumer environment:
+
+```scheme
+(import (scheme base) (scheme write) (ocotillo python)
+        (only importlib.metadata distribution) (only builtins str))
+(display (str (call-method (distribution "ocotillo-bamboo") 'locate-file
+  "ocotillo_bamboo/browser")))
+(newline)
+```
+
+Then, from **outside either repository**, with no source library overrides:
+
+```sh
+export BAMBOO_BROWSER_ASSETS=/absolute/installed/site-packages/ocotillo_bamboo/browser
+export BAMBOO_BROWSER_BUILD=/absolute/consumer/compiled
+export BAMBOO_BROWSER_RUNTIME=/absolute/new-runtime
+ocotillo build --library-path "$BAMBOO_BROWSER_ASSETS/../scheme" \
+  -o "$BAMBOO_BROWSER_BUILD" /absolute/example-source/examples/browser/app.scm
+node /absolute/example-source/examples/browser/serve.mjs
+```
+
+The explicit `--library-path` is essential: Ocotillo intentionally omits
+metadata-discovered installed libraries from build output unless made explicit.
+This path references **wheel-installed Scheme**, not checkout source. Build output
+is compiler-generated Python as before; no authored Python extension is added.
+The bootstrap loads Panda/Pillow from explicit local artifacts, unpacks only the
+Ocotillo dependency archive into site-packages, writes compiled modules/source to
+`/bamboo`, uses cooperative Scheme entry and retains proxies through cleanup.
+The server only prints its URL; it never opens a browser.
+
+Opt-in reproducibility check (existing offline uv cache/wheel and Chromium):
+
+```sh
+BAMBOO_BROWSER_RUNTIME=/absolute/new-runtime UV_OFFLINE=1 \
+  node tools/check-browser-installed.mjs \
+  dist/ocotillo_bamboo-0.3.0-py3-none-any.whl dist/ocotillo_bamboo-0.3.0.tar.gz
+```
+
+It copies the runtime, extracts sdist example/host, removes the sdist `src` tree
+and project config, clears library overrides and compiles installed-wheel Scheme
+explicitly. All three passive framebuffer/transport probes run from that external
+consumer using metadata-resolved installed adapters. Diagnostic probes are copied
+by this checkout-only test, not shipped as production modules. Runtime inputs need
+not remain at their original assembly location. `BAMBOO_CHROMIUM` may name an
+existing executable; otherwise the existing macOS Playwright Chromium cache is
+used. The older `make check-browser` additionally requires
+`BAMBOO_PLAYWRIGHT_MODULE=/absolute/existing/playwright-core/index.mjs`; no
+package.json lookup in a game or dependency installation occurs. This machine has
+an existing 1.65.2 module explicitly selected from a local cache, a test dependency,
+not a supported global discovery mechanism.
+
+After running the replacement standalone example, the user reports **“yep works
+great”** and requests commit/release. This is positive user-run standalone
+acceptance; OS/browser/version, audible-output specifics and individual denial/race
+coverage were not supplied. Historical 0.3.0 acceptance below applies to the older
+host. Automated evidence remains passive headless pixels and protocol fakes only,
+never real pointer/fullscreen/audio activation or device output.
 
 Start never requests permissions or allocates an AudioContext. Canvas click,
 Fullscreen, Activate and Play are separate user operations. Play creates only a
@@ -772,3 +886,79 @@ entry and bridge cleanup. Logs: `/tmp/bamboo-030-check.log` and
 `/tmp/bamboo-030-browser.log`. No autonomous permission, input/focus, playback or
 real audio-device operation was performed. Native Panda remains 1.10.16; runtime
 assets and cached dependencies were reused without unrelated installations.
+
+### Standalone runtime validation record
+
+Initial state was clean `main`, HEAD/tag/origin `3ade9a3` / `v0.3.0`.
+Runtime regressions first failed because the contract module did not exist
+(`/tmp/bamboo-runtime-red.log`). New tests cover missing input, exact versions/
+features, ambiguous/remote/escaping artifact names, realpath/symlink containment,
+file digests, external fixture asset resolution, HTTP allowlisting and local
+bootstrap URL/package-base resolution. A discovered installed-compiler behavior
+initially omitted Bamboo from the exported closure (`ModuleNotFoundError: bamboo`);
+the fix explicitly compiles **wheel-installed** Scheme using `--library-path`.
+
+Offline full `make check` passes **94 strict checkout JS cases**, **15 Scheme
+suites / 679 assertions** in each checkout and installed-wheel environment,
+strict MkDocs, sdist/wheel builds, exact five-adapter closure and all **83** installed
+production adapter cases. Four headless checks (older framebuffer, example,
+combined lifecycle and audio transport) pass with existing Chrome **159.0.8154.6** /
+SwiftShader. Diagnostic HTTP interception rejects external origins; permission and
+audio behavior uses isolated fakes only. Example: **7 frames, 5 resets**, real
+480×320 → 360×240 → 320×240 screenshot/RGB checks, final lens aspect
+**1.333333373**, device DPR **2** / pixelRatio **1**, maximum Scheme entry **1**,
+bridge cleanup **true**. Combined: five pixel-checked frames, four resets,
+64×64 → 96×48; audio transport retains cleanup/late-result/sibling isolation checks.
+
+The installed consumer is retained in an external temporary directory:
+its `runtime/` is a physical copy, `examples/browser/` is extracted sdist source,
+`src/` and project config are removed, and its local wheel supplies adapters in
+that isolated environment's `site-packages/ocotillo_bamboo/browser`.
+Compilation/probes run with that consumer as CWD, no Walk West variable or source
+library override, and even a deliberately invalid inherited build override is
+cleared. Runtime/server startup does not read the original build or either
+checkout. The original selected dependency archive had 578 entries from only the
+five documented nongame trees. Panda wheel SHA256 is
+`070e418b5de97478085968ed618a2a349fe0a8d803901907d9c2d8c5e3e68971`;
+selected Ocotillo archive SHA256 is
+`a7455f79f07801d38994cff86c1317200fe402696302ff3edb2724f9677033de`.
+Full identities/provenance remain in each copied `bamboo-runtime.json`.
+
+Logs: `/tmp/bamboo-standalone-packaged-final.log`,
+`/tmp/bamboo-standalone-probes-final.log`, `/tmp/bamboo-installed-final.log`,
+`/tmp/bamboo-assemble-final.log`; final post-document checks use
+`/tmp/bamboo-standalone-handoff2-check.log`. The portable manual server smoke only
+prints its URL and is terminated by an eight-second watchdog; no browser opens
+(`/tmp/bamboo-standalone-manual-smoke2.log`). A regression also checks CLI startup
+through symlinked paths (including macOS `/var` → `/private/var`), avoiding a silent
+main-module detection exit. The subsequent standalone user report **“yep works
+great”** is recorded above, without inferred platform/device/race results.
+All long operations are detached with ignored stdin, CI, bounded
+watchdogs and offline existing caches. Existing project/wheel test environments
+may be materialized by uv from cached dependencies as normal; no new dependency,
+system software, lock change, network/runtime download, game edit, authored Python,
+real permission/device interaction, commit, push, tag or release is performed.
+
+### 0.4.0 release preparation
+
+After the standalone user report **“yep works great”**, fresh offline `make check`
+passes **94 checkout JS cases**, **15 Scheme suites / 679 assertions** in each
+checkout/installed-wheel environment, strict docs, sdist-to-wheel builds, exact
+five-adapter closure and **83 installed production adapter cases**. Four explicit-
+runtime headless probes pass (framebuffer, example, lifecycle, audio transport),
+with the same Chrome 159 / SwiftShader, example 7 frames / 5 resets, combined
+5 frames / 4 resets, serialized Scheme entry and bridge cleanup. A fresh isolated
+installed-wheel/sdist consumer outside both repositories also passes all three
+transport/example probes using a physical runtime copy and installed Scheme/assets.
+The HTTP provenance regression first failed, then passed after local provenance
+was excluded from the served manifest; local assembly provenance remains private.
+
+`UV_OFFLINE=1 make release-minor ARGS=--dry-run` selects **0.4.0**, dated
+**2026-12-23 UTC**. Logs: `/tmp/bamboo-040-check.log`,
+`/tmp/bamboo-040-probes.log`, `/tmp/bamboo-040-installed.log`,
+`/tmp/bamboo-040-provenance-red.log`, `/tmp/bamboo-040-dryrun.log`.
+All long work runs detached with ignored stdin and bounded watchdogs. Existing
+cached dependencies/runtime artifacts were reused; desktop remains 1.10.16.
+No runtime bundle/downloader, dependency change, game edit, authored Python,
+autonomous input/focus/permission/audio-device operation or audible-output
+validation is implied by these checks or the unqualified user report.

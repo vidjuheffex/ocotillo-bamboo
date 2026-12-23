@@ -95,13 +95,14 @@ without profiler overhead.
 
 ## Browser smoke test
 
-`make check-browser` needs Node.js and a built Walk West `web/dist` with
-its local Pyodide runtime, Python archive and Panda3D WebAssembly wheel,
-plus its Playwright dependency and Chromium installation. The test reads
-those files through Playwright routes, compiles Bamboo locally, and runs
-`tests/browser.scm` on a fresh page. No game assets or game code are loaded.
-Set `WALK_WEST` to an alternate checkout root if needed; external dependencies
-are read-only. The probe uses the explicit [page driver](application.md#explicit-browser-page-driver)
+`make check-browser` needs Node.js, an explicit local `BAMBOO_BROWSER_RUNTIME`
+matching the [offline runtime contract](development.md#explicit-offline-browser-runtime-contract),
+and `BAMBOO_PLAYWRIGHT_MODULE` naming an existing Playwright Core ES module plus
+its existing Chromium installation. No sibling-game discovery, runtime download
+or dependency installation occurs. The portable loopback server serves only the
+verified runtime allowlist; the Make target compiles Bamboo locally and the probe
+runs `tests/browser.scm` on a fresh page. External artifacts are read-only; no game assets, game code or
+game loader are loaded. The probe uses the explicit [page driver](application.md#explicit-browser-page-driver)
 and cooperative runtime entry. Startup returns with a live app and zero frames;
 three delivered RAFs verify a GLSL ES 3.00 textured triangle, a changed tint and
 a disposed scene. An asynchronous dispatch delay checks cooperative lifetime.

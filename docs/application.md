@@ -610,8 +610,8 @@ audible-output or individual race/denial matrix was supplied for that run either
 For that opt-in mode run `make serve-browser-audio`, open the printed `?scene=1`
 URL yourself and Construct; controls remain inert until the real scene acknowledges
 ownership. Dispose calls real Scheme scene disposal and then awaits backend close.
-The server uses existing sibling runtime files read-only, never opens a browser,
-and does not start the game. Its JS fallback disposal also runs after Scheme
+The server requires an explicit local `BAMBOO_BROWSER_RUNTIME`, reads it only,
+never opens a browser and does not start the game. Its JS fallback disposal also runs after Scheme
 cleanup, so the positive manual report alone cannot isolate the Scheme cleanup
 path; the separate injected-fake transport probe above does. Speaker output
 remains **NOT VALIDATED**. No autonomous device activation, playback, input
@@ -767,3 +767,20 @@ no real pointer/fullscreen request or AudioContext is made. The **same Scheme
 application and composition module** back `UV_OFFLINE=1 make serve-browser-lifecycle`:
 it prints a local URL, never opens a window. Open it yourself and follow the exact
 [manual checklist](development.md#combined-browser-lifecycle-checklist).
+
+### Standalone example host boundary
+
+The page adapters above remain the five canonical wheel assets. The sdist example
+now includes a portable Node server and Bamboo-owned generic Pyodide bootstrap;
+it requires `BAMBOO_BROWSER_RUNTIME` with the exact supported manifest, and explicit
+installed `BAMBOO_BROWSER_ASSETS`/compiled `BAMBOO_BROWSER_BUILD` when run outside a
+checkout. No game root/runtime.js/installGame, arbitrary wheel scan, npm install or
+runtime download is implied. It loads only Panda/Pillow and an Ocotillo dependency
+archive, uses `/bamboo` rather than a game virtual root, and retains/destroys
+procedure/session proxies under the same lifecycle ownership. Runtime features do
+not imply actual pointer/fullscreen/audio permission or device support.
+See [exact versions, offline assembly and outside-checkout commands](development.md#explicit-offline-browser-runtime-contract).
+The custom browser Panda 1.11.0 is not desktop 1.10.16. Automated checks remain passive
+framebuffer assertions and isolated protocol fakes. The user reports the standalone
+setup “yep works great”; OS/browser/version, audible-output specifics and individual
+denial/race coverage were not supplied. This is not exhaustive device validation.

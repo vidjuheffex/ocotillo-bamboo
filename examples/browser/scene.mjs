@@ -1,0 +1,21 @@
+/** Real Pyodide/Ocotillo transport, with explicitly retained scene proxies. */
+import {startPython,callScheme} from './bootstrap.mjs';
+export async function openAudioScene({manifest=new URL('./audio-scene.json',import.meta.url)}={}){
+ const response=await fetch(manifest);if(!response.ok)throw new Error(`Scene manifest: ${response.status}`);
+ const {files,source,sources={}}=await response.json();
+ const py=await startPython();
+ for(const [name,data] of Object.entries(files))py.FS.writeFile('/bamboo/.scheme-build/'+name,data);
+ for(const [name,data] of Object.entries(sources))py.FS.writeFile('/bamboo/'+name,data);
+ py.FS.writeFile('/bamboo/app.scm',source);
+ const loader=py.pyimport('ocotillo');let session;
+ try{session=await callScheme(loader.load,'/bamboo/app.scm');}finally{loader.destroy();}
+ const procedures=new Map();let released=false;
+ return {call:async(name,...args)=>{
+  if(!procedures.has(name))procedures.set(name,session.get(name));
+  return callScheme(procedures.get(name),...args);
+ },release(){if(released)return;released=true;const errors=[];
+ for(const procedure of procedures.values())try{procedure.destroy();}catch(error){errors.push(error);}
+ procedures.clear();try{session.destroy();}catch(error){errors.push(error);}
+ if(errors.length)throw new AggregateError(errors,'Scene proxy release failed');
+ }};
+}
