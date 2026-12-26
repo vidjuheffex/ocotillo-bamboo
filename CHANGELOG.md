@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.5.0 - 2026-12-26
+
 - Add opt-in PStats timers in `(bamboo profile)` for callback dispatch, mesh
   construction and attachment, node removal and scene disposal. Give
   `on-update!` and `on-frame!` an optional name for per-callback timings.
