@@ -27,6 +27,8 @@ nav:
       - Materials, shaders, lights and targets: rendering.md
       - Riverbank showcase: showcase.md
       - Mesh benchmarks: benchmarks.md
+  - Reference:
+      - API reference: api-reference.md
   - Design:
       - Walk West audit: audit.md
       - Architecture and API: architecture.md

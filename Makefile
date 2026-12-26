@@ -33,8 +33,18 @@ check-render:
 check-audio:
 	uv run --locked --extra desktop ocotillo tests/audio.scm
 
-docs:
+# Pin the documentation tool independently of the runtime until its release.
+DOCS_OCOTILLO ?= uvx --from "ocotillo-scheme @ git+https://github.com/vidjuheffex/ocotillo@6f2050bffc4f2523afd649976e374cbb22ddb2de" ocotillo
+
+.PHONY: reference docs-serve
+reference:
+	$(DOCS_OCOTILLO) docs --source src/ocotillo_bamboo/scheme --output docs/api-reference.md
+
+docs: reference
 	uvx --from mkdocs==1.6.1 mkdocs build --strict
+
+docs-serve: reference
+	uvx --from mkdocs==1.6.1 mkdocs serve --strict
 
 dist:
 	uv build
