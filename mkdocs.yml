@@ -28,6 +28,8 @@ nav:
       - Riverbank showcase: showcase.md
       - Profiling with PStats: profiling.md
       - Mesh and frame benchmarks: benchmarks.md
+  - Reference:
+      - API reference: api-reference.md
   - Design:
       - Walk West audit: audit.md
       - Architecture and API: architecture.md
