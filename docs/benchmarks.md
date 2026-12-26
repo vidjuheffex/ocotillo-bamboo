@@ -1,4 +1,4 @@
-# Mesh benchmarks
+# Mesh and frame benchmarks
 
 Run `make benchmark` in the checkout. This adds the
 [Walk West revision of Ursina](https://github.com/pokepetter/ursina/tree/11ac1f7bab9986b09a4db284b3dc54f8c27cd502)
@@ -135,3 +135,77 @@ All four buffer and image comparisons passed. Bamboo's medians were
 0.50–1.74 µs lower in the paired rounds. Treat this as comparable CPU
 cost for these packets. Frame time, generation and GPU work are outside
 the timer.
+
+## Whole-frame benchmark
+
+Run `make benchmark-frame` from the checkout with desktop OpenGL available.
+The benchmark owns a 960 × 600 offscreen application with null audio, vsync
+disabled and a 60-degree horizontal field of view. It uses the pinned desktop
+dependency and synthetic geometry. It runs independently of Ursina and Walk West.
+
+```sh
+make benchmark-frame
+make benchmark-frame ARGS="static streaming"
+make benchmark-frame ARGS="--quick --stress moving"
+```
+
+Filters select names containing any of the supplied strings. Add
+[`--pstats`](profiling.md) with a running server to record collectors.
+`--quick` uses one warm-up and three measured frames for a smoke check.
+`--stress` adds the 10,000 moving cubes case. On ARM64 with Panda 1.10.16,
+that case can take many seconds **per frame**. Start with the short command
+above before requesting all 360 frames.
+
+The normal run warms each scene for 60 frames, then measures 300 individual
+calls to `step!` with a monotonic clock. Scene setup, initial placement,
+flattening and final disposal are outside the samples. Each scene owns its
+subscriptions. The driver disposes it and steps once before the next case.
+Reported percentiles interpolate between adjacent sorted samples. These are
+host-side frame times. They include any waiting during the step and exclude
+onscreen presentation. They cannot establish GPU completion time or an
+improvement over another framework.
+
+- **Idle** measures a frame without scene work. **1,000 callbacks** registers
+  1,000 empty updates between two extra timing callbacks. The callback column
+  measures elapsed time across that batch, including dispatch overhead.
+- **Static** places 10,000 copies of one shared cube Geom. The flattened
+  variant calls Panda's `flatten-strong` once before warm-up. Neither installs
+  an update callback.
+- **Moving** writes each cube's position from stored X and Y coordinates
+  and a sinusoidal height. The callback column covers the entire update.
+- **Streaming** builds and attaches a fresh 33 × 33 vertex mesh from prepared
+  channels each frame. It replaces the oldest tile in a 4 × 4 patch. After
+  warm-up the 16 tiles occupy distinct ground positions. The callback time
+  includes mesh creation, placement and retirement.
+
+### Desktop frame baseline
+
+One run on Apple M3 Pro, macOS arm64, Metal 89.4, Python 3.14.7,
+Ocotillo 0.15.3 and Panda3D 1.10.16, with PStats off. All values are
+milliseconds. A dash indicates that the scenario has no update work.
+
+| Scenario | Median | p95 | p99 | Max | Callback median |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Idle | 0.02 | 0.03 | 0.05 | 0.06 | — |
+| 1,000 callbacks | 0.57 | 0.59 | 0.61 | 0.69 | 0.55 |
+| Static 10,000 | 13.45 | 14.65 | 15.40 | 16.14 | — |
+| Static 10,000 flattened | 0.03 | 0.04 | 0.05 | 7.33 | — |
+| Moving 1,000 | 31.83 | 35.34 | 37.11 | 44.27 | 1.18 |
+| Streaming one tile per frame | 0.20 | 0.25 | 0.27 | 0.30 | 0.04 |
+
+The moving update took 1.18 ms at the median while the full step took
+31.83 ms. On this platform the pinned Panda build can spend substantial
+time in `garbageCollectStates` because of
+[TransformState hash collisions on ARM64](https://github.com/panda3d/panda3d/issues/1921).
+The [upstream fix](https://github.com/panda3d/panda3d/commit/ee81ca335b0629d2f25c1e26feffeffa8dc6de01)
+is outside this baseline. Record the Panda build and CPU architecture when
+comparing runs.
+
+### Transform call cost
+
+On the same desktop, a separate Scheme loop repeatedly called
+`(set-position! path 1.0 2.0 3.0)` on one live NodePath. After 10,000 warm-up
+calls per implementation, six alternating pairs of 200,000 calls averaged
+799–823 ns per call at `cad92a9` and 282–284 ns with cached NodePath methods.
+The loop repeatedly sets the same position. It isolates call overhead and
+does not exercise a moving scene or state collection.

@@ -2,8 +2,11 @@
 (define-library (bamboo scene)
   (export make-scene scene? scene-root scene-disposed? on-dispose! dispose!
           attach-node! remove-node!)
-  (import (scheme base) (ocotillo python))
+  (import (scheme base) (ocotillo python) (bamboo profile))
   (begin
+    (define remove-timer (make-timer "App:Bamboo:Scene:Remove"))
+    (define dispose-timer (make-timer "App:Bamboo:Scene:Dispose"))
+
     ;; A false cleanup list marks a closed scene, even during cleanup.
     (define-record-type <scene>
       (new-scene root cleanups) scene?
@@ -15,8 +18,9 @@
       (call-method parent 'attach-new-node (str name)))
 
     (define (remove-node! node)
-      (unless (call-method node 'is-empty)
-        (call-method node 'remove-node)))
+      (with-timer remove-timer
+        (unless (call-method node 'is-empty)
+          (call-method node 'remove-node))))
 
     ;;> Attach a new root called \var{name} under \var{parent}.
     ;;> Call \ref{dispose!} when the scene is no longer needed.
@@ -36,13 +40,14 @@
     ;;> Run cleanups in reverse registration order and remove the scene
     ;;> root. Repeated calls have no effect.
     (define (dispose! scene)
-      (let ((pending (scene-cleanups scene)) (failures '()))
-        (define (attempt! action)
-          (guard (reason (else (set! failures (cons reason failures))))
-            (action)))
-        (when pending
-          (set-scene-cleanups! scene #f)
-          (for-each attempt! pending)
-          (attempt! (lambda () (remove-node! (scene-root scene))))
-          (unless (null? failures)
-            (error "scene cleanup failed" (reverse failures))))))))
+      (with-timer dispose-timer
+        (let ((pending (scene-cleanups scene)) (failures '()))
+          (define (attempt! action)
+            (guard (reason (else (set! failures (cons reason failures))))
+              (action)))
+          (when pending
+            (set-scene-cleanups! scene #f)
+            (for-each attempt! pending)
+            (attempt! (lambda () (remove-node! (scene-root scene))))
+            (unless (null? failures)
+              (error "scene cleanup failed" (reverse failures)))))))))

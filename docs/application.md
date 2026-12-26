@@ -85,8 +85,11 @@ destroying the host.
   `(run! app)` repeats until the window closes or `(request-stop! app)`
   is called. During a frame, request a stop and let the outer scope close
   the application. Recursive steps and recursive dispatch raise errors.
-- `(on-update! app proc)` and `(on-frame! app proc)` return cancellation
-  procedures. Both receive elapsed seconds in registration order.
+- `(on-update! app proc [name])` and `(on-frame! app proc [name])` return
+  cancellation procedures. Both callbacks receive elapsed seconds in registration
+  order. The optional name is a nonempty string. For example,
+  `(on-update! app move! "Movement")` records time under
+  `App:Bamboo:Callbacks:Movement` when [profiling](profiling.md) is enabled.
   `(set-paused! app #t)` suspends updates while frame callbacks and keyboard
   events continue. Pass `#f` to resume. The app chooses its own time cap.
 - Canceling twice is harmless. Cancellation takes effect before the next

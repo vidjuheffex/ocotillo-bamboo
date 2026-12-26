@@ -26,7 +26,8 @@ nav:
       - Geometry and scenes: geometry.md
       - Materials, shaders, lights and targets: rendering.md
       - Riverbank showcase: showcase.md
-      - Mesh benchmarks: benchmarks.md
+      - Profiling with PStats: profiling.md
+      - Mesh and frame benchmarks: benchmarks.md
   - Reference:
       - API reference: api-reference.md
   - Design:

@@ -12,11 +12,12 @@ render state and explicit cleanup. Open a window or reuse an existing Panda host
 - [Geometry and scenes](geometry.md) walks through a triangle, shared placements and disposal.
 - [Materials, textures and shaders](rendering.md) shows how to shade a model and replace a program safely.
 - [Riverbank showcase](showcase.md) runs a private copy of Walk West terrain with a live Scheme prompt.
-- [Mesh benchmarks](benchmarks.md) compares the same packed input and captured pixels with Ursina.
+- [Profiling with PStats](profiling.md) shows where a frame spends its time.
+- [Mesh and frame benchmarks](benchmarks.md) cover paired mesh comparisons with Ursina and Bamboo frame timings.
 - [Testing and releases](development.md) describes package discovery and local checks.
 
 ## Design and direction
 
 The [architecture](architecture.md) separates the current API from planned
 application services. The [Walk West audit](audit.md) and [migration plan](migration.md)
-describe the first intended consumer. Bamboo is unreleased and runs independently of the game.
+describe the first intended consumer. Bamboo runs independently of the game.

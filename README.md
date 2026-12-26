@@ -14,7 +14,7 @@ Share geometry across placements, bind
 [materials, textures and shaders](docs/rendering.md) and dispose of a
 scene without closing the host.
 
-[Getting started](docs/geometry.md) · [Benchmarks](docs/benchmarks.md) ·
+[Getting started](docs/geometry.md) · [Profiling](docs/profiling.md) · [Benchmarks](docs/benchmarks.md) ·
 [Architecture](docs/architecture.md) · [Changelog](CHANGELOG.md) · [MIT](LICENSE)
 
 ## Run the demo

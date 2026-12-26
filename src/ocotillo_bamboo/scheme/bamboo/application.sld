@@ -6,7 +6,7 @@
           reset-elapsed-time!)
   (import (scheme base) (scheme inexact) (only (srfi 1) filter)
           (srfi 177) (ocotillo python) (only importlib import-module)
-          (only builtins hasattr) (bamboo scene))
+          (only builtins hasattr) (bamboo scene) (bamboo profile))
   (begin
     (define-record-type <option>
       (option name value) option?
@@ -84,17 +84,26 @@
     (define-record-type <subscription>
       (subscribe always callback) subscription?
       (always always?) (callback callback set-callback!))
-    (define (register! app always proc)
+    (define callbacks-timer (make-timer "App:Bamboo:Callbacks"))
+    ;; Wrap only named callbacks at registration. Dispatch needs no per-entry
+    ;; timer lookup, and canceling the entry releases its timer as well.
+    (define (frame-callback proc name)
+      (cond ((null? name) proc)
+            ((and (null? (cdr name)) (string? (car name)) (positive? (string-length (car name))))
+             (let ((timer (make-timer (string-append "App:Bamboo:Callbacks:" (car name)))))
+               (lambda (dt) (with-timer timer (proc dt)))))
+            (else (error "expected one nonempty callback name" name))))
+    (define (register! app always proc name)
       (require-open app)
       (unless (procedure? proc) (error "expected a frame procedure"))
-      (let ((entry (subscribe always proc)))
+      (let ((entry (subscribe always (frame-callback proc name))))
         (set-subscriptions! app (append (subscriptions app) (list entry)))
         (lambda ()
           (when (callback entry)
             (set-callback! entry #f)
             (set-subscriptions! app (filter callback (subscriptions app)))))))
-    (define (on-frame! app proc) (register! app #t proc))
-    (define (on-update! app proc) (register! app #f proc))
+    (define (on-frame! app proc . name) (register! app #t proc name))
+    (define (on-update! app proc . name) (register! app #f proc name))
 
     (define (advance! app seconds)
       (require-open app)
@@ -104,12 +113,14 @@
       (dynamic-wind
         (lambda () (set-dispatching! app #t))
         (lambda ()
-          (for-each
-            (lambda (entry)
-              (when (and (callback entry) (not (stopped? app))
-                         (or (always? entry) (not (paused? app))))
-                ((callback entry) seconds)))
-            (subscriptions app)))
+          (with-timer callbacks-timer
+            (for-each
+              (lambda (entry)
+                (let ((proc (callback entry)))
+                  (when (and proc (not (stopped? app))
+                             (or (always? entry) (not (paused? app))))
+                    (proc seconds))))
+              (subscriptions app))))
         (lambda () (set-dispatching! app #f))))
 
     (define (step! app)
