@@ -19,6 +19,7 @@ The bare import check needs no graphics libraries.
 | `make check-render` | Exercise actual OpenGL shader compilation, uniforms, reload failure and two-pass render-target capture/sampling |
 | `make check-audio` | Opt in to an OpenAL lifecycle probe with generated PCM silence and gain zero; no audible-output claim |
 | `make benchmark-terrain` | [Compare Walk West meshes](benchmarks.md#walk-west-terrain) in a temporary snapshot |
+| `make benchmark-frame` | [Time offscreen desktop frames](benchmarks.md#whole-frame-benchmark) with optional PStats collectors |
 | `make showcase` | Open the [riverbank showcase](showcase.md) and its terminal REPL |
 | `make check-showcase` | Compare two desktop views with Ursina and stress chunk retirement |
 | `make check-browser` | Run the [WebGL2 pixel checks](showcase.md#browser-smoke-test) with local browser dependencies |
@@ -28,6 +29,11 @@ The bare import check needs no graphics libraries.
 | `make dist` | Build a source archive and a wheel from that archive in `dist` |
 | `make check-wheel` | Rebuild, test the bare import and all desktop suites in isolated wheel environments outside the checkout |
 | `make check` | Run the tests, documentation build and installed wheel check |
+
+The profiling suite uses the desktop environment's `text-stats` executable
+and a temporary local port. Both the checkout and installed-wheel checks need
+loopback access. They start and stop their own server. The OpenGL frame
+benchmark runs separately.
 
 Node.js is required for `make test`/`make check`. Run just the deterministic page
 scheduler/pointer/fullscreen/audio tests with

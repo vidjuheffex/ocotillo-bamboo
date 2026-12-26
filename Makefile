@@ -1,4 +1,4 @@
-.PHONY: test docs dist check-wheel check demo glaze window benchmark benchmark-terrain check-render check-audio
+.PHONY: test docs dist check-wheel check demo glaze window benchmark benchmark-terrain benchmark-frame check-render check-audio
 .PHONY: release-initial release-patch release-minor release-major
 
 # Only the comparison needs Ursina. Match Walk West's pinned revision.
@@ -21,6 +21,10 @@ window:
 
 benchmark:
 	uv run --locked --extra desktop --with "$(URSINA)" ocotillo benchmarks/mesh.scm
+
+# Desktop OpenGL. ARGS=--pstats needs a running text-stats or pstats server.
+benchmark-frame:
+	uv run --locked --extra desktop ocotillo benchmarks/frame.scm $(ARGS)
 
 benchmark-terrain:
 	mkdir -p dist/terrain

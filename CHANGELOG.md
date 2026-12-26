@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Add opt-in PStats timers in `(bamboo profile)` for callback dispatch, mesh
+  construction and attachment, node removal and scene disposal. Give
+  `on-update!` and `on-frame!` an optional name for per-callback timings.
+  Importing the profiler leaves Panda unloaded.
+- Cache native NodePath transform methods on first use. `set-position!`,
+  `set-hpr!` and `set-scale!` now return the supplied path.
+- Add `make benchmark-frame` for offscreen desktop frame and callback timings,
+  including static, flattened, moving and streaming workloads. The 10,000-node
+  motion stress case is opt-in because of slow state collection on ARM64 with
+  the existing Panda3D 1.10.16 desktop dependency.
+
 - Record the explicitly authorized, legacy-default Walk West main detailed-ground
   upload trial using the published 0.4.0 public Scheme mesh API. Document packed
   channel/render/cleanup evidence and the unchanged Entity/host boundary; no

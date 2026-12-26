@@ -84,6 +84,9 @@ these libraries leaves Panda3D and ShowBase unloaded.
 | `(on-dispose! scene thunk)` | Register a zero-argument cleanup procedure |
 | `(dispose! scene)` | Run cleanups and remove the scene root once |
 
+`set-position!`, `set-hpr!` and `set-scale!` each return the same native
+NodePath passed in. An empty path raises an error. On first use Bamboo caches
+Panda's NodePath methods and calls those methods directly for subsequent transforms.
 Transforms inherit the host axes. The default convention is Z-up.
 Walk West's Y-up convention is tested separately. Bamboo leaves global
 configuration alone. Use native Panda operations for relative queries,
