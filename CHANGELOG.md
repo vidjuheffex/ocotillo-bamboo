@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Generate the API reference with the project’s locked Ocotillo 0.15.7.
+  Upgrading Ocotillo now updates the documentation generator too.
+
 ## 0.5.0 - 2026-12-26
 
 - Add opt-in PStats timers in `(bamboo profile)` for callback dispatch, mesh

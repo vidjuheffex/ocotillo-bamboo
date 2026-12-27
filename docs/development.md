@@ -115,10 +115,11 @@ expected and output/region counts must remain unchanged.
 
 Run `make docs-serve` for live preview. After editing Scheme source, run
 `make reference` to regenerate the [API reference](api-reference.md).
-Put `;;>` comments immediately above definitions. The build uses a pinned
-Ocotillo documentation tool. To use an installed copy with `ocotillo docs`
-offline, run `make reference DOCS_OCOTILLO=ocotillo`. The CI workflow
-tests all three Python versions, checks the wheel and builds the manual.
+Put `;;>` comments immediately above definitions. The reference uses the
+same Ocotillo version as the project. Run `uv lock --upgrade-package ocotillo-scheme`
+to upgrade both, then run `make docs` to verify the manual.
+
+The CI workflow tests all three Python versions, checks the wheel and builds the manual.
 After those jobs pass on `main` it deploys the manual to GitHub Pages.
 The Pages site is documentation only.
 
