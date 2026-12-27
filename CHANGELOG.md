@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.5.1 - 2026-12-27
+
 - Generate the API reference with the project’s locked Ocotillo 0.15.7.
   Upgrading Ocotillo now updates the documentation generator too.
 
