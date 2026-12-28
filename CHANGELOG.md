@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Keep isolated wheel checks on the project's Python version so releases
+  work when the system defaults to Python 3.15.
 - Document how Walk West uses Bamboo's application, keyboard, mesh and
   profiling libraries. Replace the migration checklist with integration checks.
 - Compare packed grids, terrain packets and the riverbank showcase with

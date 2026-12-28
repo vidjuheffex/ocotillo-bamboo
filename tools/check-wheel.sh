@@ -2,6 +2,8 @@
 # Copy the programs too. Ocotillo searches from the program's directory.
 set -eu
 version=$(uv version --short)
+# Resolve Python before leaving the checkout, where requires-python applies.
+project_python=$(uv python find --show-version)
 wheel="$PWD/dist/ocotillo_bamboo-$version-py3-none-any.whl"
 test -f "dist/ocotillo_bamboo-$version.tar.gz"
 test -f "$wheel"
@@ -14,6 +16,7 @@ cp benchmarks/frame-work.scm benchmarks/panda-mesh.scm "$consumer/benchmarks/"
 cp examples/browser/policy.scm examples/browser/visibility.mjs "$consumer/examples/browser/"
 cp tools/browser-assets-path.scm tools/browser-lifecycle-doubles.mjs "$consumer/tools/"
 unset OCOTILLO_LIBRARY_PATH PYTHONPATH
+export UV_PYTHON="$project_python"
 cd "$consumer/tests"
 # Resolve actual installed wheel resources, not checkout paths. All deterministic
 # JS suites run against this closure outside the checkout (no browser/runtime).
@@ -22,7 +25,7 @@ BAMBOO_BROWSER_ASSETS="$assets" node --unhandled-rejections=strict --test test_b
 cp "$assets/"*.mjs ../tools/
 node --unhandled-rejections=strict --test test_browser_driver.mjs test_browser_pointer.mjs test_browser_fullscreen.mjs test_browser_audio.mjs test_browser_lifecycle.mjs
 # Check the bare package first. The other suites require native Panda3D.
-uv run --isolated --with "$wheel" ocotillo test_import.scm
+uv run --isolated --with "$wheel" ocotillo test_import.scm "$project_python"
 for suite in test_*.scm; do
     if test "$suite" != test_import.scm; then
         uv run --isolated --with "ocotillo-bamboo[desktop] @ $wheel" ocotillo "$suite"

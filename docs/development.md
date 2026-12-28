@@ -30,6 +30,12 @@ The bare import check needs no graphics libraries.
 | `make check-wheel` | Rebuild, test the bare import and all desktop suites in isolated wheel environments outside the checkout |
 | `make check` | Run the tests, documentation build and installed wheel check |
 
+`make check-wheel` selects Python in the checkout with
+`uv python find --show-version`. It uses that version for every isolated
+environment, even when the system default is newer than Bamboo supports.
+The bare import test verifies the interpreter version before the desktop
+tests install Panda3D.
+
 The profiling suite uses the desktop environment's `text-stats` executable
 and a temporary local port. Both the checkout and installed-wheel checks need
 loopback access. They start and stop their own server. The OpenGL frame
