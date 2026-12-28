@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.5.3 - 2026-12-28
+
 - Local release commands no longer run `make check` automatically. CI still
   runs the full checks before publishing.
 
