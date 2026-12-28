@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.5.2 - 2026-12-28
+
 - Keep isolated wheel checks on the project's Python version so releases
   work when the system defaults to Python 3.15.
 - Document how Walk West uses Bamboo's application, keyboard, mesh and
