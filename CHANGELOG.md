@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Local release commands no longer run `make check` automatically. CI still
+  runs the full checks before publishing.
+
 ## 0.5.2 - 2026-12-28
 
 - Keep isolated wheel checks on the project's Python version so releases

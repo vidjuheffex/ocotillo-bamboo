@@ -415,12 +415,13 @@ Once the project is ready, start on clean, synchronized `main` with
 passing CI. `make release-initial` uses the declared version. Later choose
 `make release-patch`, `make release-minor` or `make release-major`.
 Each command dates the entry in UTC, updates the version and lock when
-needed, runs `make check`, commits and tags `vX.Y.Z` and pushes both refs
-atomically. `ARGS=--no-push` creates a local commit and tag only. A failed
-local check can leave the prepared files for inspection.
+needed, commits and tags `vX.Y.Z` and pushes both refs atomically.
+`ARGS=--no-push` creates a local commit and tag only. Run `make check`
+separately if you want to validate the checkout locally before releasing.
 
-The tag workflow matches the version to the newest dated notes, runs
-the checks, creates a GitHub Release with the wheel and source distribution,
+The tag workflow matches the version to the newest dated notes, runs the
+tests, builds the manual and checks the installed wheel. Once those checks
+pass, it creates a GitHub Release with the wheel and source distribution,
 then publishes the same artifacts to PyPI using trusted publishing.
 Retry a failed upload from the failed job to reuse the built files.
 

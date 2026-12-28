@@ -57,7 +57,6 @@ trap 'rm -f "$tmp"' EXIT
 awk -v heading="$heading" '{ print } $0 == "## Unreleased" { print ""; print heading }' CHANGELOG.md > "$tmp"
 cat "$tmp" > CHANGELOG.md
 sh tools/release.sh notes "$tag" >/dev/null
-make check
 git add CHANGELOG.md pyproject.toml uv.lock
 git commit -m "Release $tag"
 git tag -a "$tag" -m "Release $tag"
