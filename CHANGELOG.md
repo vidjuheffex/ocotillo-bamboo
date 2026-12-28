@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.5.4 - 2026-12-28
+
 - Desktop frame and update callbacks can await SRFI 290 futures and resume
   on the Panda thread. Cancellation and close unwind suspended callbacks.
   Call-free callbacks keep direct dispatch. Requires Ocotillo 0.15.10 or later.
