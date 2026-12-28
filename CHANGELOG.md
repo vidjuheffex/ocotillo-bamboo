@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Desktop frame and update callbacks can await SRFI 290 futures and resume
+  on the Panda thread. Cancellation and close unwind suspended callbacks.
+  Requires Ocotillo 0.15.9 or later.
+
 ## 0.5.3 - 2026-12-28
 
 - Local release commands no longer run `make check` automatically. CI still
