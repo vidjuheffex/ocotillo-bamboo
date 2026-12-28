@@ -21,10 +21,10 @@ The bare import check needs no graphics libraries.
 | `make benchmark-terrain` | [Compare Walk West meshes](benchmarks.md#walk-west-terrain) in a temporary snapshot |
 | `make benchmark-frame` | [Time offscreen desktop frames](benchmarks.md#whole-frame-benchmark) with optional PStats collectors |
 | `make showcase` | Open the [riverbank showcase](showcase.md) and its terminal REPL |
-| `make check-showcase` | Compare two desktop views with Ursina and stress chunk retirement |
+| `make check-showcase` | Compare two desktop views with direct Panda uploads and stress chunk retirement |
 | `make check-browser` | Run the [WebGL2 pixel checks](showcase.md#browser-smoke-test) with local browser dependencies |
 | `make window` | Open the demo in a native desktop window |
-| `make benchmark` | Run the [comparison with Ursina](benchmarks.md) using a temporary dependency |
+| `make benchmark` | [Compare packed grids](benchmarks.md) with a direct Panda upload using TinyDisplay |
 | `make docs` | Build this manual in `web/dist` with strict MkDocs validation |
 | `make dist` | Build a source archive and a wheel from that archive in `dist` |
 | `make check-wheel` | Rebuild, test the bare import and all desktop suites in isolated wheel environments outside the checkout |
@@ -238,12 +238,9 @@ Read-only ZIP inspection of the actual sibling `web/dist` files found:
 
 The wheel metadata reports Panda3D 1.11.0 and its bootstrap loads one
 `_static.cpython-314-wasm32-emscripten.so`. Inspection found null-manager strings,
-not OpenAL/FMOD manager or WebAudio/HTMLMedia context strings. The packaged
-`ursina/audio.py:22,87,102,145,158–164` constructs a module-global Panda manager,
-loads native clips and plays them; its `resume()` is clip playback, not browser
-context activation. This packaged Ursina manager is not the game's actual browser
-playback path: `src/world_assets.sld:33–36` selects `web-sound`, and
-`src/world_web.sld:341–373` privately creates/owns the real WebAudio context, master
+and no OpenAL/FMOD manager or WebAudio/HTMLMedia context strings.
+In the inspected game snapshot, `src/world_assets.sld` selects `web-sound` and
+`src/world_web.sld` privately creates and owns the Web Audio context, master
 gain, wake listeners and clips. That private context is not handed to Bamboo.
 Walk West's `web/panda3d/build.sh:25,76–79,91–97` pins Panda
 `ec9ea0a93a7de249efea3f41b4fdf878f5e1650b` and enables no audio backend;
@@ -742,8 +739,8 @@ Assembly is opt-in, offline, output-must-not-exist and never edits its input.
 It needs existing `zip`/`unzip`, checks source Pyodide/Panda/Ocotillo metadata and
 selects only `ocotillo/`, `ocotillo_scheme.dist-info/`, `urllib3/` **2.8.0**,
 `pywhatwgurl/` **0.1.2**, `idna/` **3.22** from the existing `python.zip`.
-It excludes Ursina/game packages and all game/code/template/assets archives;
-third-party notices/resources within those trees and supplied Pyodide/Python/Pillow
+It excludes game packages, templates and assets.
+Third-party notices within those trees and supplied Pyodide/Python/Pillow
 licenses are retained. For this validation only, the existing sibling build's
 `web/dist` was accessed read-only. That is artifact provenance, **not a startup
 prerequisite**. Its staged Ocotillo really is 0.15.2;

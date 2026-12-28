@@ -33,7 +33,7 @@ nav:
   - Design:
       - Walk West audit: audit.md
       - Architecture and API: architecture.md
-      - Migration and measurement: migration.md
+      - Walk West integration checks: migration.md
   - Development:
       - Testing and releases: development.md
       - Credits: credits.md

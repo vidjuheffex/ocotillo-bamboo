@@ -10,7 +10,7 @@
 (test-equal "disabled timer expression is lazy" 7 (with-timer (error "unexpected lookup") 7))
 (test-assert "import leaves Panda3D unloaded" (not (contains modules "panda3d")))
 (test-assert "import leaves ShowBase unloaded" (not (contains modules "direct.showbase.ShowBase")))
-(test-assert "import leaves Ursina unloaded" (not (contains modules "ursina")))
+(test-assert "import leaves Panda core unloaded" (not (contains modules "panda3d.core")))
 (test-end "bamboo import")
 (exit (and (zero? (test-runner-fail-count results))
            (zero? (test-runner-xpass-count results))))

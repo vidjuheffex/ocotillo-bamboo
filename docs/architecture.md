@@ -1,33 +1,30 @@
 # Architecture
 
-The [first implementation](geometry.md) covers static geometry, parent-relative
-transforms, native scene paths, [render state](rendering.md) and cleanup
-under an existing renderer.
-The [application API](application.md) supports owned and borrowed hosts,
-frame callbacks, camera control and keyboard input. Explicit native lights,
-shadow configuration and fixed-size scene-owned [render targets](rendering.md#offscreen-render-targets)
-cover narrow rendering lifetimes; resize and full gameplay passes remain future
-work. Walk West integration remains a proposal.
-See the [audit](audit.md) for constraints and [measurement plan](migration.md)
-for acceptance criteria.
+Bamboo exposes Panda3D through R7RS Scheme libraries. An application can own
+ShowBase or borrow an existing host. Both paths use native scene objects,
+explicit resource ownership and ordered frame callbacks.
+
+[Walk West](audit.md) uses an owned Bamboo application, keyboard bindings,
+packed mesh uploads and named timers. Its game code controls terrain,
+streaming, camera behavior, UI and rendering passes. See the
+[integration checks](migration.md) for how to test these boundaries.
 
 ## Where the boundary belongs
 
-| Panda3D already provides | Bamboo should provide | The game retains |
+| Panda3D | Bamboo | Game |
 | --- | --- | --- |
 | Geom, vertex formats, buffers, primitives, bounds | Validated packed input, bulk transfer and reusable formats | Mesh generation, semantic channels and streaming priorities |
 | NodePath, transforms, masks, tags and render state | Parent-explicit procedures and scoped cleanup | Chunk indices, terrain ownership, fades and origin rebasing |
 | Shader, textures, lights, cameras, lenses, regions and outputs | Target selection, explicit bindings, resource lifetime and error reporting | Materials, water captures, exposure and custom passes |
 | Task manager, clock, input devices and event delivery | Ordered subscriptions, cancellation, pause and platform adapters | Simulation order, movement policy, controllers and bindings |
-| Native audio, collision traversal, ray solids, animation and TextNode | Small focused adapters when demanded by a second use | Acoustics, spatial surveys, contact rules, pose editor and widgets |
+| Audio managers, collision traversal and ray solids | Audio lifetimes and scoped collision queries | Sound mix, spatial surveys and contact rules |
 
 Return real NodePaths from scene operations. They support graph operations
 and direct interop without a second hierarchy. An object with inventory,
 health or a chunk survey can be a game record holding a path. Use records
 in Bamboo for things that genuinely have ownership or invariants, such as
-a scene's cleanup actions and a mesh's channel layout. A registry of every
-node, an ECS, a scene-wide update traversal and an Ursina compatibility
-class would all add work to a static tree.
+a scene's cleanup actions and a mesh's channel layout. Static nodes need
+no entry in an update registry. Only registered callbacks run each frame.
 
 ## Geometry API
 
@@ -95,8 +92,8 @@ following rules also describe how later services should join that lifetime.
 
 [Panda's default axes](https://docs.panda3d.org/1.9/python/programming/scene-graph/common-state-changes)
 are right-handed, +X right, +Y forward and +Z up.
-[Ursina's window configuration](https://github.com/pokepetter/ursina/blob/11ac1f7bab9986b09a4db284b3dc54f8c27cd502/ursina/window.py)
-selects `y-up-left`. Walk West treats +X as east, +Y as height and +Z as
+Walk West selects `y-up-left` when opening its Bamboo application.
+It treats +X as east, +Y as height and +Z as
 north. A Y/Z swap changes handedness. A rotation alone cannot do this.
 
 A borrowed context inherits the host convention and validates any explicit
@@ -243,8 +240,8 @@ Startup requires an explicit local `BAMBOO_BROWSER_RUNTIME` and exact schema/ver
 file/feature manifest; there is no game-root discovery, arbitrary wheel selection,
 CDN fallback or implicit download. Only enumerated assets are served on loopback;
 relative runtime URLs resolve against the bootstrap module, with traversal and
-symlink escapes rejected. The generic Bamboo-owned loader unpacks an Ocotillo-only
-dependency archive, not Ursina or game archives, and owns retained Scheme proxies.
+symlink escapes rejected. The Bamboo loader unpacks only the Ocotillo runtime
+and its dependencies and owns retained Scheme proxies.
 See the [offline runtime contract](development.md#explicit-offline-browser-runtime-contract)
 and [installed-wheel example](development.md#installed-wheel-example-outside-a-checkout).
 The tested custom browser Panda 1.11.0/Pyodide build remains host-provided and distinct

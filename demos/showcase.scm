@@ -2,13 +2,14 @@
 ;; application modules are needed. Run through showcase.sh for private paths.
 (import (scheme base) (scheme inexact) (scheme write)
         (scheme vector f32) (scheme vector f64) (scheme vector u32)
-        (srfi 177) (ocotillo python)
+        (ocotillo python)
         (only sys argv stdin stdout) (only select select)
         (rename (only os read) (read read-bytes)) (only gc collect)
         (only cProfile Profile) (only pstats Stats) (only builtins bytes bytearray len)
         (only operator setitem getitem) (only importlib import-module)
         (only ocotillo.lang.module Compiler)
         (only panda3d.core Filename ClockObject
+              Geom GeomNode GeomVertexArrayFormat GeomVertexData GeomVertexFormat GeomTriangles
               Mat4 Vec4 PTALVecBase4f Texture TransparencyAttrib ShaderAttrib
               RenderState NodePath WeakNodePath loadPrcFileData)
         (bamboo application) (bamboo camera) (bamboo input) (bamboo light)
@@ -63,6 +64,7 @@
   (set! lamp (attach-light! (application-scene app) root sun)))
 
 (include "showcase-light.scm")
+(include "../benchmarks/panda-mesh.scm")
 (include "showcase-mesh.scm")
 (include "showcase-controls.scm")
 (include "showcase-check.scm")
@@ -75,7 +77,7 @@
     (setup-light!)
     (reload-shaders!)
     (survey!)
-    (install! #f)
+    (install! build!)
     (home)
     (bind-controls!)
     (if checking? (compare!) (interact!)))

@@ -53,7 +53,7 @@ Run a Scheme file with `uv run --locked --extra desktop ocotillo file.scm`.
 `make check` runs the tests, strict documentation build and installed
 wheel checks. See [Testing and releases](docs/development.md) for details.
 
-This is an early 0.x implementation; see the [changelog](CHANGELOG.md) for release scope. [Walk West migration](docs/migration.md) is planned.
+This is an early 0.x implementation; see the [changelog](CHANGELOG.md) for release scope. [Walk West](docs/audit.md) uses Bamboo for its application, input, mesh uploads and profiling.
 
 ## Small browser example and adapter assets
 

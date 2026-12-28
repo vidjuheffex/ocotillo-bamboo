@@ -30,6 +30,6 @@ for(const prefix of patterns.map(p=>p.slice(0,-1)))if(!entries.some(name=>name.s
 for(const name of ['LICENSE','LICENSE-Python','LICENSE-Pillow'])await copyFile(join(source,'pyodide',name),join(target,'pyodide',name));
 const digest=data=>createHash('sha256').update(data).digest('hex'),files={};
 for(const name of runtimeFiles)files[name]=digest(await readFile(join(target,name)));
-const manifest={...supportedRuntime,files,provenance:{sourceDirectory:source,pyodidePackage:metadata,sourcePythonZipSHA256:digest(await readFile(archive)),selection:patterns,archiveEntries:entries.length,dependencies:{urllib3:'2.8.0',pywhatwgurl:'0.1.2',idna:'3.22'},note:'Selected local build artifacts; no game/Ursina code or game runtime.js copied. Native Panda remains separate.'}};
+const manifest={...supportedRuntime,files,provenance:{sourceDirectory:source,pyodidePackage:metadata,sourcePythonZipSHA256:digest(await readFile(archive)),selection:patterns,archiveEntries:entries.length,dependencies:{urllib3:'2.8.0',pywhatwgurl:'0.1.2',idna:'3.22'},note:'Selected local build artifacts; no game code or game runtime.js copied. Native Panda remains separate.'}};
 await writeFile(join(target,'bamboo-runtime.json'),JSON.stringify(manifest,null,2)+'\n');
 await loadRuntime(target);console.log(`Offline runtime assembled: ${target}; ${entries.length} selected archive entries; exact manifest SHA256 allowlist. No downloads.`);

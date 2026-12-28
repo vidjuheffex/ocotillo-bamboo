@@ -1,9 +1,6 @@
 .PHONY: test docs dist check-wheel check demo glaze window benchmark benchmark-terrain benchmark-frame check-render check-audio
 .PHONY: release-initial release-patch release-minor release-major
 
-# Only the comparison needs Ursina. Match Walk West's pinned revision.
-URSINA = ursina @ git+https://github.com/pokepetter/ursina@11ac1f7bab9986b09a4db284b3dc54f8c27cd502
-
 test:
 	node --unhandled-rejections=strict --test tests/test_browser_driver.mjs tests/test_browser_pointer.mjs tests/test_browser_fullscreen.mjs tests/test_browser_audio.mjs tests/test_browser_lifecycle.mjs tests/test_browser_assets.mjs tests/test_browser_example.mjs tests/test_browser_runtime.mjs
 	@set -e; for suite in tests/test_*.scm; do uv run --locked --extra desktop ocotillo "$$suite"; done
@@ -20,7 +17,7 @@ window:
 	uv run --locked --extra desktop ocotillo demos/bamboo.scm --window
 
 benchmark:
-	uv run --locked --extra desktop --with "$(URSINA)" ocotillo benchmarks/mesh.scm
+	uv run --locked --extra desktop ocotillo benchmarks/mesh.scm
 
 # Desktop OpenGL. ARGS=--pstats needs a running text-stats or pstats server.
 benchmark-frame:
@@ -28,7 +25,7 @@ benchmark-frame:
 
 benchmark-terrain:
 	mkdir -p dist/terrain
-	uv run --locked --python 3.14 --extra desktop --with "$(URSINA)" --with platformdirs sh benchmarks/walk-west.sh
+	uv run --locked --python 3.14 --extra desktop --with platformdirs sh benchmarks/walk-west.sh
 
 check-render:
 	uv run --locked --extra desktop ocotillo tests/render.scm
@@ -63,7 +60,7 @@ showcase:
 	uv run --locked --python 3.14 --extra desktop --with platformdirs sh demos/showcase.sh
 
 check-showcase:
-	uv run --locked --python 3.14 --extra desktop --with platformdirs --with psutil --with "$(URSINA)" sh demos/showcase.sh --check
+	uv run --locked --python 3.14 --extra desktop --with platformdirs --with psutil sh demos/showcase.sh --check
 
 .PHONY: check-browser
 check-browser:

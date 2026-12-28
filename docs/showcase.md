@@ -8,7 +8,7 @@ compile can take a minute. Subsequent launches use that private copy,
 including any local shader edits you make there. Move the `world` folder
 aside while the demo is closed to start from a fresh copy.
 
-The showcase uses [Bamboo's application, camera and keyboard](application.md). It runs independently of Ursina and
+The showcase uses [Bamboo's application, camera and keyboard](application.md). It runs independently of
 any running game. Seed 4242 and the riverbank from Walk West's sun shadow
 test give the camera a stream, nearby trees and varied ground. The demo
 loads 16 detailed chunks at x = −5 through −2 and z = −3 through 0.
@@ -58,40 +58,27 @@ again restores the default.
 
 ## Reproduce the comparison
 
-`make check-showcase` uses an offscreen desktop OpenGL context. It adds
-the pinned Ursina Mesh implementation for comparison and psutil for memory
-measurements. The check holds time fixed and renders two 960 × 600 views
-from identical packed data. Inspect `bamboo.png` and `ursina.png` and the
-corresponding `-bank.png` files in `dist/showcase`. Both installers share
-the shader bindings, survey, lights and camera. This isolates differences
-in mesh installation within the demo. The check also hides each layer and
-disables shadow casting separately, and requires each change to affect
-the image. Reloading unchanged sources must preserve the image.
-A separate check verifies that the sun was created with the correct axes.
-During the application migration both captures also matched the original
-ShowBase demo byte for byte. The native [lighting API](rendering.md#lights-and-shadows)
-now owns light attachments and bindings; lights keep the same parent as the
-camera to preserve the original shadow transforms. Both PNG pairs also match
-the pre-lighting-migration SHA-256 hashes byte for byte in isolated runs.
-A run concurrent with other GL tests retained Bamboo/Ursina pixel parity but
-produced different PNG hashes; use an isolated run for baseline comparison.
-Game uniforms and
-depth-shader reload policy remain demo-local; render-target usage is exercised
-in the focused two-pass OpenGL test instead of adding an unused showcase pass.
+`make check-showcase` uses desktop OpenGL offscreen and adds psutil for
+memory measurements. It holds shader time fixed and renders the same
+packets through Bamboo and a [direct Panda uploader](benchmarks.md).
+The two paths share the survey, shaders, lights and camera. The check
+compares all 1,152,000 RGB pixels across two 960 × 600 views. Inspect
+`bamboo.png`, `panda.png` and their `-bank.png` counterparts in
+`dist/showcase`.
 
-On an Apple M3 Pro the 41 meshes matched at all 1,152,000 RGB pixels across
-both views. After warmup the stress check installed, drew and removed
-the tile 256 times, advancing a frame after each removal. All 10,496 weak
-node references expired. Resident process memory went from 338.1 MiB to
-342.8 MiB over 4,096 chunk installations and stayed within 0.2 MiB of
-the final measurement from chunk 1,024 onward. An earlier loop without
-frame advances grew by about 30 MiB over 2,048 chunks. Process memory
-includes caches and allocator behavior. These measurements cannot rule
-out GPU leaks or predict streaming costs in a moving world.
+Hiding each layer or disabling shadow casting must change the image.
+Reloading the original shaders must restore it. The check also exercises
+the keyboard and REPL and verifies the sun's direction.
 
-The final profile covers 32 more tile installations and removals without
-drawing. See [mesh benchmarks](benchmarks.md#after-profiling) for timings
-without profiler overhead.
+After 32 warm-up cycles the stress check installs, draws and retires
+the 16 chunks 256 times. It advances a frame after each removal, verifies
+that every weak node reference expires and reports resident process memory
+every 512 chunks. This covers scene ownership. GPU memory and performance
+during streaming require separate measurements.
+
+The final profile covers another 32 installations and removals without
+drawing. See the [terrain benchmark](benchmarks.md#walk-west-terrain) for
+measurements without profiler overhead.
 
 ## Browser smoke test
 

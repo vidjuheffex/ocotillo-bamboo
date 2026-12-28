@@ -1,0 +1,36 @@
+;; Independent reference for known-good packed inputs. Use Panda's array
+;; handles and byte copies, with a registered layout for each packet shape.
+(define (panda-format normals? uv?)
+  (let ((layout (GeomVertexFormat)))
+    (define (column name width contents)
+      (call-method layout 'add-array
+        (GeomVertexArrayFormat name width (attribute-ref Geom 'NT-float32) contents)))
+    (column "vertex" 3 (attribute-ref Geom 'C-point))
+    (column "color" 4 (attribute-ref Geom 'C-color))
+    (when normals? (column "normal" 3 (attribute-ref Geom 'C-normal)))
+    (when uv? (column "texcoord" 2 (attribute-ref Geom 'C-texcoord)))
+    (call-method GeomVertexFormat 'register-format layout)))
+
+(define panda-layouts
+  (vector (panda-format #f #f) (panda-format #t #f)
+          (panda-format #f #t) (panda-format #t #t)))
+
+(define (panda-attach! parent positions normals colors uv indices)
+  (define (upload! array source)
+    (call-method (call-method array 'modify-handle) 'set-data (bytes source)))
+  (let* ((usage (attribute-ref Geom 'UH-static))
+         (layout (vector-ref panda-layouts (+ (if normals 1 0) (if uv 2 0))))
+         (data (GeomVertexData "reference" layout usage))
+         (faces (GeomTriangles usage))
+         (node (GeomNode "reference")))
+    (upload! (call-method data 'modify-array 0) positions)
+    (upload! (call-method data 'modify-array 1) colors)
+    (when normals (upload! (call-method data 'modify-array 2) normals))
+    (when uv (upload! (call-method data 'modify-array (if normals 3 2)) uv))
+    (call-method faces 'set-index-type (attribute-ref Geom 'NT-uint32))
+    (upload! (call-method faces 'modify-vertices) indices)
+    (call-method faces 'close-primitive)
+    (let ((geometry (Geom data)))
+      (call-method geometry 'add-primitive faces)
+      (call-method node 'add-geom geometry))
+    (call-method parent 'attach-new-node node)))

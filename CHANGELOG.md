@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Document how Walk West uses Bamboo's application, keyboard, mesh and
+  profiling libraries. Replace the migration checklist with integration checks.
+- Compare packed grids, terrain packets and the riverbank showcase with
+  direct Panda3D uploads. The comparison targets no longer install a second
+  game framework. Reference captures now use the `panda` filename label.
+
 ## 0.5.1 - 2026-12-27
 
 - Generate the API reference with the project’s locked Ocotillo 0.15.7.
@@ -28,7 +34,7 @@
 
 ## 0.4.0 - 2026-12-23
 
-- Replace implicit sibling-game browser startup with an explicit local version/file/feature runtime manifest, verified file digests and allowlisted loopback serving. Add an offline artifact selector (Ocotillo dependencies only, no Ursina/game archives), Bamboo-owned generic Pyodide bootstrap, and portable sdist example host consuming installed-wheel adapters/compiled Scheme outside the checkout. Reject missing/incompatible runtime input and path escapes; use an explicit existing Playwright module for the older probe. No runtime release/download, dependency/lock/native pin change, authored Python or game change. Browser custom Panda 1.11.0 remains distinct from desktop 1.10.16. The user reports the replacement standalone setup “yep works great”; OS/browser/version, audible-output specifics and individual denial/race coverage were not supplied. This is positive user-run acceptance, not exhaustive permission/device validation or independently verified audible output. Keep local artifact provenance private rather than serving it over HTTP.
+- Replace implicit sibling-game browser startup with an explicit local version/file/feature runtime manifest, verified file digests and allowlisted loopback serving. Add an offline artifact selector (Ocotillo dependencies only, no game archives), Bamboo-owned generic Pyodide bootstrap, and portable sdist example host consuming installed-wheel adapters/compiled Scheme outside the checkout. Reject missing/incompatible runtime input and path escapes; use an explicit existing Playwright module for the older probe. No runtime release/download, dependency/lock/native pin change, authored Python or game change. Browser custom Panda 1.11.0 remains distinct from desktop 1.10.16. The user reports the replacement standalone setup “yep works great”; OS/browser/version, audible-output specifics and individual denial/race coverage were not supplied. This is positive user-run acceptance, not exhaustive permission/device validation or independently verified audible output. Keep local artifact provenance private rather than serving it over HTTP.
 
 ## 0.3.0 - 2026-12-23
 
@@ -69,9 +75,9 @@
 
 - Add native materials, RGBA and file textures, texture sampling, GLSL programs and named inputs.
 - Check shader replacement in an offscreen OpenGL test and render a glazed bamboo bowl.
-- Compare real Walk West terrain packets against Ursina from an isolated source copy.
+- Benchmark real Walk West terrain packets from an isolated source copy.
 - Add packed indexed geometry with float32 attributes, reusable Panda3D Geoms and native NodePath placements.
 - Add parent-relative transforms, scene ownership and reverse-order cleanup.
-- Render the bamboo demo and compare packed mesh installation with Ursina.
+- Render the bamboo demo and benchmark packed mesh installation.
 - Check headless imports and the desktop API from the checkout and an installed wheel.
 - Document the Walk West dependency audit, proposed Panda3D API and migration experiments.

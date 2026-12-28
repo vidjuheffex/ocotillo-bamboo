@@ -69,16 +69,9 @@
            (append (if normals (list (mesh-normals normals)) '())
                    (if uv (list (mesh-uvs uv)) '())))))
 
-(define (install! reference)
+(define (install! attach!)
   (define (draw layer x z pos normals colors uv faces)
-    (let ((node
-           (if reference
-               (let ((mesh (call/kw reference
-                             (vertices pos normals (or normals (vector)) colors colors
-                              uvs (or uv (vector)) triangles faces))))
-                 (call-method mesh 'reparent-to layer)
-                 mesh)
-               (build! layer pos normals colors uv faces))))
+    (let ((node (attach! layer pos normals colors uv faces)))
       (call-method node 'set-pos x 0 z)
       (when (and (eq? layer water) uv) (call-method node 'set-two-sided #t))))
   (for-each (lambda (packet) (apply draw packet)) packets))

@@ -4,13 +4,15 @@
         (scheme vector u32) (srfi 177) (only (srfi 132) list-sort)
         (ocotillo python) (only time perf-counter) (only importlib.metadata version)
         (only platform python-version machine system) (only sys argv)
-        (only operator getitem) (only builtins bytes) (only ursina Mesh)
-        (only panda3d.core OrthographicLens Filename PNMImage loadPrcFileData)
+        (only operator getitem) (only builtins bytes)
+        (only panda3d.core Geom GeomNode GeomVertexArrayFormat GeomVertexData
+              GeomVertexFormat GeomTriangles OrthographicLens Filename PNMImage loadPrcFileData)
         (only direct.showbase.ShowBase ShowBase)
         (only (world mesh) mesh-job chunk-drawing chunk-vertices chunk-colors
               chunk-normals chunk-triangles)
         (bamboo) (bamboo mesh) (bamboo material) (bamboo texture) (bamboo shader))
 (include "common.scm")
+(include "panda-mesh.scm")
 
 (loadPrcFileData "" "coordinate-system y-up-left\ngl-version 3 2\nwin-size 512 512\nback-buffers 0\naudio-library-name null\nsync-video false")
 (define app (call/kw ShowBase (windowType "offscreen")))
@@ -128,22 +130,17 @@ void main(){
                                       (mesh-colors colors) (mesh-uvs uvs))
                        (make-geometry positions indices (mesh-normals normals) (mesh-colors colors)))))
         (attach-geometry! root "ground" shape)))
-    (define (reference!)
-      (let ((path (if uvs
-                      (call/kw Mesh (vertices positions normals normals colors colors uvs uvs triangles indices))
-                      (call/kw Mesh (vertices positions normals normals colors colors triangles indices)))))
-        (call-method path 'reparent-to root)
-        path))
+    (define (reference!) (panda-attach! root positions normals colors uvs indices))
     (report cx cz detail (if drawing 'surface 'grid)
             (quotient (f32vector-length positions) 3) "vertices"
             (quotient (u32vector-length indices) 3) "triangles")
     (verify! (candidate!) (reference!)
              (if uvs '("vertex" "normal" "color" "texcoord") '("vertex" "normal" "color")))
     (let* ((a (capture (candidate!) #t (string-append prefix "_bamboo.png")))
-           (b (capture (reference!) #f (string-append prefix "_ursina.png"))))
+           (b (capture (reference!) #f (string-append prefix "_panda.png"))))
       (verify-pixels! a b))
     (do ((run 1 (+ run 1))) ((> run 3))
-      (measure "CPU build, attach, remove (microseconds): Bamboo vs Ursina" 50
+      (measure "CPU build, attach, remove (microseconds): Bamboo vs direct Panda" 50
         (lambda () (remove-node! (candidate!)))
         (lambda () (remove-node! (reference!)))))
     (unless (= before (call-method root 'get-num-children)) (error "leaked paths"))))

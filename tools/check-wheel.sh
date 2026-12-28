@@ -10,7 +10,7 @@ consumer=$(mktemp -d)
 trap 'rm -rf "$consumer"' EXIT
 mkdir -p "$consumer/tests" "$consumer/examples/browser" "$consumer/tools" "$consumer/benchmarks"
 cp tests/test_*.scm tests/test_browser_*.mjs "$consumer/tests/"
-cp benchmarks/frame-work.scm "$consumer/benchmarks/"
+cp benchmarks/frame-work.scm benchmarks/panda-mesh.scm "$consumer/benchmarks/"
 cp examples/browser/policy.scm examples/browser/visibility.mjs "$consumer/examples/browser/"
 cp tools/browser-assets-path.scm tools/browser-lifecycle-doubles.mjs "$consumer/tools/"
 unset OCOTILLO_LIBRARY_PATH PYTHONPATH

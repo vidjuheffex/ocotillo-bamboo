@@ -4,12 +4,14 @@
         (srfi 177) (only (srfi 132) list-sort) (ocotillo python)
         (only time perf-counter) (only importlib.metadata version)
         (only platform python-version machine system)
-        (only builtins bytes) (only ursina Mesh)
-        (only panda3d.core NodePath GeomNode PNMImage loadPrcFileData)
+        (only builtins bytes)
+        (only panda3d.core Geom GeomNode GeomVertexArrayFormat GeomVertexData
+              GeomVertexFormat GeomTriangles PNMImage loadPrcFileData)
         (only direct.showbase.ShowBase ShowBase)
         (bamboo) (bamboo mesh))
 
 (include "common.scm")
+(include "panda-mesh.scm")
 
 (loadPrcFileData "" "load-display p3tinydisplay\nwin-size 96 96\naudio-library-name null\nsync-video false")
 (define app (call/kw ShowBase (windowType "offscreen")))
@@ -47,10 +49,7 @@
     (make-geometry positions indices (mesh-normals normals) (mesh-colors colors) (mesh-uvs uvs)))
   (define (bamboo!)
     (attach-geometry! root "grid" (build)))
-  (define (ursina!)
-    (let ((path (call/kw Mesh (vertices positions normals normals colors colors uvs uvs triangles indices))))
-      (call-method path 'reparent-to root)
-      path))
+  (define (reference!) (panda-attach! root positions normals colors uvs indices))
   (do ((i 0 (+ i 1))) ((= i rows))
     (let ((x (remainder i stride)) (y (quotient i stride)))
       (f32vector-set! positions (* 3 i) (/ (inexact x) side))
@@ -67,8 +66,8 @@
               (u32vector-set! indices offset index)
               (set! offset (+ offset 1)))
             (vector i (+ i 1) (+ i stride) (+ i 1) (+ i stride 1) (+ i stride)))))))
-  (verify! (bamboo!) (ursina!) '("vertex" "normal" "texcoord" "color"))
-  (verify-images! (capture bamboo!) (capture ursina!))
+  (verify! (bamboo!) (reference!) '("vertex" "normal" "texcoord" "color"))
+  (verify-images! (capture bamboo!) (capture reference!))
   (report rows "vertices" (* 2 side side) "triangles, parity passed," count "cycles/batch")
   (let ((shared (build)) (before (call-method root 'get-num-children)))
     (measure "placement: Bamboo vs direct Panda" count
@@ -77,9 +76,9 @@
         (let ((node (GeomNode "grid")))
           (call-method node 'add-geom shared)
           (call-method (call-method root 'attach-new-node node) 'remove-node))))
-    (measure "build + placement: Bamboo vs Ursina" count
+    (measure "build + placement: Bamboo vs direct Panda" count
       (lambda () (remove-node! (bamboo!)))
-      (lambda () (remove-node! (ursina!))))
+      (lambda () (remove-node! (reference!))))
     (unless (= before (call-method root 'get-num-children)) (error "leaked paths"))))
 
 (dynamic-wind

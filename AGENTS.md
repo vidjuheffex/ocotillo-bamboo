@@ -1,7 +1,7 @@
 # Working on Bamboo
 
-Read [the proposal](docs/architecture.md), [Walk West audit](docs/audit.md)
-and [migration plan](docs/migration.md) before engine work. Discuss the
+Read [the architecture](docs/architecture.md), [Walk West audit](docs/audit.md)
+and [integration checks](docs/migration.md) before engine work. Discuss the
 proposal with the owner before implementing the engine or changing Walk West.
 
 - Keep public libraries in R7RS Scheme under `src/ocotillo_bamboo/scheme`.
