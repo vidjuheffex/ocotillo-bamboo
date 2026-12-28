@@ -108,8 +108,10 @@ destroying the host.
 
 ### Waiting for work on desktop
 
-Import `(srfi 290)` in the module defining a callback. Both `on-update!` and
-`on-frame!` bind a scheduler from `(ocotillo scheduler)` during dispatch.
+Import `(srfi 290)` in the module defining a callback. At registration,
+`on-update!` and `on-frame!` ask Ocotillo's `scheduler-required?` once.
+Compiler-proven call-free callbacks run directly. Others, including calls
+through helpers, bind a scheduler from `(ocotillo scheduler)` during dispatch.
 For example, to load one region on the next update, register a callback
 that cancels itself after delivery.
 

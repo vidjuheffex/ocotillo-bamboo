@@ -26,7 +26,7 @@ desktop = [
 
 [package.metadata]
 requires-dist = [
-    { name = "ocotillo-scheme", specifier = ">=0.15.9" },
+    { name = "ocotillo-scheme", git = "https://github.com/vidjuheffex/ocotillo.git?rev=7c9609b342a6421fb40fba1ed1d7634ec02b5a26" },
     { name = "panda3d", marker = "extra == 'desktop'", specifier = "==1.10.16" },
 ]
 provides-extras = ["desktop"]
@@ -34,15 +34,11 @@ provides-extras = ["desktop"]
 [[package]]
 name = "ocotillo-scheme"
 version = "0.15.9"
-source = { registry = "https://pypi.org/simple" }
+source = { git = "https://github.com/vidjuheffex/ocotillo.git?rev=7c9609b342a6421fb40fba1ed1d7634ec02b5a26#7c9609b342a6421fb40fba1ed1d7634ec02b5a26" }
 dependencies = [
     { name = "idna" },
     { name = "pywhatwgurl" },
     { name = "urllib3" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/60/a1/2914bd0d411b0fddca87e6f53b3f1d00cb38327ca54e9e003bfb68264c93/ocotillo_scheme-0.15.9.tar.gz", hash = "sha256:499482c5cef0a06cc331e5471a4b05fb381b8a556c16710c8c74b385df6d26d0", size = 1042164, upload-time = "2026-12-28T20:23:54.868Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/76/ac/d8472955f004b2cb92d444b12b939c84d2c8663ced18604d0fea7301946a/ocotillo_scheme-0.15.9-py3-none-any.whl", hash = "sha256:af2dcf0f86f9044e2739f8a1064345cce7c8294d85da05d229b7c8df59c9d2c2", size = 1090232, upload-time = "2026-12-28T20:23:53.497Z" },
 ]
 
 [[package]]

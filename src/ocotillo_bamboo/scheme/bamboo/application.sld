@@ -7,7 +7,7 @@
   (import (scheme base) (scheme inexact) (only (srfi 1) filter)
           (srfi 177) (ocotillo python) (only importlib import-module)
           (only builtins hasattr len) (only sys platform)
-          (only (ocotillo scheduler) make-scheduler)
+          (only (ocotillo scheduler) make-scheduler scheduler-required?)
           (only ocotillo.scheduler ScheduledHandler)
           (only queue SimpleQueue) (only time monotonic) (bamboo scene) (bamboo profile))
   (begin
@@ -127,7 +127,7 @@
     (define (register! app always proc name)
       (require-open app)
       (unless (procedure? proc) (error "expected a frame procedure"))
-      (let ((entry (if (string=? platform "emscripten")
+      (let ((entry (if (or (string=? platform "emscripten") (not (scheduler-required? proc)))
                        (subscribe always (frame-callback proc name) #f)
                        (scheduled-entry always proc name))))
         (set-subscriptions! app (append (subscriptions app) (list entry)))
