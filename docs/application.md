@@ -106,6 +106,39 @@ destroying the host.
   held keys. Call `(release-keys! keys)` when transferring input to a menu.
   Scene disposal unregisters listeners without invoking game callbacks.
 
+### Waiting for work on desktop
+
+Import `(srfi 290)` in the module defining a callback. At registration,
+`on-update!` and `on-frame!` ask Ocotillo's `scheduler-required?` once.
+Compiler-proven call-free callbacks run directly. Others, including calls
+through helpers, bind a scheduler from `(ocotillo scheduler)` during dispatch.
+For example, to load one region on the next update, register a callback
+that cancels itself after delivery.
+
+```scheme
+(define (load-once! app region)
+  (letrec ((cancel
+            (on-update! app
+              (lambda (dt)
+                (let ((data (await (async (generate-terrain region)))))
+                  (cancel)
+                  (install-terrain! data))))))
+    cancel))
+```
+
+Here `generate-terrain` runs on a worker. Keep scene changes such as
+`install-terrain!` **outside** `async`. The callback resumes on the thread
+driving Panda, in its normal registration slot. A ready future returns
+immediately. While waiting, the subscription skips new invocations and
+retains its original `dt`. Other subscriptions keep running. The next
+invocation can start on the frame after completion.
+
+A borrowed host drives delivery with `advance!`. Pausing defers update
+resumptions, while frame callbacks continue. Timeouts use elapsed wall
+time measured by a monotonic clock and are checked on eligible turns.
+Cancellation and close unwind pending waits. Work already running may
+still finish. Browser callbacks keep their existing JSPI path.
+
 ## Camera
 
 `(set-perspective! lens fov near far)` sets a horizontal field of view in

@@ -6,7 +6,10 @@
           reset-elapsed-time!)
   (import (scheme base) (scheme inexact) (only (srfi 1) filter)
           (srfi 177) (ocotillo python) (only importlib import-module)
-          (only builtins hasattr) (bamboo scene) (bamboo profile))
+          (only builtins hasattr len) (only sys platform)
+          (only (ocotillo scheduler) make-scheduler scheduler-required?)
+          (only ocotillo.scheduler ScheduledHandler)
+          (only queue SimpleQueue) (only time monotonic) (bamboo scene) (bamboo profile))
   (begin
     (define-record-type <option>
       (option name value) option?
@@ -82,8 +85,36 @@
     ;; The list changes only on registration and cancellation. Clearing
     ;; a slot also cancels it in a dispatch already walking the old list.
     (define-record-type <subscription>
-      (subscribe always callback) subscription?
-      (always always?) (callback callback set-callback!))
+      (subscribe always callback close) subscription?
+      (always always?) (callback callback set-callback!) (close close-of set-close!))
+    (define (cancel-entry! entry)
+      (let ((close (close-of entry)))
+        (set-callback! entry #f)
+        (set-close! entry #f)
+        (when close (close))))
+
+    ;; Each subscription can park once. Only the owner consumes the queue
+    ;; and manages its deadline. Workers only post a notification.
+    (define (scheduled-entry always proc name)
+      (let ((ready (SimpleQueue)) (deadline #f) (expire #f) (failure #f))
+        (define (later seconds callback)
+          (set! deadline (+ (monotonic) seconds))
+          (set! expire callback)
+          (lambda () (set! deadline #f) (set! expire #f)))
+        (let* ((scheduler (make-scheduler ready.put ready.put later))
+               (handler (call/kw ScheduledHandler scheduler (worker-producers #t))))
+          ;; Raise in the dispatcher's context, including after a resume.
+          (define (invoke dt)
+            (guard (e (else (set! failure (list e)))) (proc dt)))
+          (define (turn dt)
+            (cond ((zero? (len handler.pending)) (handler (lambda () (invoke dt))))
+                  ((not (.empty ready)) ((.get ready #f)))
+                  ((and deadline (>= (monotonic) deadline)) (expire)))
+            (when failure
+              (let ((e (car failure)))
+                (set! failure #f)
+                (raise e))))
+          (subscribe always (frame-callback turn name) handler.close))))
     (define callbacks-timer (make-timer "App:Bamboo:Callbacks"))
     ;; Wrap only named callbacks at registration. Dispatch needs no per-entry
     ;; timer lookup, and canceling the entry releases its timer as well.
@@ -96,12 +127,15 @@
     (define (register! app always proc name)
       (require-open app)
       (unless (procedure? proc) (error "expected a frame procedure"))
-      (let ((entry (subscribe always (frame-callback proc name))))
+      (let ((entry (if (or (string=? platform "emscripten") (not (scheduler-required? proc)))
+                       (subscribe always (frame-callback proc name) #f)
+                       (scheduled-entry always proc name))))
         (set-subscriptions! app (append (subscriptions app) (list entry)))
         (lambda ()
           (when (callback entry)
-            (set-callback! entry #f)
-            (set-subscriptions! app (filter callback (subscriptions app)))))))
+            (set-subscriptions! app (filter (lambda (item) (not (eq? entry item)))
+                                            (subscriptions app)))
+            (cancel-entry! entry)))))
     (define (on-frame! app proc . name) (register! app #t proc name))
     (define (on-update! app proc . name) (register! app #f proc name))
 
@@ -217,7 +251,8 @@
           (define (attempt proc)
             (guard (e (else (set! errors (cons e errors)))) (proc)))
           (set-state! app 'closing)
-          (for-each (lambda (entry) (set-callback! entry #f)) (subscriptions app))
+          (for-each (lambda (entry) (attempt (lambda () (cancel-entry! entry))))
+                    (subscriptions app))
           (set-subscriptions! app '())
           (when (task-of app) (attempt (lambda () (call-method (task-of app) 'remove))))
           (when (scene-of app) (attempt (lambda () (dispose! (scene-of app)))))
