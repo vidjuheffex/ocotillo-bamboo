@@ -30,6 +30,11 @@
           ((< x 500) (scan 799 (+ y 1)))
           ((> (call-method image 'get-red x y) 0.8) #t)
           (else (scan (- x 1) y)))))
+;; Fill the four-sample window, then evict the initial two-frame sample.
+(do ((i 0 (+ i 1))) ((= i 3)) (advance! app 0.25))
+(test-equal "full window averages five frames" "5 FPS  200.0 ms" (label))
+(advance! app 0.25)
+(test-equal "fifth sample drops the oldest" "4 FPS  250.0 ms" (label))
 (define (send key) (call-method (attribute-ref host 'messenger) 'send key))
 (send "f8")
 (send "f8")
