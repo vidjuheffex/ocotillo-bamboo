@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Count polygon faces and Geoms incrementally in detailed diagnostics.
+  Frame timing continues while large scenes are counted.
+- Add optional `(bamboo actions)` and `(bamboo action-input)` for application-defined
+  controls, prioritized contexts, chord capture, gamepads and saved bindings.
+  Existing keyboard clients can keep using `(bamboo input)`.
+
 ## 0.5.8 - 2026-12-29
 
 - Add `(bamboo screen)` for scene-owned layers with corner anchors, viewport

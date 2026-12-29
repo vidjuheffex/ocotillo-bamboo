@@ -9,6 +9,7 @@ render state and explicit cleanup. Open a window or reuse an existing Panda host
 ## Using Bamboo
 
 - [Application, camera and keyboard](application.md) covers the frame loop, input and host ownership.
+- [Actions and rebinding](actions.md) covers contexts, controller input and saved controls.
 - [Geometry and scenes](geometry.md) walks through a triangle, shared placements and disposal.
 - [Materials, textures and shaders](rendering.md) shows how to shade a model and replace a program safely.
 - [Riverbank showcase](showcase.md) runs a private copy of Walk West terrain with a live Scheme prompt.

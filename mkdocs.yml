@@ -23,6 +23,7 @@ nav:
   - Search: search.md
   - Using Bamboo:
       - Application, camera and keyboard: application.md
+      - Actions and rebinding: actions.md
       - Geometry and scenes: geometry.md
       - Materials, shaders, lights and targets: rendering.md
       - Riverbank showcase: showcase.md
