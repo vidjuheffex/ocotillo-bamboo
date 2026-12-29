@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.5.7 - 2026-12-29
+
 - Fix a diagnostics crash when the fifth sample rolls the frame average forward.
 
 ## 0.5.6 - 2026-12-29
