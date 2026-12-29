@@ -152,6 +152,51 @@ azimuth moves the eye toward +X. Elevation must be strictly between −90
 and 90 degrees and the radius must be positive. The showcase chooses a
 smaller range to keep the camera near the river.
 
+## Screen layers
+
+Import `(bamboo screen)` to draw a HUD or an inset on an open application.
+Each layer owns an orthographic camera and a display region. Its root
+stays outside the 3D scene. The host can keep its own UI camera active or
+turn it off.
+
+With `(ocotillo python)` imported, attach a node to a corner and move it
+inward by two percent of the viewport height.
+
+```scheme
+(define hud (make-screen-layer app 30))
+(define corner (screen-anchor hud 'top-right))
+(define label (call-method corner 'attach-new-node "label"))
+(call-method label 'set-pos (screen-position hud -.02 -.02))
+```
+
+The second argument to `make-screen-layer` is an integer display sort.
+Higher values draw later. Optional bounds are a list of output fractions
+`(left right bottom top)`, defaulting to `(0 1 0 1)`. By default the layer
+preserves the colour underneath. Supply a fourth argument with four RGBA
+values between zero and one to clear just that region before drawing.
+
+```scheme
+(define inset (make-screen-layer app 40 '(.5 1 0 .5) '(0 0 0 1)))
+```
+
+Attach content to `(screen-layer-root hud)` for a centred origin. One
+unit spans the viewport height. X increases to the right and Y increases
+upward. `screen-position` returns a Panda point in the application's axes.
+The shared anchors `top-left`, `top-right`, `bottom-left` and `bottom-right`
+follow the corners. Set offsets on their children.
+
+Pass pixel coordinates measured from the upper left of the whole output to
+`(screen-point inset x y)`. It returns a two-element list in centred layer
+coordinates, or `#f` outside. Drawing and hit testing share pixel boundaries.
+The top and left edges belong to the layer. The bottom and right edges
+belong to the next layer.
+
+Use `(screen-layer-region hud)` to change the native sort or bounds. After
+a resize or a call to `set-dimensions`, the next `advance!` updates the lens,
+anchors and hit area even when simulation is paused. Scene disposal releases
+the layer. Call `(close-screen-layer! hud)` to release it early. Repeated
+calls are safe and leave the host and sibling layers alone.
+
 ## Explicit browser page driver
 
 The application API still does not choose page policy or start a browser loop.

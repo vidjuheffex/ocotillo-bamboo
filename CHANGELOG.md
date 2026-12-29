@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Add `(bamboo screen)` for scene-owned layers with corner anchors, viewport
+  hit testing and explicit drawing order.
+- Keep diagnostics in the upper right on Y-up-left and Z-up hosts, even
+  when the application disables the host UI camera. Use `diagnostics-region`
+  to set the draw order or viewport.
+
 ## 0.5.7 - 2026-12-29
 
 - Fix a diagnostics crash when the fifth sample rolls the frame average forward.
