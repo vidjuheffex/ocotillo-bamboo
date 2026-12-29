@@ -1,15 +1,18 @@
 (define-library (bamboo diagnostics)
   (export enable-diagnostics! diagnostics-mode diagnostics-show! diagnostics-hide!
-          diagnostics-toggle! diagnostics-add!)
+          diagnostics-toggle! diagnostics-add! diagnostics-region)
   (import (scheme base) (scheme case-lambda) (only (scheme cxr) caddr) (only (srfi 1) filter)
           (ocotillo python) (only importlib import-module) (only builtins str)
-          (only sys platform) (bamboo application) (bamboo scene) (bamboo input))
+          (only sys platform) (bamboo application) (bamboo scene) (bamboo input) (bamboo screen))
   (begin
     (define-record-type <overlay>
-      (overlay app path text mode cancel metrics) overlay?
-      (app owner set-owner!) (path path-of) (text text-of)
+      (overlay app layer path text mode cancel metrics) overlay?
+      (app owner set-owner!) (layer layer-of) (path path-of) (text text-of)
       (mode diagnostics-mode set-mode!) (cancel cancel-of set-cancel!)
       (metrics providers set-providers!))
+
+    ;;> The native display region lets the caller choose the overlay draw order.
+    (define (diagnostics-region hud) (screen-layer-region (layer-of hud)))
 
     (define (core name) (attribute-ref (import-module "panda3d.core") name))
     (define (font-path)
@@ -26,11 +29,11 @@
         (call-method text 'set-align (attribute-ref type 'ARight))
         (call-method text 'set-shadow 0.06 0.06)
         (call-method text 'set-shadow-color 0.0 0.0 0.0 0.9)
-        (let ((path (call-method (attribute-ref (application-host app) 'a2dTopRight)
-                                 'attach-new-node text)))
-          (call-method path 'set-scale 0.045)
-          (call-method path 'set-pos -0.04 0.0 -0.065)
-          (overlay app path text 'hidden #f '()))))
+        (let* ((layer (make-screen-layer app 100))
+               (path (call-method (screen-anchor layer 'top-right) 'attach-new-node text)))
+          (call-method path 'set-scale .0225)
+          (call-method path 'set-pos (screen-position layer -.02 -.0325))
+          (overlay app layer path text 'hidden #f '()))))
 
     ;;> Register a detailed-mode value thunk. Call the returned procedure to remove it.
     (define (diagnostics-add! hud label read-value)
@@ -80,7 +83,9 @@
 
     (define (diagnostics-hide! hud)
       (when (cancel-of hud) ((cancel-of hud)) (set-cancel! hud #f))
-      (when (owner hud) (call-method (path-of hud) 'hide))
+      (when (owner hud)
+        (call-method (diagnostics-region hud) 'set-active #f)
+        (call-method (path-of hud) 'hide))
       (set-mode! hud 'hidden))
 
     (define (diagnostics-show! hud mode)
@@ -89,6 +94,7 @@
       (diagnostics-hide! hud)
       (set-mode! hud mode)
       (call-method (text-of hud) 'set-text "-- FPS")
+      (call-method (diagnostics-region hud) 'set-active #t)
       (call-method (path-of hud) 'show)
       (set-cancel! hud (on-frame! (owner hud) (sampler hud) "Diagnostics")))
 

@@ -15,6 +15,11 @@ opening the application.
 (define hud (enable-diagnostics! app))
 ```
 
+The label uses a [screen layer](application.md#screen-layers) at display sort
+100. It follows the top right of its viewport in both Z-up and Y-up-left
+applications, even with the host UI camera disabled. Use the native region
+returned by `(diagnostics-region hud)` to change the sort or viewport.
+
 Omit that line in release builds. Bamboo installs no shortcut or sampler
 until you opt in. To remap the shortcut, use `(enable-diagnostics! app "f9")`.
 Pass `#f` instead of a key to manage the overlay from your own input or menu.
@@ -40,8 +45,8 @@ updates are paused. A host that stops stepping also stops the counter.
 Detailed mode scans the Bamboo scene root for triangles and Geoms before
 culling. Large scenes can make this scan expensive. Use PStats for draw calls
 and CPU timing. Value procedures run on the frame thread only in detailed
-mode. Keep them cheap. An exception displays `n/a`. Hidden mode cancels the
-frame subscription. Scene disposal releases the key and the label.
+mode. Keep them cheap. An exception displays `n/a`. Hidden mode stops sampling
+and deactivates the region. Scene disposal releases the key, label and layer.
 
 ## Try a capture
 
