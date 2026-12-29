@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.5.8 - 2026-12-29
+
 - Add `(bamboo screen)` for scene-owned layers with corner anchors, viewport
   hit testing and explicit drawing order.
 - Keep diagnostics in the upper right on Y-up-left and Z-up hosts, even
