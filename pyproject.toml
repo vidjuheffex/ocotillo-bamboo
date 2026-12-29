@@ -6,7 +6,7 @@ readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.12,<3.15"
-dependencies = ["ocotillo-scheme>=0.15.10"]
+dependencies = ["ocotillo-scheme>=0.15.13"]
 
 [project.optional-dependencies]
 desktop = ["panda3d==1.10.16"]

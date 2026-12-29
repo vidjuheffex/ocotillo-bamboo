@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Require Ocotillo 0.15.13 or later. Repeated background reads started with
+  `async` can reuse idle workers.
+
 ## 0.5.4 - 2026-12-28
 
 - Desktop frame and update callbacks can await SRFI 290 futures and resume

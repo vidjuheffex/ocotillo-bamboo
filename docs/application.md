@@ -126,7 +126,9 @@ that cancels itself after delivery.
     cancel))
 ```
 
-Here `generate-terrain` runs on a worker. Keep scene changes such as
+Here `generate-terrain` runs on a worker. Desktop `async` can reuse idle
+threads across calls. It does not guarantee the same thread every time
+or limit concurrent requests. Keep scene changes such as
 `install-terrain!` **outside** `async`. The callback resumes on the thread
 driving Panda, in its normal registration slot. A ready future returns
 immediately. While waiting, the subscription skips new invocations and
