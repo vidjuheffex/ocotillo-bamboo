@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.5.6 - 2026-12-29
+
 - Require Ocotillo 0.15.14 or later for the fix to `(globals)` in cooperative calls.
 - Add `(bamboo diagnostics)` with a Lexend Deca frame counter, detailed scene
   statistics, custom metrics and a configurable shortcut.
