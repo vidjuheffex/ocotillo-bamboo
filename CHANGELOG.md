@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.5.9 - 2026-12-29
+
 - Count polygon faces and Geoms incrementally in detailed diagnostics.
   Frame timing continues while large scenes are counted.
 - Add optional `(bamboo actions)` and `(bamboo action-input)` for application-defined
