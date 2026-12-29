@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.5.5 - 2026-12-29
+
 - Require Ocotillo 0.15.13 or later. Repeated background reads started with
   `async` can reuse idle workers.
 
