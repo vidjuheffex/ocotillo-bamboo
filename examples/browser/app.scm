@@ -1,12 +1,13 @@
 ;; Asset-free world-space geometry. Runtime/Panda are explicitly host-provided.
 (import (scheme base) (scheme vector f32) (scheme vector u32)
-        (ocotillo python) (bamboo) (bamboo application) (bamboo camera)
+        (ocotillo python) (bamboo) (bamboo application) (bamboo diagnostics) (bamboo camera)
         (bamboo mesh) (bamboo shader) (bamboo browser-audio)
         (only panda3d.core loadPrcFileData PandaSystem))
 (include "policy.scm")
 (loadPrcFileData "" "audio-library-name null\nframebuffer-srgb false")
 (define app (make-application (title "Bamboo browser triangle") (size 480 320)))
 (open-application! app)
+(define diagnostics (enable-diagnostics! app))
 (define scene (application-scene app))
 (define win (application-output app))
 (define lens (application-lens app)) ;; explicitly selected, not discovered

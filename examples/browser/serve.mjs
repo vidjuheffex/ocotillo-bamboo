@@ -14,18 +14,20 @@ export async function createExampleServer({directory=process.env.BAMBOO_BROWSER_
  if(!Object.keys(files).length)throw new Error('BAMBOO_BROWSER_BUILD has no compiled Scheme .py files');
  const sourceText=await readFile(source,'utf8')+extraSource,sourceFiles={};
  for(const [name,path]of Object.entries(sources))sourceFiles[name]=await readFile(path,'utf8');
+ const diagnosticsFont=source===join(here,'app.scm');
  const staticFiles={'/':index,'/bootstrap.mjs':join(here,'bootstrap.mjs'),'/scene.mjs':join(here,'scene.mjs'),'/browser-audio-scene.mjs':join(here,'scene.mjs'),'/example/app.mjs':join(here,'app.mjs'),'/example/visibility.mjs':join(here,'visibility.mjs'),...routes};
  for(const name of ['driver','pointer','fullscreen','audio','lifecycle']){
  const root=await realpath(assets),path=await realpath(join(root,`browser-${name}.mjs`));
  const rel=relative(root,path);if(rel.startsWith('..'+sep)||rel==='..')throw new Error('Adapter asset escape');
  staticFiles[`/browser-${name}.mjs`]=path;
  }
+ if(diagnosticsFont)staticFiles['/LexendDeca.ttf']=join(assets,'../fonts/LexendDeca.ttf');
  const server=createServer(async(request,response)=>{try{
  // Inspect raw URL before URL normalization; reject even encoded traversal.
  if(request.method!=='GET'||!request.url.startsWith('/')||request.url.startsWith('//')||/[\\%]/.test(request.url)||request.url.split(/[/?]/).some(p=>p==='..'||p==='.')){response.writeHead(404);return response.end();}
  const pathname=new URL(request.url,'http://localhost').pathname;
  let body,path;
- if(pathname==='/audio-scene.json')body=JSON.stringify({files,source:sourceText,sources:sourceFiles});
+ if(pathname==='/audio-scene.json')body=JSON.stringify({files,source:sourceText,sources:sourceFiles,diagnosticsFont});
  else if(pathname==='/runtime/bamboo-runtime.json')body=JSON.stringify(publicManifest);
  else if(pathname.startsWith('/runtime/'))path=await runtimeAsset(runtime,pathname.slice('/runtime/'.length));
  else path=Object.hasOwn(staticFiles,pathname)?staticFiles[pathname]:null;

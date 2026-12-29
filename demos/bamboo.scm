@@ -3,7 +3,7 @@
 (import (scheme base) (scheme inexact) (scheme write)
         (scheme vector f32) (scheme vector u32)
         (ocotillo python) (only sys argv)
-        (bamboo application) (bamboo camera)
+        (bamboo application) (bamboo diagnostics) (bamboo camera)
         (only panda3d.core Filename OrthographicLens loadPrcFileData)
         (bamboo) (bamboo mesh) (bamboo material) (bamboo texture) (bamboo shader))
 
@@ -129,7 +129,7 @@
   (lambda ()
     (compose!)
     (if window?
-        (run! app)
+        (begin (enable-diagnostics! app) (run! app))
         (begin
           (call-method (attribute-ref (application-host app) 'graphicsEngine) 'render-frame)
           (unless (call-method (application-output app) 'save-screenshot (Filename output))

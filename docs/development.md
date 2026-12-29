@@ -684,9 +684,10 @@ adapter protocol tests against installed files. The wheel is built from the sdis
 so this also checks that canonical assets survive that route. Diagnostic HTML,
 protocol doubles, runtime transport and Chromium launchers do not ship in the wheel.
 
-The asset-free `examples/browser/` source **and portable Node host/bootstrap**
+The `examples/browser/` source **and portable Node host/bootstrap**
 ship in the sdist, not the wheel. It shows one real owned application,
 world-projected triangle, explicit camera/lens and example-local motion policy.
+The server reads Lexend Deca from the installed wheel alongside the browser adapters.
 The five wheel adapters remain unchanged. There is no Python shim or npm install.
 Node 24 (including built-in WebSocket for diagnostic CDP) and an existing Ocotillo
 compiler environment are prerequisites.

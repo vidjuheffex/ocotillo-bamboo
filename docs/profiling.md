@@ -4,6 +4,45 @@ Use the desktop profiler to find expensive callbacks, mesh uploads and scene
 cleanup. Bamboo's timers start disabled. You can import `(bamboo profile)`
 and create timers without loading Panda3D or opening a window.
 
+## Live diagnostics
+
+Run `make window` and press **F8** to cycle from minimal to detailed to
+hidden and back. The browser triangle uses the same key. To get the same behavior
+in your application, import `(bamboo diagnostics)` and enable it once after
+opening the application.
+
+```scheme
+(define hud (enable-diagnostics! app))
+```
+
+Omit that line in release builds. Bamboo installs no shortcut or sampler
+until you opt in. To remap the shortcut, use `(enable-diagnostics! app "f9")`.
+Pass `#f` instead of a key to manage the overlay from your own input or menu.
+An optional third argument supplies a Panda font path. The default is the
+regular Latin face of [Lexend Deca](assets/lexend-deca-LICENSE.txt), derived
+from the manual's font. Browser hosts that load only compiled Scheme must
+copy the wheel's `ocotillo_bamboo/fonts/LexendDeca.ttf` into the virtual
+working directory or supply their own path.
+
+```scheme
+(define unwatch (diagnostics-add! hud "Pending" (lambda () (length pending))))
+(diagnostics-show! hud 'detailed)
+(unwatch)
+(diagnostics-hide! hud)
+(diagnostics-toggle! hud) ; back to minimal
+```
+
+The label refreshes at most four times per second. FPS and mean frame time
+use the last four refresh intervals. Peak time covers the latest interval.
+These measure the deltas passed to `advance!`, including while simulation
+updates are paused. A host that stops stepping also stops the counter.
+
+Detailed mode scans the Bamboo scene root for triangles and Geoms before
+culling. Large scenes can make this scan expensive. Use PStats for draw calls
+and CPU timing. Value procedures run on the frame thread only in detailed
+mode. Keep them cheap. An exception displays `n/a`. Hidden mode cancels the
+frame subscription. Scene disposal releases the key and the label.
+
 ## Try a capture
 
 In one terminal, start the text server supplied by the desktop dependency.
