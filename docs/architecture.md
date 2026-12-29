@@ -128,6 +128,14 @@ Panda removes tasks that raise, so the task records dispatch errors for
 callback and retry. An embedded host calls `advance!` directly and receives
 errors immediately.
 
+### Action maps
+
+[Action maps](actions.md) store the original route of each held source.
+The Scheme core validates context combinations and binding edits before
+publishing transitions. It imports no Panda modules. The optional adapter
+owns one input listener per map and a scene-scoped controller poll.
+Applications choose verbs, defaults, device discovery and storage.
+
 ### Future work
 
 Offer `current-application` as a parameter only if REPL use justifies it.
