@@ -2,8 +2,13 @@
 import {startPython,callScheme} from './bootstrap.mjs';
 export async function openAudioScene({manifest=new URL('./audio-scene.json',import.meta.url)}={}){
  const response=await fetch(manifest);if(!response.ok)throw new Error(`Scene manifest: ${response.status}`);
- const {files,source,sources={}}=await response.json();
+ const {files,source,sources={},diagnosticsFont}=await response.json();
  const py=await startPython();
+ if(diagnosticsFont){
+  const font=await fetch(new URL("./LexendDeca.ttf",response.url));
+  if(!font.ok)throw new Error("Missing Bamboo diagnostics font");
+  py.FS.writeFile("/bamboo/LexendDeca.ttf",new Uint8Array(await font.arrayBuffer()));
+ }
  for(const [name,data] of Object.entries(files))py.FS.writeFile('/bamboo/.scheme-build/'+name,data);
  for(const [name,data] of Object.entries(sources))py.FS.writeFile('/bamboo/'+name,data);
  py.FS.writeFile('/bamboo/app.scm',source);

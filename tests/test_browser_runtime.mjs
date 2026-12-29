@@ -59,6 +59,18 @@ test('portable server outside checkout uses explicit assets/build and only enume
  assert.deepEqual(publicManifest.files,(await loadRuntime(runtime)).manifest.files);
  }finally{server.closeAllConnections();await new Promise(ok=>server.close(ok));}
 }));
+test("example serves its installed diagnostics font",async()=>fixture(async dir=>{
+ const runtime=join(dir,"runtime"),assets=join(dir,"browser"),build=join(dir,"compiled");
+ await mkdir(runtime);await completeRuntime(runtime);await mkdir(assets);await mkdir(build);
+ for(const name of ["driver","pointer","fullscreen","audio","lifecycle"])await writeFile(join(assets,`browser-${name}.mjs`),"");
+ await mkdir(join(dir,"fonts"));await writeFile(join(dir,"fonts/LexendDeca.ttf"),"installed font");
+ await writeFile(join(build,"fixture.py"),"compiled fixture");
+ const {server,url}=await createExampleServer({directory:runtime,assets,build});
+ try{
+  assert.equal((await(await fetch(url+"/audio-scene.json")).json()).diagnosticsFont,true);
+  assert.equal(await(await fetch(url+"/LexendDeca.ttf")).text(),"installed font");
+ }finally{server.closeAllConnections();await new Promise(ok=>server.close(ok));}
+}));
 test('bootstrap resolves runtime relative to its own module with local package fallback',async()=>{
  const {readFile}=await import('node:fs/promises');const text=await readFile(new URL('../examples/browser/bootstrap.mjs',import.meta.url),'utf8');
  assert.match(text,/new URL\('\.\/runtime\/bamboo-runtime.json',import.meta.url\)/);

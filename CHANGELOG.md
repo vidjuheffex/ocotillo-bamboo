@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Add `(bamboo diagnostics)` with a Lexend Deca frame counter, detailed scene
+  statistics, custom metrics and a configurable shortcut.
+
 ## 0.5.5 - 2026-12-29
 
 - Require Ocotillo 0.15.13 or later. Repeated background reads started with

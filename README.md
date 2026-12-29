@@ -14,7 +14,7 @@ Share geometry across placements, bind
 [materials, textures and shaders](docs/rendering.md) and dispose of a
 scene without closing the host.
 
-[Getting started](docs/geometry.md) · [Profiling](docs/profiling.md) · [Benchmarks](docs/benchmarks.md) ·
+[Getting started](docs/geometry.md) · [Diagnostics](docs/profiling.md#live-diagnostics) · [Profiling](docs/profiling.md) · [Benchmarks](docs/benchmarks.md) ·
 [Architecture](docs/architecture.md) · [Changelog](CHANGELOG.md) · [MIT](LICENSE)
 
 ## Run the demo
@@ -58,7 +58,7 @@ This is an early 0.x implementation; see the [changelog](CHANGELOG.md) for relea
 ## Small browser example and adapter assets
 
 `BAMBOO_BROWSER_RUNTIME=/absolute/runtime UV_OFFLINE=1 make serve-browser-example`
-builds an asset-free Bamboo triangle and prints a local URL for you to open.
+builds a Bamboo triangle with diagnostics and prints a local URL for you to open.
 The runtime directory and versioned `bamboo-runtime.json` are mandatory: no sibling
 game checkout/default, wheel scanning, silent download or auto-open. An offline
 assembly command explicitly selects nongame dependencies from an existing compatible
