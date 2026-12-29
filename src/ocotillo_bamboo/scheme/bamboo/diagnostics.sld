@@ -43,16 +43,51 @@
         (set-providers! hud (append (providers hud) (list entry)))
         (lambda () (set-providers! hud (filter (lambda (x) (not (eq? x entry))) (providers hud))))))
 
-    (define (details hud worst)
-      (let ((stats ((core 'SceneGraphAnalyzer))))
-        (call-method stats 'add-node (call-method (scene-root (application-scene (owner hud))) 'node))
-        (string-append "\n" (milliseconds worst) " peak"
-          "\n" (number->string (call-method stats 'get-num-tris)) " scene tris"
-          "\n" (number->string (call-method stats 'get-num-geoms)) " geoms"
-          (apply string-append
-            (map (lambda (entry)
-                   (string-append "\n" (guard (e (else "n/a")) (str ((cdr entry)))) " " (car entry)))
-                 (providers hud))))))
+    ;; Snapshot paths in Panda and read primitive metadata in slices on the
+    ;; scene thread. Counting each primitive, Geom and path separately also
+    ;; bounds work for a single node with many Geoms. Never inspect vertices.
+    (define (make-counter app)
+      (let ((root (scene-root (application-scene app)))
+            (polygons (attribute-ref (core 'Geom) 'PTPolygons))
+            (paths #f) (index 0) (node #f) (g 0) (geom #f) (p 0)
+            (triangles 0) (geoms 0) (last-count "\nCounting scene…"))
+        (lambda (refresh?)
+          (when (and refresh? (not paths))
+            (set! paths (call-method root 'find-all-matches "**/+GeomNode"))
+            (set! index 0) (set! triangles 0) (set! geoms 0))
+          (let loop ((remaining 192))
+            (when (and paths (positive? remaining))
+              (cond
+                (geom
+                 (if (< p (call-method geom 'get-num-primitives))
+                     (begin
+                       (set! triangles (+ triangles (call-method (call-method geom 'get-primitive p) 'get-num-faces)))
+                       (set! p (+ p 1)))
+                     (set! geom #f)))
+                (node
+                 (if (< g (call-method node 'get-num-geoms))
+                     (let ((next (call-method node 'get-geom g)))
+                       (set! geoms (+ geoms 1))
+                       (set! g (+ g 1))
+                       (when (= polygons (call-method next 'get-primitive-type))
+                         (set! geom next) (set! p 0)))
+                     (set! node #f)))
+                ((< index (call-method paths 'get-num-paths))
+                 (set! node (call-method (call-method paths 'get-path index) 'node))
+                 (set! index (+ index 1)) (set! g 0))
+                (else
+                 (set! last-count (string-append "\n" (number->string triangles) " scene tris"
+                                                 "\n" (number->string geoms) " geoms"))
+                 (set! paths #f)))
+              (loop (- remaining 1))))
+          last-count)))
+
+    (define (details hud worst counts)
+      (string-append "\n" (milliseconds worst) " peak" counts
+        (apply string-append
+          (map (lambda (entry)
+                 (string-append "\n" (guard (e (else "n/a")) (str ((cdr entry)))) " " (car entry)))
+               (providers hud)))))
 
     (define (milliseconds seconds)
       (let ((tenths (exact (round (* 10000 seconds)))))
@@ -62,11 +97,13 @@
     ;; Keep four quarter-second buckets. Count frames over elapsed time so a
     ;; hitch contributes its full duration, even across a refresh boundary.
     (define (sampler hud)
-      (let ((frames 0) (elapsed 0.0) (worst 0.0) (history '()))
+      (let ((frames 0) (elapsed 0.0) (worst 0.0) (history '())
+            (count! (and (eq? (diagnostics-mode hud) 'detailed) (make-counter (owner hud)))))
         (lambda (dt)
           (set! frames (+ frames 1))
           (set! elapsed (+ elapsed dt))
           (set! worst (max worst dt))
+          (when (and count! (< elapsed 0.25)) (count! #f))
           (when (>= elapsed 0.25)
             (set! history (cons (cons frames elapsed)
                                 (if (= (length history) 4)
@@ -74,7 +111,7 @@
                                     history)))
             (let* ((mean (/ (apply + (map cdr history)) (apply + (map car history))))
                    (fps (exact (round (/ 1.0 mean))))
-                   (extra (if (eq? (diagnostics-mode hud) 'detailed) (details hud worst) "")))
+                   (extra (if count! (details hud worst (count! #t)) "")))
               (call-method (text-of hud) 'set-text
                 (str (string-append (number->string fps) " FPS  " (milliseconds mean) extra))))
             (set! frames 0)

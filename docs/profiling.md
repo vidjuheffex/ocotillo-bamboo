@@ -42,11 +42,23 @@ use the last four refresh intervals. Peak time covers the latest interval.
 These measure the deltas passed to `advance!`, including while simulation
 updates are paused. A host that stops stepping also stops the counter.
 
-Detailed mode scans the Bamboo scene root for triangles and Geoms before
-culling. Large scenes can make this scan expensive. Use PStats for draw calls
-and CPU timing. Value procedures run on the frame thread only in detailed
-mode. Keep them cheap. An exception displays `n/a`. Hidden mode stops sampling
-and deactivates the region. Scene disposal releases the key, label and layer.
+Detailed mode counts Geoms and polygon triangles under the application
+scene before culling. It snapshots the matching paths in Panda and reads
+primitive face counts over successive frames. A slice advances at most
+192 steps across paths, Geoms and primitives, including transitions between
+them. Path discovery still depends on the size of the scene. The step
+limit does not guarantee a particular frame time.
+
+The display says *Counting scene…* until the first total is ready. It
+keeps the latest complete count during subsequent passes. Geometry can
+change during a pass, so a streaming scene's totals can lag behind the
+current frame. Frame timing and custom providers keep their normal cadence.
+Use PStats for draw calls and CPU timing.
+
+Value procedures run on the frame thread only in detailed mode. Keep them
+cheap. An exception displays `n/a`. Leaving detailed mode drops the pending
+count. Hidden mode stops sampling and deactivates the region. Scene disposal
+releases the key, label and layer.
 
 ## Try a capture
 
