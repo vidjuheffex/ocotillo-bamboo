@@ -2,7 +2,7 @@
 ;; (bamboo actions) library directly, including from browser callbacks.
 (define-library (bamboo action-input)
   (export attach-action-input! panda-gamepad-reader)
-  (import (scheme base) (scheme case-lambda) (only (srfi 1) filter every)
+  (import (scheme base) (only operator eq) (scheme case-lambda) (only (srfi 1) filter every)
           (ocotillo python) (only importlib import-module) (only builtins id hasattr)
           (bamboo actions) (bamboo application) (bamboo scene))
   (begin
@@ -62,7 +62,7 @@
                    (when (and live? (or focused? (not down?)))
                      (send-input! m (source name raw?) down?))))))
            (define (lost-window win)
-             (when (and (equal? win output) (hasattr win "get_properties"))
+             (when (and (eq win output) (hasattr win "get_properties"))
                (set! focused? (call-method (call-method win 'get-properties) 'get-foreground))
                (unless focused? (release-input! m))))
            (define (neutral? value) (or (eq? #f value) (and (number? value) (zero? value))))

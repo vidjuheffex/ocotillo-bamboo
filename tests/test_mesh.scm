@@ -1,4 +1,4 @@
-(import (scheme base) (scheme process-context) (scheme vector f32) (scheme vector u32)
+(import (scheme base) (only operator eq) (scheme process-context) (scheme vector f32) (scheme vector u32)
         (srfi 64) (ocotillo python)
         (only builtins isinstance)
         (only panda3d.core NodePath Geom GeomVertexReader)
@@ -63,7 +63,7 @@
 (test-assert "path is native" (isinstance left NodePath))
 (test-equal "runtime name" "right" (call-method right 'get-name))
 (test-assert "both placements share the Geom"
-  (equal? (call-method (call-method left 'node) 'get-geom 0)
+  (eq (call-method (call-method left 'node) 'get-geom 0)
           (call-method (call-method right 'node) 'get-geom 0)))
 (remove-node! left)
 (test-equal "sibling placement survives" 1 (call-method host 'get-num-children))

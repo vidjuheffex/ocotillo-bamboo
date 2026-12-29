@@ -4,7 +4,7 @@
         (scheme vector u32) (srfi 177) (only (srfi 132) list-sort)
         (ocotillo python) (only time perf-counter) (only importlib.metadata version)
         (only platform python-version machine system) (only sys argv)
-        (only operator getitem) (only builtins bytes)
+        (only operator eq getitem) (only builtins bytes)
         (only panda3d.core Geom GeomNode GeomVertexArrayFormat GeomVertexData
               GeomVertexFormat GeomTriangles OrthographicLens Filename PNMImage loadPrcFileData)
         (only direct.showbase.ShowBase ShowBase)
@@ -104,7 +104,7 @@ void main(){
   (let ((lit 0))
     (do ((y 0 (+ y 1))) ((= y 512))
       (do ((x 0 (+ x 1))) ((= x 512))
-        (unless (equal? (call-method a 'get-xel x y) (call-method b 'get-xel x y))
+        (unless (eq (call-method a 'get-xel x y) (call-method b 'get-xel x y))
           (error "different pixel" x y))
         (when (positive? (call-method a 'get-green-val x y)) (set! lit (+ lit 1)))))
     (when (zero? lit) (error "empty terrain image"))

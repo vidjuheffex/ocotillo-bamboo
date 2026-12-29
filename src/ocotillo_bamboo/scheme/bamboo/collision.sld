@@ -1,7 +1,7 @@
 (define-library (bamboo collision)
   (export make-ray-query ray-query? ray-query-closed? close-ray-query! raycast
           ray-hit? ray-hit-path ray-hit-distance ray-hit-point ray-hit-normal)
-  (import (scheme base) (scheme inexact) (ocotillo python)
+  (import (scheme base) (only operator eq) (scheme inexact) (ocotillo python)
           (only importlib import-module) (only builtins isinstance)
           (bamboo scene))
   (begin
@@ -65,8 +65,8 @@
       (when (scene-disposed? owner) (error "scene already disposed"))
       (for-each check-path! (list (scene-root owner) target reference))
       (let ((top (call-method reference 'get-top)))
-        (unless (and (equal? top (call-method target 'get-top))
-                     (equal? top (call-method (scene-root owner) 'get-top)))
+        (unless (and (eq top (call-method target 'get-top))
+                     (eq top (call-method (scene-root owner) 'get-top)))
           (error "collision paths must share a connected graph")))
       (check-transform! (call-method reference 'get-net-transform))
       (let validate ((path target))

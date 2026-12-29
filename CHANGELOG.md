@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Require Ocotillo 0.16.1 or later and use native equality for Panda objects.
+- Include Ocotillo Reactive 0.6.10 or later and add scene-owned `bind!`
+  in `(bamboo bindings)` for immediate and change-driven property updates.
+
 ## 0.5.9 - 2026-12-29
 
 - Count polygon faces and Geoms incrementally in detailed diagnostics.

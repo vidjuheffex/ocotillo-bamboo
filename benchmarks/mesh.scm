@@ -4,7 +4,7 @@
         (srfi 177) (only (srfi 132) list-sort) (ocotillo python)
         (only time perf-counter) (only importlib.metadata version)
         (only platform python-version machine system)
-        (only builtins bytes)
+        (only operator eq) (only builtins bytes)
         (only panda3d.core Geom GeomNode GeomVertexArrayFormat GeomVertexData
               GeomVertexFormat GeomTriangles PNMImage loadPrcFileData)
         (only direct.showbase.ShowBase ShowBase)
@@ -34,7 +34,7 @@
   (when (zero? (call-method a 'get-green 48 48)) (error "empty grid image"))
   (do ((y 0 (+ y 1))) ((= y 96))
     (do ((x 0 (+ x 1))) ((= x 96))
-      (unless (equal? (call-method a 'get-xel x y) (call-method b 'get-xel x y))
+      (unless (eq (call-method a 'get-xel x y) (call-method b 'get-xel x y))
         (error "different pixel" x y)))))
 
 (define (grid side count)

@@ -1,5 +1,5 @@
 ;; Verify the direct Panda baseline used by the mesh benchmarks and showcase.
-(import (scheme base) (scheme process-context) (scheme vector f32) (scheme vector u32)
+(import (scheme base) (only operator eq) (scheme process-context) (scheme vector f32) (scheme vector u32)
         (srfi 64) (ocotillo python) (only builtins bytes)
         (only panda3d.core NodePath Geom GeomNode GeomVertexArrayFormat GeomVertexData
               GeomVertexFormat GeomTriangles))
@@ -20,7 +20,7 @@
          (data (call-method geometry 'get-vertex-data))
          (layout (call-method data 'get-format))
          (primitive (call-method geometry 'get-primitive 0)))
-    (test-assert "attached to requested parent" (equal? parent (call-method path 'get-parent)))
+    (test-assert "attached to requested parent" (eq parent (call-method path 'get-parent)))
     (test-equal "one row per position" 3 (call-method data 'get-num-rows))
     (test-equal "packed triangles" (bytes indices) (bytes (call-method primitive 'get-vertices)))
     (for-each

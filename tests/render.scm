@@ -1,5 +1,5 @@
 ;; Requires a working native OpenGL context. Keep it separate from headless CI.
-(import (scheme base) (scheme process-context) (scheme vector f32) (scheme vector u32)
+(import (scheme base) (only operator eq) (scheme process-context) (scheme vector f32) (scheme vector u32)
         (srfi 64) (srfi 177) (ocotillo python)
         (only panda3d.core PNMImage NodePath PerspectiveLens loadPrcFileData) (only direct.showbase.ShowBase ShowBase)
         (bamboo) (bamboo mesh) (bamboo shader) (bamboo texture) (bamboo material)
@@ -43,7 +43,7 @@ void main(){ color=texture(p3d_Texture0,vec2(0.5))*p3d_Material.baseColor*tint; 
     (test-approximate "input blue" 0.75 (attribute-ref rgb 'z) 0.005)
     (test-error "reject broken replacement before binding" #t
       (set-shader! node (make-shader vertex "#version 150\ninvalid shader") gsg))
-    (test-assert "original program still bound" (equal? program (call-method node 'get-shader)))
+    (test-assert "original program still bound" (eq program (call-method node 'get-shader)))
     (test-equal "failed reload leaves pixels unchanged" rgb (draw)))
   (set-shader-input! node "tint" 1.0 1.0 0.125 1.0)
   (test-approximate "live input" 0.125 (attribute-ref (draw) 'z) 0.005)

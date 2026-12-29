@@ -1,7 +1,7 @@
 (define-library (bamboo render-target)
   (export make-render-target render-target? render-target-output render-target-texture
           render-target-camera render-target-closed? close-render-target!)
-  (import (scheme base) (scheme inexact) (ocotillo python)
+  (import (scheme base) (only operator eq) (scheme inexact) (ocotillo python)
           (only panda3d.core GraphicsEngine GraphicsOutput GraphicsPipe
                 FrameBufferProperties WindowProperties Texture Camera Lens)
           (bamboo scene) (bamboo binding))
@@ -32,7 +32,7 @@
       (check-path scene)
       (check-resource lens Lens)
       (unless (and (call-method host 'is-valid)
-                   (equal? engine (call-method host 'get-engine)))
+                   (eq engine (call-method host 'get-engine)))
         (error "expected a live output belonging to the supplied engine"))
       (unless (and (exact-integer? width) (<= 1 width 2147483647)
                    (exact-integer? height) (<= 1 height 2147483647))

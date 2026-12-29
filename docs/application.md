@@ -867,3 +867,32 @@ The custom browser Panda 1.11.0 is not desktop 1.10.16. Automated checks remain 
 framebuffer assertions and isolated protocol fakes. The user reports the standalone
 setup “yep works great”; OS/browser/version, audible-output specifics and individual
 denial/race coverage were not supplied. This is not exhaustive device validation.
+
+## Bind a scene property to reactive state
+
+Bamboo installs Ocotillo Reactive without Qt. Import `(bamboo bindings)`
+where you need subscriptions. Audio and other low-level libraries work
+independently. For a voice owned by the same scene, create the voice
+first, then bind its gain.
+
+```scheme
+(import (scheme base) (reactive) (bamboo bindings) (bamboo audio))
+
+(define-reactive master-volume 0.8)
+(define-reactive music-volume 0.5)
+(define-reactive muted? #f)
+
+(define (bind-music! scene voice)
+  (bind! scene (if muted? 0.0 (* master-volume music-volume))
+    (lambda (gain) (set-voice-gain! voice gain))))
+```
+
+`(bind-music! scene voice)` immediately sets gain to 0.4. Running
+`(set! muted? #t)` sets it to zero. Keep both volumes between zero and one.
+The returned zero-argument procedure stops the binding early. Call it
+before closing a voice independently. Scene disposal stops delivery
+automatically, including during other cleanup callbacks.
+
+Create bindings and change their inputs on the scene thread. Delivery
+is synchronous. A callback on another thread raises an error. Bring
+worker results back to the scene thread before assigning reactive state.

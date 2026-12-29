@@ -1,6 +1,6 @@
 (define-library (bamboo input)
   (export make-keyboard bind-key! key-down? key-axis release-keys!)
-  (import (scheme base) (scheme case-lambda) (only (srfi 1) filter)
+  (import (scheme base) (only operator eq) (scheme case-lambda) (only (srfi 1) filter)
           (ocotillo python) (only importlib import-module) (bamboo application) (bamboo scene))
   (begin
     (define-record-type <keyboard>
@@ -35,7 +35,7 @@
             (call-method owner 'ignore-all)))
         (call-method owner 'accept "window-event"
           (lambda (window)
-            (when (and (equal? window output)
+            (when (and (eq window output)
                        (not (call-method (call-method window 'get-properties) 'get-foreground)))
               (release-keys! keys))))
         keys))

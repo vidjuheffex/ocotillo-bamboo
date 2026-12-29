@@ -1,5 +1,5 @@
 ;; Run separately because Panda's coordinate convention is process-wide.
-(import (scheme base) (scheme process-context) (srfi 64)
+(import (scheme base) (only operator eq) (scheme process-context) (srfi 64)
         (ocotillo python) (only panda3d.core NodePath loadPrcFileData)
         (bamboo scene) (bamboo transform) (bamboo camera))
 
@@ -18,7 +18,7 @@
 (define reference (call-method host 'attach-new-node "native"))
 (call-method reference 'set-hpr 90 0 0)
 (test-assert "same handedness as the host"
-  (equal? (call-method reference 'get-mat host) (call-method pivot 'get-mat host)))
+  (eq (call-method reference 'get-mat host) (call-method pivot 'get-mat host)))
 (define eye (attach-node! pivot "eye"))
 (orbit-camera! eye 2.0 4.0 6.0 0.0 30.0 10.0)
 (test-approximate "orbit uses parent x" 2.0 (call-method eye 'get-x) 0.0001)

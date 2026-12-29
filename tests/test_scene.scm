@@ -1,4 +1,4 @@
-(import (scheme base) (scheme process-context) (srfi 64)
+(import (scheme base) (only operator eq) (scheme process-context) (srfi 64)
         (ocotillo python) (only panda3d.core NodePath)
         (bamboo))
 
@@ -11,7 +11,7 @@
 (define child (attach-node! root "child"))
 (test-assert "owned scene" (scene? scene))
 (test-equal "one owned root" 2 (call-method host 'get-num-children))
-(test-assert "attached below root" (equal? root (call-method child 'get-parent)))
+(test-assert "attached below root" (eq root (call-method child 'get-parent)))
 (test-assert "position returns target" (eq? root (set-position! root 10 20 30)))
 (set-position! child 1 2 3)
 (test-approximate "parent relative" 1.0 (call-method child 'get-x) 0.00001)
@@ -32,7 +32,7 @@
 (test-assert "disposed" (scene-disposed? scene))
 (test-assert "root removed" (call-method root 'is-empty))
 (test-equal "borrowed parent retains sibling" 1 (call-method host 'get-num-children))
-(test-assert "sibling intact" (equal? host (call-method sibling 'get-parent)))
+(test-assert "sibling intact" (eq host (call-method sibling 'get-parent)))
 (test-error "closed scene rejects cleanup" #t (on-dispose! scene (lambda () #f)))
 (test-error "removed parent" #t (attach-node! root "late"))
 (test-error "cannot transform removed path" #t (set-position! root 0 0 0))

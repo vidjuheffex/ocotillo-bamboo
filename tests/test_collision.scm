@@ -1,4 +1,4 @@
-(import (scheme base) (scheme cxr) (scheme inexact) (scheme process-context) (srfi 64)
+(import (scheme base) (only operator eq) (scheme cxr) (scheme inexact) (scheme process-context) (srfi 64)
         (scheme vector f32) (scheme vector u32) (ocotillo python)
         (only panda3d.core NodePath CollisionNode CollisionSphere loadPrcFileData
                           getDefaultCoordinateSystem CS_yup_left)
@@ -7,6 +7,9 @@
 ;; Bamboo itself must not force it. The pre-existing axis-independent solid tests
 ;; still use explicit XYZ rays; the asymmetric mesh below exercises +Y-up/+Z-forward.
 (loadPrcFileData "" "coordinate-system y-up-left")
+(define-syntax test-native
+  (syntax-rules ()
+    ((_ label expected actual) (test-assert label (eq expected actual)))))
 (test-begin "collision")
 (define results (test-runner-current))
 (define host (NodePath "host"))
@@ -31,31 +34,31 @@
 (test-assert "open" (not (ray-query-closed? query)))
 (define hit (cast 20 1))
 (test-assert "hit predicate" (ray-hit? hit))
-(test-equal "nearest in subtree" near (ray-hit-path hit))
+(test-native "nearest in subtree" near (ray-hit-path hit))
 (test-approximate "distance" 3 (ray-hit-distance hit) 0.0001)
 (test-approximate "point" 3 (attribute-ref (ray-hit-point hit) 'y) 0.0001)
 (test-approximate "normal" -1 (attribute-ref (ray-hit-normal hit) 'y) 0.0001)
 (test-assert "near finite miss" (not (cast 2.9 1)))
 (test-assert "inclusive endpoint" (ray-hit? (cast 3 1)))
 (test-assert "mask zero" (not (cast 20 0)))
-(test-equal "high mask bit" high (ray-hit-path (cast 20 #x80000000)))
-(test-equal "nonunit direction" near
+(test-native "high mask bit" high (ray-hit-path (cast 20 #x80000000)))
+(test-native "nonunit direction" near
   (ray-hit-path (raycast query 0 0 0 0 57 0 3 1)))
-(test-equal "huge direction normalized before native conversion" near
+(test-native "huge direction normalized before native conversion" near
   (ray-hit-path (raycast query 0 0 0 0 1e300 0 3 1)))
-(test-equal "tiny direction normalized robustly" near
+(test-native "tiny direction normalized robustly" near
   (ray-hit-path (raycast query 0 0 0 0 1e-300 0 3 1)))
 (test-assert "behind not hit by forward finite ray"
   (not (raycast query 0 0 0 0 1 0 2 1)))
 (test-assert "sideways miss" (not (raycast query 0 0 0 1 0 0 20 1)))
-(test-equal "hit after miss" near (ray-hit-path (cast 20 1)))
+(test-native "hit after miss" near (ray-hit-path (cast 20 1)))
 (test-approximate "saved point independent of next cast" 3
   (attribute-ref (ray-hit-point hit) 'y) 0.0001)
 ;; Transform both coordinate reference and targets; distances stay in reference units.
 (call-method reference 'set-pos 10 20 30)
 (call-method reference 'set-h 90)
 (call-method root 'set-transform (call-method reference 'get-transform))
-(test-equal "translated rotated reference and targets" near (ray-hit-path (cast 3 1)))
+(test-native "translated rotated reference and targets" near (ray-hit-path (cast 3 1)))
 (test-approximate "transformed point in reference coordinates" 3
   (attribute-ref (ray-hit-point (cast 3 1)) 'y) 0.0001)
 (test-approximate "transformed normal in reference coordinates" -1
@@ -73,7 +76,7 @@
 (test-error "nonfinite origin" #t (raycast query +inf.0 0 0 0 1 0 10 1))
 (test-error "native coordinate overflow" #t (raycast query 1e300 0 0 0 1 0 10 1))
 (test-error "nonfinite direction" #t (raycast query 0 0 0 0 +nan.0 0 10 1))
-(test-equal "valid after errors" near (ray-hit-path (cast 3 1)))
+(test-native "valid after errors" near (ray-hit-path (cast 3 1)))
 ;; Native Bamboo triangle, front-facing toward -Y.
 (define triangle-root (attach-node! host "triangle-root"))
 (define triangle (attach-geometry! triangle-root "triangle"
@@ -82,7 +85,7 @@
 (call-method triangle 'set-collide-mask 2)
 (define triangle-query (make-ray-query owner triangle-root host))
 (define triangle-hit (raycast triangle-query 0 0 0 0 1 0 4 2))
-(test-equal "native Bamboo triangle" triangle (ray-hit-path triangle-hit))
+(test-native "native Bamboo triangle" triangle (ray-hit-path triangle-hit))
 (test-approximate "triangle distance" 4 (ray-hit-distance triangle-hit) 0.0001)
 ;; A labeled scalene triangle: A=(0,0,0), B=(0,2,0), C=(4,0,0).
 ;; Its winding faces -Z (not the optional shading normals). Unequal legs and
@@ -116,7 +119,7 @@
   (test-assert (string-append label " hit") (ray-hit? hit))
   ;; Keep a native miss diagnostic useful instead of aborting the whole suite.
   (when (ray-hit? hit)
-    (test-equal (string-append label " path") path (ray-hit-path hit))
+    (test-native (string-append label " path") path (ray-hit-path hit))
     (check-vector (string-append label " point") point (ray-hit-point hit) tolerance)
     (check-vector (string-append label " normal") normal (ray-hit-normal hit) 0.00001)
     (test-approximate (string-append label " distance") distance
@@ -218,7 +221,7 @@
 (test-equal "constructor failure leaves reference unchanged" reference-count
   (call-method reference 'get-num-children))
 (test-assert "finite endpoint excludes farther surface" (not (cast 2.999 1)))
-(test-equal "reverse direction" behind
+(test-native "reverse direction" behind
   (ray-hit-path (raycast query 0 0 0 0 -1 0 3 1)))
 (test-approximate "nonzero reference origin" 2
   (ray-hit-distance (raycast query 0 1 0 0 1 0 2 1)) 0.0001)
@@ -228,7 +231,7 @@
 ;; Additional validation must leave the query reusable, and never mutate hits.
 (test-approximate "saved normal independent of later casts" -1
   (attribute-ref (ray-hit-normal hit) 'y) 0.0001)
-(test-equal "all unsigned mask bits" near (ray-hit-path (cast 20 #xffffffff)))
+(test-native "all unsigned mask bits" near (ray-hit-path (cast 20 #xffffffff)))
 (call-method near 'set-scale 1 2 1)
 (test-error "reject nonuniform descendant transform" #t (cast 20 1))
 (call-method near 'set-scale 1 1 1)
@@ -238,7 +241,7 @@
 (call-method root 'detach-node)
 (test-error "disconnected target each query" #t (cast 20 1))
 (call-method root 'reparent-to host)
-(test-equal "valid after target validation errors" near (ray-hit-path (cast 3 1)))
+(test-native "valid after target validation errors" near (ray-hit-path (cast 3 1)))
 (call-method reference 'set-scale 2)
 (call-method root 'set-scale 2)
 (test-approximate "uniform scaled reference distance" 3 (ray-hit-distance (cast 3 1)) 0.0001)

@@ -1,6 +1,9 @@
-(import (scheme base) (scheme process-context) (srfi 64) (ocotillo python)
+(import (scheme base) (only operator eq) (scheme process-context) (srfi 64) (ocotillo python)
         (only panda3d.core loadPrcFileData PerspectiveLens Texture GraphicsOutput)
         (bamboo scene) (bamboo application) (bamboo render-target))
+(define-syntax test-native
+  (syntax-rules ()
+    ((_ label expected actual) (test-assert label (eq expected actual)))))
 (test-begin "render target")
 (define results (test-runner-current))
 (loadPrcFileData "" "load-display p3tinydisplay\naudio-library-name null\nsync-video false")
@@ -40,9 +43,9 @@
 (test-equal "RGBA channels" 4 (call-method (render-target-texture target) 'get-num-components))
 (test-equal "requested width" 32 (call-method (render-target-output target) 'get-x-size))
 (test-equal "requested height" 24 (call-method (render-target-output target) 'get-y-size))
-(test-equal "explicit scene" (scene-root owner)
+(test-native "explicit scene" (scene-root owner)
   (call-method (call-method (render-target-camera target) 'node) 'get-scene))
-(test-equal "borrowed lens" lens
+(test-native "borrowed lens" lens
   (call-method (call-method (render-target-camera target) 'node) 'get-lens))
 (define texture (render-target-texture target))
 (define camera (render-target-camera target))

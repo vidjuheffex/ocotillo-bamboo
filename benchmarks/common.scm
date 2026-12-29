@@ -3,8 +3,8 @@
         "Panda3D" (version "panda3d"))
 
 (define (verify! candidate reference names)
-  (unless (equal? (call-method candidate 'get-tight-bounds)
-                  (call-method reference 'get-tight-bounds))
+  (unless (eq (call-method candidate 'get-tight-bounds)
+              (call-method reference 'get-tight-bounds))
     (error "different bounds"))
   (let ((a (call-method (call-method candidate 'node) 'get-geom 0))
         (b (call-method (call-method reference 'node) 'get-geom 0)))
@@ -20,10 +20,10 @@
                   (error "unexpected channel count")))
               (list a b))
     (for-each (lambda (name)
-                (unless (equal? (channel a name) (channel b name))
+                (unless (eq (channel a name) (channel b name))
                   (error "different vertex data" name)))
               names)
-    (unless (equal? (faces a) (faces b)) (error "different triangles")))
+    (unless (eq (faces a) (faces b)) (error "different triangles")))
   (remove-node! candidate)
   (remove-node! reference))
 
