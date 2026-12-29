@@ -1,7 +1,7 @@
 (define-library (bamboo diagnostics)
   (export enable-diagnostics! diagnostics-mode diagnostics-show! diagnostics-hide!
           diagnostics-toggle! diagnostics-add!)
-  (import (scheme base) (scheme case-lambda) (only (srfi 1) filter)
+  (import (scheme base) (scheme case-lambda) (only (scheme cxr) caddr) (only (srfi 1) filter)
           (ocotillo python) (only importlib import-module) (only builtins str)
           (only sys platform) (bamboo application) (bamboo scene) (bamboo input))
   (begin
