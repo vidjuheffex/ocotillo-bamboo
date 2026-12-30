@@ -9,6 +9,8 @@ body{font:16px system-ui;max-width:900px;margin:2em auto;padding:1em;background:
 Click the canvas separately to capture the pointer and turn the triangle; Escape releases.
 Fullscreen and audio activation each require their own button gesture. Resize the window to change the selected lens aspect.
 F8 cycles diagnostics. Pause stops frames; returning from a hidden tab resets the clock without recapture or playback.</p>
+
+<!-- Fullscreen targets the whole stage so the controls stay beside the canvas. -->
 <section id="stage">
 <canvas id="canvas" width="480" height="320"></canvas>
 <button id="start">Start</button><button id="pause" disabled>Pause</button>
@@ -19,4 +21,6 @@ F8 cycles diagnostics. Pause stops frames; returning from a hidden tab resets th
 <button id="status" disabled>Read status</button><button id="dispose" disabled>Dispose</button>
 <pre id="log">Not started. Dispose and wait before navigating away; pagehide cleanup is best effort.</pre>
 </section>
+
+<!-- app.mjs wires the controls. Only Start loads the Scheme scene. -->
 <script type="module" src="/example/app.mjs"></script>

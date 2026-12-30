@@ -1,5 +1,10 @@
+;; Lighting and shader reloads for showcase.scm
+;; Try (reload-shaders!) in the running terminal after editing a shader
+;; in dist/showcase/world/src/shaders. This reuses the existing geometry.
 (define (reload-shaders! . terrain-flags)
   (define directory (string-append snapshot "/src/shaders"))
+  ;; Two includes come from the game's Scheme generators. Other files
+  ;; come from the snapshot. Optional feature flags affect only terrain.
   (define generated (list (cons "prop_materials.glsl" prop-materials-glsl)
                           (cons "storm_profile.glsl" storm-wave-glsl)))
   (define (read-stage prefix suffix)
@@ -12,18 +17,25 @@
       program))
   (let ((terrain (prepare "terrain")) (river (prepare "water"))
         (vegetation (prepare "plant")) (depth (prepare "ground_depth")))
+    ;; The shadow camera reads the ground tag set in setup-light! below.
+    ;; That pass uses the depth program. The main camera gets the three
+    ;; surface programs bound to the layer parents.
     (call-method sun 'set-tag-state "ground"
       (call-method RenderState 'make (call-method ShaderAttrib 'make depth)))
     (set-shader! ground terrain)
     (set-shader! plants vegetation)
     (set-shader! water river)))
 
+;; Make a fixed-size array of four-component shader inputs. Some inactive
+;; effects still need a particular fourth component in every entry.
 (define (vectors count w)
   (let ((data (call-method PTALVecBase4f 'empty-array count)))
     (do ((i 0 (+ i 1))) ((= i count))
       (setitem data i (Vec4 0.0 0.0 0.0 w)))
     data))
 
+;; Bind common inputs on landscape so all three layers inherit them.
+;; The sun's lens sets the world area covered by its 2048-square map.
 (define (setup-light!)
   (define (bind key . values) (apply set-shader-input! landscape key values))
   (define (bind-all names value) (for-each (lambda (key) (bind key value)) names))
@@ -37,6 +49,8 @@
   (call-method lamp 'look-at -96 15 -16)
   (set-light! (application-scene app) landscape lamp)
   (call-method ground 'set-tag "surface" "ground")
+  ;; Mask 1 belongs to the shadow camera. Keep translucent water visible
+  ;; to the main camera without letting it cast an opaque shadow.
   (call-method water 'hide 1)
   (call-method water 'set-transparency (attribute-ref TransparencyAttrib 'M-alpha))
   (bind "flashlight_source"
@@ -50,6 +64,8 @@
   (bind "ambient_color" 0.38 0.42 0.49)
   (bind "fog_color" 0.66 0.80 0.93 1.0)
   (bind "fog_end" 115.0)
+  ;; Use the same seed, sea level and wave components as the terrain jobs
+  ;; so shader coordinates line up with the generated surface.
   (bind "ground_seed" (apply make-tuple (seed-offset)))
   (bind-all '("sea_level" "mist_base") SEA-LEVEL)
   (for-each (lambda (name wave) (bind name (apply make-tuple wave)))
@@ -77,6 +93,8 @@
   (bind "old_rock" (vectors 144 0.0))
   (bind-all '("lake_bed_mask" "rain_height" "air_biomes") neutral)
   (for-each
+    ;; The two lists at the end pair shader input names with image files.
+    ;; Repeating lets the terrain sample these textures across many chunks.
     (lambda (key name)
       (let ((tex (load-texture (string-append snapshot "/assets/textures/" name))))
         (set-texture-sampling! tex 'repeat 'trilinear)

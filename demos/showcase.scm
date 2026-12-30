@@ -1,5 +1,10 @@
 ;; A desktop host for a fixed Walk West survey. No game window or game
 ;; application modules are needed. Run through showcase.sh for private paths.
+;; Run make showcase to explore the riverbank, or make check-showcase
+;; to compare two upload paths. Start with dynamic-wind at the end.
+;; Follow setup! for scene ownership, setup-light! for the shadow pass,
+;; and survey! and install! for the terrain. The included helpers below
+;; share this file's bindings.
 (import (scheme base) (scheme inexact) (scheme write)
         (scheme vector f32) (scheme vector f64) (scheme vector u32)
         (ocotillo python)
@@ -19,6 +24,8 @@
         (only (world prop-geometry) prop-materials-glsl)
         (bamboo) (bamboo mesh) (bamboo texture) (bamboo shader) (bamboo shader-source))
 
+;; The launcher supplies the private copy of Walk West as the first
+;; argument. Both shader reloads and texture loads read from that copy.
 (define snapshot (vector-ref argv 1))
 (define checking? (member "--check" (vector->list argv)))
 (define (report . args)
@@ -26,6 +33,8 @@
   (newline)
   (call-method stdout 'flush))
 
+;; The survey uses X and Z for the ground plane and Y for elevation.
+;; Use the game's coordinate convention before creating lights or cameras.
 (define offscreen? (or checking? (member "--offscreen" (vector->list argv))))
 (loadPrcFileData "" "gl-version 3 2\naudio-library-name null")
 (when offscreen? (loadPrcFileData "" "back-buffers 0\nsync-video false"))
@@ -46,6 +55,8 @@
 (define plants #f)
 (define lamp #f)
 
+;; The application is open by now. Keep the output and graphics context
+;; (gsg) handy so the shader loader can check programs against this host.
 (define (setup!)
   (set! win (application-output app))
   (set! camera (application-camera app))
@@ -53,6 +64,9 @@
   (call-method (application-host app) 'set-background-color 0.66 0.80 0.93)
   (set-perspective! (application-lens app) 64.0 0.15 250.0)
   (set-world-seed! 4242)
+  ;; root belongs to the host. landscape belongs to this application.
+  ;; One parent per surface lets the checks hide a layer or replace its
+  ;; geometry while keeping its shader and lighting setup.
   (set! root (attribute-ref (application-host app) 'render))
   (set! landscape (scene-root (application-scene app)))
   (set! ground (attach-node! landscape "ground"))
@@ -63,12 +77,17 @@
   ;; Preserve the camera's original host parent, not the Bamboo scene root.
   (set! lamp (attach-light! (application-scene app) root sun)))
 
+;; The benchmark supplies panda-attach!, the direct upload used for
+;; comparison. Normal play uses build! from showcase-mesh.scm.
 (include "showcase-light.scm")
 (include "../benchmarks/panda-mesh.scm")
 (include "showcase-mesh.scm")
 (include "showcase-controls.scm")
 (include "showcase-check.scm")
 
+;; Both modes build the same scene and start at the home camera.
+;; Only the last step differs. interact! runs the live controls and
+;; compare! drives a repeatable sequence of checks before closing.
 (dynamic-wind
   (lambda () (open-application! app))
   (lambda ()

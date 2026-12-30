@@ -1,5 +1,9 @@
 ;; A small still life with one shared stem segment and one shared leaf.
 ;; The same Bamboo application can open a window or render a still.
+;; Run make demo for a PNG, make window for the interactive window, or
+;; make glaze for the painted bowl. All three start at dynamic-wind below.
+;; Read compose! for the whole picture, stalk and sprig for placement,
+;; then lathe for the triangle data shared by the stems and bowl.
 (import (scheme base) (scheme inexact) (scheme write)
         (scheme vector f32) (scheme vector u32)
         (ocotillo python) (only sys argv)
@@ -7,6 +11,8 @@
         (only panda3d.core Filename OrthographicLens loadPrcFileData)
         (bamboo) (bamboo mesh) (bamboo material) (bamboo texture) (bamboo shader))
 
+;; Select the renderer before opening the application. The still can use
+;; TinyDisplay. The glaze shaders need an OpenGL context.
 (define glaze? (member "--glaze" (vector->list argv)))
 (define window? (member "--window" (vector->list argv)))
 (loadPrcFileData "" "audio-library-name null")
@@ -16,6 +22,8 @@
 (define app (make-application (size 960 800)
                               (output-mode (if window? 'onscreen 'offscreen))))
 (define root #f)
+
+;; Scale RGB by the brightness of this facet and append opaque alpha.
 (define (tint rgb shade)
   (append (map (lambda (x) (min 1.0 (* x shade))) rgb) '(1.0)))
 
@@ -30,27 +38,38 @@
   (define (point row angle)
     (let ((r (cadr row)))
       (list (* r (cos angle)) (* r (sin angle)) (car row))))
+  ;; One outer iteration covers a wedge from angle a to angle b. Walk
+  ;; successive pairs of profile rings to build the wall of that wedge.
   (do ((i 0 (+ i 1))) ((= i sides))
     (let* ((a (* i step)) (b (+ a step))
            (shade (+ 0.81 (* 0.19 (cos (+ a (* 0.5 step) 2.45))))))
       (let loop ((rows profile))
         (when (pair? (cdr rows))
           (let ((lo (car rows)) (hi (cadr rows)))
+            ;; Walk around the four corners in order. The matching colors
+            ;; follow the same order. Two triangles share the 0-to-2 diagonal,
+            ;; then base advances to the next four vertices.
             (set! xyz (cons (append (point lo a) (point lo b) (point hi b) (point hi a)) xyz))
             (let ((low (tint (car (cddr lo)) shade)) (high (tint (car (cddr hi)) shade)))
               (set! rgba (cons (append low low high high) rgba)))
             (set! faces (cons (list base (+ base 1) (+ base 2) base (+ base 2) (+ base 3)) faces))
             (set! base (+ base 4)))
           (loop (cdr rows))))))
+  ;; cons built all three lists backwards. Restore their order before
+  ;; packing coordinates and colors as floats and triangle indices as integers.
   (make-geometry (list->f32vector (apply append (reverse xyz)))
                  (list->u32vector (apply append (reverse faces)))
                  (mesh-colors (list->f32vector (apply append (reverse rgba))))))
 
+;; Each placement gets its own transform. Many paths can refer to the
+;; same geometry, so changing one leaf's angle leaves the others alone.
 (define (place parent name shape x y z)
   (let ((path (attach-geometry! parent name shape)))
     (set-position! path x y z)
     path))
 
+;; The rings near the top form a raised joint. The final radius of zero
+;; closes the end. Keep the height in sync with the 0.67 spacing in stalk.
 (define segment
   (lathe 10 '((0.0 0.094 (0.19 0.40 0.25))
               (0.05 0.088 (0.39 0.67 0.29))
@@ -59,6 +78,9 @@
               (0.65 0.108 (0.53 0.70 0.29))
               (0.67 0.094 (0.18 0.39 0.24))
               (0.67 0.0 (0.67 0.76 0.36)))))
+
+;; Five points form a folded blade. The next two buffers describe which
+;; points make each triangle and which color belongs to each point.
 (define leaf
   (make-geometry
     (f32vector 0.0 0.0 0.0   0.45 0.03 -0.07   0.40 -0.06 0.07
@@ -68,6 +90,8 @@
       (f32vector 0.07 0.24 0.21 1.0  0.09 0.34 0.25 1.0  0.23 0.55 0.31 1.0
                  0.59 0.76 0.32 1.0  0.16 0.42 0.22 1.0))))
 
+;; Rotate the whole branch onto the requested side of the stem. The three
+;; parallel lists below give each blade its own roll, yaw and length.
 (define (sprig stem height side scale)
   (let ((branch (attach-node! stem "sprig")))
     (set-position! branch 0.0 0.0 height)
@@ -81,6 +105,8 @@
           (call-method blade 'set-two-sided #t)))
       '(-53 -18 19) '(22 -12 10) '(0.82 1.02 0.76))))
 
+;; A single lean on the stem parent tilts all the joints and both sprigs.
+;; The sprigs grow from opposite sides near the top two joints.
 (define (stalk x y lean count side)
   (let ((stem (attach-node! root "stem")))
     (set-position! stem x y 0.20)
@@ -92,6 +118,8 @@
 
 (include "glaze.scm")
 
+;; Assemble the scene once. The orthographic lens keeps distant stems
+;; at the same scale as nearby ones. Its 6 by 5 frame matches the output.
 (define (compose!)
   (set! root (scene-root (application-scene app)))
   (call-method (application-host app) 'set-background-color 0.97 0.95 0.89)
@@ -100,11 +128,14 @@
     (call-method (attribute-ref (application-host app) 'camNode) 'set-lens lens)
     (call-method camera 'set-pos 2.6 -14.0 6.4)
     (look-at! camera 0.0 0.0 1.55))
+  ;; Flatten a disk beneath the bowl for a soft-looking contact shadow.
   (let ((shadow (place root "shadow"
                   (lathe 40 '((0.0 1.0 (0.86 0.82 0.74)) (0.0 0.0 (0.78 0.72 0.60))))
                   0.25 0.10 -0.59)))
     (call-method shadow 'set-color 0.84 0.80 0.71 1.0)
     (set-scale! shadow 1.38 0.91 1.0))
+  ;; Follow the bowl profile up the outside, across the rim and back to
+  ;; the center. The optional glaze changes only this path's appearance.
   (place root "bowl"
     (lathe 32 '((-0.58 0.54 (0.12 0.21 0.22))
                 (-0.48 0.56 (0.16 0.30 0.30))
@@ -124,6 +155,8 @@
   (stalk 0.44 -0.15 17 3 1)
   (sprig root 0.61 -1 0.53))
 
+;; The window runs until closed. The still needs just one draw before
+;; saving the output. Both paths release the application on exit.
 (dynamic-wind
   (lambda () (open-application! app))
   (lambda ()

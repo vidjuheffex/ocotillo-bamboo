@@ -16,6 +16,11 @@ export const runtimeFiles=[
  supportedRuntime.pandaWheel,supportedRuntime.ocotilloArchive,
 ];
 function safe(name){return typeof name==='string'&&/^[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*$/.test(name)&&!name.split('/').some(p=>p==='.'||p==='..');}
+
+/**
+ * Resolve only a listed file. Check its real location as well as its name
+ * because a symbolic link can point outside the runtime directory.
+ */
 export async function runtimeAsset(runtime,name){
  if(!safe(name)||!Object.hasOwn(runtime.manifest.files,name))return null;
  const root=await realpath(runtime.directory),path=await realpath(resolve(root,name));
@@ -24,6 +29,12 @@ export async function runtimeAsset(runtime,name){
  if(!(await stat(path)).isFile())throw new Error('Runtime asset is not a file');
  return path;
 }
+
+/**
+ * Both the offline assembler and the server use this check. Validate the
+ * declared versions, the files on disk and Pyodide's own package lock
+ * before handing the runtime to a caller.
+ */
 export async function loadRuntime(directory){
  if(!directory)throw new Error('Set BAMBOO_BROWSER_RUNTIME to an explicit local runtime directory (bamboo-runtime.json required); no downloads or sibling defaults');
  const manifest=JSON.parse(await readFile(resolve(directory,'bamboo-runtime.json'),'utf8'));

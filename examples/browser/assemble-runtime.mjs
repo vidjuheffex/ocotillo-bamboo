@@ -11,6 +11,11 @@ const source=await realpath(input),target=join(await realpath(dirname(resolve(ou
 const rel=relative(source,target);if(!rel||(!rel.startsWith('..'+sep)&&rel!=='..'))throw new Error('Output must be outside source build');
 const metadata=JSON.parse(await readFile(join(source,'pyodide/package.json'),'utf8'));
 if(metadata.version!=='314.1.0-dev.20261220'||!metadata.description.includes(supportedRuntime.pyodideBuild))throw new Error('Unsupported Pyodide build');
+
+/**
+ * The input archive can contain an entire application. Select the Scheme
+ * runtime and its dependencies by package path, then verify the copied list.
+ */
 const archive=join(source,'python.zip');
 const patterns=['ocotillo/*','ocotillo_scheme.dist-info/*','urllib3/*','pywhatwgurl/*','idna/*'];
 const {stdout:ocotilloMetadata}=await run('unzip',['-p',archive,'ocotillo_scheme.dist-info/METADATA']);
@@ -28,6 +33,11 @@ if(entries.some(name=>! /^(ocotillo|ocotillo_scheme\.dist-info|urllib3|pywhatwgu
 for(const prefix of patterns.map(p=>p.slice(0,-1)))if(!entries.some(name=>name.startsWith(prefix)))throw new Error('Missing archive tree '+prefix);
 // Retain existing third-party notices alongside selected artifacts; not HTTP-served.
 for(const name of ['LICENSE','LICENSE-Python','LICENSE-Pillow'])await copyFile(join(source,'pyodide',name),join(target,'pyodide',name));
+
+/**
+ * Record the bytes of the selected files. Run the same validation the
+ * server uses before reporting that the output is ready.
+ */
 const digest=data=>createHash('sha256').update(data).digest('hex'),files={};
 for(const name of runtimeFiles)files[name]=digest(await readFile(join(target,name)));
 const manifest={...supportedRuntime,files,provenance:{sourceDirectory:source,pyodidePackage:metadata,sourcePythonZipSHA256:digest(await readFile(archive)),selection:patterns,archiveEntries:entries.length,dependencies:{urllib3:'2.8.0',pywhatwgurl:'0.1.2',idna:'3.22'},note:'Selected local build artifacts; no game code or game runtime.js copied. Native Panda remains separate.'}};

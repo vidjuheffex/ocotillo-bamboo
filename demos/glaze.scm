@@ -1,8 +1,14 @@
+;; Run make glaze. bamboo.scm includes this file and passes the finished
+;; bowl and its graphics context to the glaze! procedure. A small
+;; texture supplies the motif. The shader places it on the curved surface.
 ;; One repeat of the painted band, in rows from the foot to the lip.
 (define (band-texture)
   (let ((pixels (make-bytevector (* 16 16 4) 255)))
     (do ((y 0 (+ y 1))) ((= y 16))
       (do ((x 0 (+ x 1))) ((= x 16))
+        ;; The sum of the distances along X and Y traces a diamond.
+        ;; Store the center, outline and borders in the red channel.
+        ;; The fragment shader reads just that channel as the amount of ink.
         (let* ((d (+ (abs (- 7.5 x)) (abs (- 7.5 y))))
                (tone (cond ((or (= y 0) (= y 15)) 160)
                            ((or (= d 6.0) (<= d 2.0)) 255)
@@ -13,6 +19,8 @@
       tex)))
 
 (define (glaze! bowl gsg)
+  ;; The vertex shader passes the original local position and baked color
+  ;; to the fragment shader. Moving the bowl moves the design with it.
   (define vertex "#version 150
 uniform mat4 p3d_ModelViewProjectionMatrix;
 in vec4 p3d_Vertex;
@@ -24,6 +32,10 @@ void main(){
   clay = p3d_Color.rgb;
   gl_Position = p3d_ModelViewProjectionMatrix * p3d_Vertex;
 }")
+  ;; Read the fragment shader from h and r down. Height and radius select
+  ;; the glazed surface. Angle wraps the motif 16 times around the bowl,
+  ;; and band maps one strip of height onto the texture. The red component
+  ;; of clay brings the original facet shading back into the painted color.
   (define fragment "#version 150
 uniform struct { vec4 baseColor; } p3d_Material;
 uniform sampler2D p3d_Texture0;
@@ -49,6 +61,8 @@ void main(){
   }
   color = vec4(rgb,1.0);
 }")
+  ;; Bind the base glaze, pattern mask and paint color separately. Try
+  ;; changing the three paint values here to recolor the pattern and rim.
   (set-material! bowl (make-material "lagoon" (base-color 0.025 0.29 0.32 1.0)))
   (set-texture! bowl (band-texture))
   (set-shader-input! bowl "paint" 1.0 0.88 0.61)

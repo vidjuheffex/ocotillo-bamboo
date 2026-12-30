@@ -5,6 +5,13 @@ import {resolve,join,relative,sep} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {loadRuntime,runtimeAsset} from './runtime.mjs';
 const here=fileURLToPath(new URL('./',import.meta.url));
+
+/**
+ * Build a loopback server from three inputs. The runtime supplies Pyodide
+ * and Panda, the installed wheel supplies browser adapters, and the compiled
+ * build supplies Scheme libraries. scene.mjs fetches the application source
+ * and compiled files together from /audio-scene.json.
+ */
 export async function createExampleServer({directory=process.env.BAMBOO_BROWSER_RUNTIME,assets=process.env.BAMBOO_BROWSER_ASSETS,build=process.env.BAMBOO_BROWSER_BUILD,source=join(here,'app.scm'),sources={'policy.scm':join(here,'policy.scm')},extraSource='',routes={},index=join(here,'index.html')}={}){
  const runtime=await loadRuntime(directory);
  // Local provenance may contain private artifact paths; expose only the contract.
