@@ -4,7 +4,8 @@
         (bamboo) (bamboo layout) (bamboo stylesheet) (bamboo ui) (bamboo world-ui)
         (bamboo controls) (bamboo control-style) (bamboo control-input) (bamboo overlays) (bamboo navigation)
         (bamboo bindings) (bamboo actions) (bamboo action-input) (bamboo prompts) (bamboo keyboard)
-        (bamboo collision) (bamboo audio) (bamboo pointer) (bamboo profile) (bamboo diagnostics))
+        (bamboo collision) (bamboo audio) (bamboo pointer) (bamboo profile) (bamboo diagnostics)
+        (bamboo transitions))
 
 (test-begin "bamboo import")
 (define results (test-runner-current))

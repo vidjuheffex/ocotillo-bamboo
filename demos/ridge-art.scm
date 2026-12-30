@@ -2,9 +2,7 @@
 
 ;; ridgepack.scm includes this file and calls gear-art and skyline during setup.
 ;; Each six-digit RGB color becomes three values in Panda's 0 to 1 range.
-(define (swatch hex)
-  (map (lambda (i) (/ (string->number (substring hex i (+ i 2)) 16) 255.))
-       '(0 2 4)))
+(include "swatch.scm")
 (define (pixel! image x y rgb)
   (apply call-method image 'set-xel-a x y (append rgb '(1.))))
 

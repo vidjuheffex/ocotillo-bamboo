@@ -1,19 +1,20 @@
 ;; One packed mesh per moving part. A painter calls block with center X/Y,
 ;; bottom Z, three dimensions and an RGB swatch. Each face gets its own
 ;; vertices for sharp edges and a consistent warm light from the left.
-(define (carve parent name paint)
+(define (pack-blocks blocks start)
   (define points '())
   (define colors '())
   (define triangles '())
-  (define n 0)
-  (define (block x y z w d h hex)
+  (define n start)
+  (define (block x y bottom w d h hex)
     (define rgb (swatch hex))
+    (define z (inexact bottom))
     (define l (- x (* .5 w))) (define r (+ x (* .5 w)))
     (define a (- y (* .5 d))) (define b (+ y (* .5 d)))
     (define t (+ z h))
     (define (quad tint . xyz)
       (let ((c (append (map (lambda (v) (* v tint)) rgb) '(1.))))
-        (set! points (cons (map inexact xyz) points))
+        (set! points (cons xyz points))
         (set! colors (cons (append c c c c) colors))
         (set! triangles (cons (list n (+ n 1) (+ n 2) n (+ n 2) (+ n 3)) triangles))
         (set! n (+ n 4))))
@@ -23,12 +24,13 @@
     (quad .68 r b z l b z l b t r b t)
     (quad .9 l b z l a z l a t l b t)
     (quad .48 l b z r b z r a z l a z))
-  (paint block)
-  (attach-geometry! parent name
-    (make-geometry (list->f32vector (apply append (reverse points)))
-                   (list->u32vector (apply append (reverse triangles)))
-                   (mesh-colors (list->f32vector (apply append (reverse colors)))))))
+  (for-each (lambda (args) (apply block args)) blocks)
+  (list (list->f32vector (apply append (reverse points)))
+        (list->u32vector (apply append (reverse triangles)))
+        (list->f32vector (apply append (reverse colors)))))
 
+;; Keep these recipes independent of the renderer. The worker in
+;; bell_mesh.sld turns the same descriptions into packed geometry.
 (define (shore b)
   (define (pine x y s)
     (b x y 0 .23 .23 (* .72 s) "503242")

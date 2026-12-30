@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Add `(bamboo transitions)` for asynchronous scene preparation, preloading,
+  progress, cancellation and optional fades. Use `scene-jobs` with a
+  game-owned worker pool. Bell Island now builds on
+  demand and releases its scene and positional audio on return to the title.
 - Add hierarchical audio buses, reactive volume and mute examples, fades,
   streaming crossfades, bounded one-shot pools and spatial placement in
   `(bamboo audio)`. Direct manager-backed voices remain supported.

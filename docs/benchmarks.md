@@ -26,15 +26,51 @@ unchanged round trip repaints any screen. It uses the starting kit and
 window size. Different equipment, filters, bindings or dimensions may
 require another build.
 
-The script times another 12 frames after each
-change and checks that the page does not repaint during those 480 frames.
-These samples can include settled frames as well as animation.
+The script times another 12 frames after each screen change and checks
+that the page does not repaint during those 480 frames. These samples
+can include settled frames as well as animation.
+
+After the navigation measurements the benchmark visits Bell Island five
+times, disposing the scene between visits. **First island request to
+ready** measures wall time from choosing Explore until the director
+observes the prepared meshes, including worker startup. **Return
+requests** reuse that interpreter. **Loading frames** isolates the frames
+during each wait.
+**Island activation frame** covers the single step that
+uploads geometry, sets up audio and switches to the island. **All crossing
+frames** includes loading, activation and both halves of the fade. In
+offscreen mode a short yield between loading ticks counts toward elapsed
+time only.
 
 Native timings include rendering and display synchronization. Run
 `make benchmark-menu-updates` to isolate input and update costs offscreen.
 It calls `advance!` with a fixed 1/60 second timestep and reports elapsed
 wall time. Compare the two runs to see how much of a slow transition
 already exceeds the 16.7 ms budget for 60 Hz before drawing.
+
+### Bell Island worker comparison
+
+On an Apple M3 Pro with CPython 3.14.7 and the native Panda development
+build, three pairs of launches alternated the original shared executor
+and the isolated worker. Each launch used the same native benchmark
+route and five crossings. The isolated version submitted four shore
+batches and one props job. Offscreen screenshots before and after the
+change matched byte for byte.
+
+| Native measurement | Shared executor | Isolated worker |
+| --- | ---: | ---: |
+| Loading frame p95, range across runs | 47.02–51.36 ms | 14.67–15.75 ms |
+| All crossing frames above 16.67 ms | 68 / 752 (9.0%) | 16 / 889 (1.8%) |
+| Longest crossing frame in the paired runs | 55.38 ms | 23.76 ms |
+| First request to ready, median of three launches | 148.81 ms | 206.50 ms |
+| Return request to ready, range of run medians | 116.42–150.11 ms | 124.43–133.03 ms |
+
+The isolated worker kept more frames within budget while increasing
+first-use latency. Return times overlapped. Activation took 2.58 ms at
+the median in a separate offscreen update run, so the demo still uploads
+the finished island in one step. These numbers describe the demo on one
+machine. Measure the game's own [walking route](migration.md#compare-game-runs)
+before drawing conclusions about terrain streaming.
 
 ## Compendium
 

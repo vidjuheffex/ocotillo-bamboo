@@ -26,6 +26,8 @@ with **`make island`**, so you can close either demo and pick up where you left 
 Open [Settings → Controls](docs/menu.md#remap-controls) to remap keyboard
 and gamepad shortcuts independently. Try the [audio mixer](docs/audio.md)
 by walking between the chest and bell, then pausing to hear the world fade.
+Choose **Explore Bell Island** to see a [scene transition](docs/transitions.md)
+with background preparation and a cancellable loading screen.
 
 | Command | Demo | What to try |
 | --- | --- | --- |

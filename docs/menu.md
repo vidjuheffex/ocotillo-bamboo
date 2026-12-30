@@ -95,7 +95,9 @@ file for recovery and set `BAMBOO_SAVE_FILE` to a new path to start over.
 
 Choose **Explore Bell Island** or start directly with `make island`. This
 short 3D journey has its own equipment and checkpoints.
-You can return to the title without disturbing any of the trail saves.
+During the crossing, **Esc**, **B** or **Cancel crossing** returns to
+the title. After arrival, use Pause to return without disturbing any of
+the trail saves. Reduced motion skips the fade.
 
 Listen for the wind to fade into waves. The keeper's footsteps follow
 distance traveled and the chest and bell play from their positions on
@@ -163,11 +165,16 @@ while paused, and drains pending writes when the window closes.
 If a forced exit leaves an empty `embertrail.scm.lock` directory, close
 all demo windows before removing that empty directory.
 
+The [scene director](transitions.md) starts preparing the island when
+you choose Explore. Back at the title the camera is restored, the child
+scene is disposed and the two ambient streams can finish crossfading.
+
 In [island.scm](https://github.com/vidjuheffex/ocotillo-bamboo/blob/main/demos/island.scm),
 `travel-frame!` reads movement while the walking input context is active.
 The camera follows the keeper. `position-hint!` projects the chest or bell
-onto the HUD after the camera moves. `demos/island-art.scm` builds the
-shore as one mesh and gives each moving part its own transform.
+onto the HUD after the camera moves. An isolated worker runs the painters
+from `demos/island-art.scm`. The four shore batches in `demos/bell_mesh.sld`
+combine into a single mesh. Each moving part has its own transform.
 
 `demos/menu-audio.scm` connects the master volume, pause fade, ambient
 streams and island effects. The five mono WAVs in `demos/audio/` come
@@ -175,7 +182,7 @@ from `tools/make-island-audio.scm`. Regenerate them from the checkout
 root with `uv run --locked ocotillo tools/make-island-audio.scm`.
 
 Run `make check-menu` for the scripted walkthrough in `demos/menu-tour.scm`.
-It writes thirteen screenshots to `dist/menu-*.png` and checks that
+It writes fourteen screenshots to `dist/menu-*.png` and checks that
 remapped inputs and progress survive a second launch with a temporary
 profile. Tours and benchmarks leave your
 profile untouched. To measure navigation,

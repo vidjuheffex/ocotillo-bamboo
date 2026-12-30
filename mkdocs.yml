@@ -29,6 +29,7 @@ nav:
       - Controls and styling: controls.md
       - Actions and rebinding: actions.md
       - Audio mixer: audio.md
+      - Scene transitions: transitions.md
       - Geometry and scenes: geometry.md
       - Materials, shaders, lights and targets: rendering.md
       - Riverbank showcase: showcase.md

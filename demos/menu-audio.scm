@@ -9,15 +9,14 @@
 (define toll #f)
 (define listener #f)
 (define walked 0.)
+(define (audio-file name) (str (.resolve (Path "demos" "audio" name))))
 (define (setup-audio! scene)
   (define master (make-mixer app))
   (define ui (audio-bus master 'ui))
   (define world (audio-bus master 'world))
   (define air (audio-bus world 'ambience))
-  (define feet (audio-bus world 'footsteps))
-  (define (file name) (str (.resolve (Path "demos" "audio" name))))
   (define (ambient name)
-    (let ((v (make-voice scene air (file name) (streaming #t))))
+    (let ((v (make-voice scene air (audio-file name) (streaming #t))))
       (set-voice-loop! v #t)
       v))
   ;; Native smoke and benchmark runs must stay silent. Offscreen checks
@@ -29,17 +28,25 @@
   (set-bus-gain! air .32)
   (set! wind-loop (ambient "wind.wav"))
   (set! wave-loop (ambient "waves.wav"))
-  (set-bus-gain! feet .44)
-  (set! footsteps (make-voice-pool scene feet (file "step.wav") 3))
-  (set! latch (make-voice scene world (file "chest.wav") (positional #t)))
-  (set! toll (make-voice scene world (file "bell.wav") (positional #t)))
-  ;; Face along the path's screen axes independently of the animated
-  ;; traveler's heading. The elevated camera would make both props quiet.
-  (set! listener (attach-node! island "Listener"))
-  (locate-sounds!)
   (fade! wind-loop 0 0)
   (play! wind-loop)
   (fade! wind-loop 1 .65))
+
+;; The two streams survive the crossing so they can crossfade. These
+;; voices and their positional references belong to just one visit.
+(define (setup-island-audio! scene)
+  (define feet (audio-bus world-bus 'footsteps))
+  (on-dispose! scene
+    (lambda () (set! footsteps #f) (set! latch #f) (set! toll #f) (set! listener #f)))
+  (set! walked 0.)
+  (set-bus-gain! feet .44)
+  (set! footsteps (make-voice-pool scene feet (audio-file "step.wav") 3))
+  (set! latch (make-voice scene world-bus (audio-file "chest.wav") (positional #t)))
+  (set! toll (make-voice scene world-bus (audio-file "bell.wav") (positional #t)))
+  ;; Face along the path's screen axes independently of the animated
+  ;; traveler's heading. The elevated camera would make both props quiet.
+  (set! listener (attach-node! island "Listener"))
+  (locate-sounds!))
 
 (define (mix-page! name)
   (fade! world-bus (if (memq name '(trail island title)) 1. .22) .22))

@@ -12,11 +12,13 @@
         (only (reactive resource) define-mutation mutation-status mutation-error
               retry! dispose-mutation!)
         (only (srfi 1) iota find filter fold every list-index)
-        (only (srfi 132) list-sort) (only (srfi 152) string-join) (only time perf-counter)
+        (ocotillo workers) (only (bell mesh) island-jobs join-island)
+        (only (srfi 132) list-sort) (only (srfi 152) string-join) (only time perf-counter sleep)
         (sxml sxpath) (sxml sxml-tools) (reactive) (ocotillo python)
         (only panda3d.core loadPrcFileData Texture SamplerState PNMImage Filename OrthographicLens)
         (scheme vector f32) (scheme vector u32) (bamboo mesh) (bamboo camera) (bamboo world-ui)
-        (bamboo application) (bamboo scene) (bamboo layout) (bamboo ui) (bamboo bindings) (bamboo audio)
+        (bamboo application) (bamboo scene) (bamboo transitions) (bamboo layout) (bamboo ui)
+        (bamboo bindings) (bamboo audio)
         (bamboo actions) (bamboo action-input) (bamboo controls) (bamboo control-input)
         (bamboo control-style) (bamboo prompts) (bamboo overlays) (bamboo navigation))
 (include "ridge-art.scm")
@@ -26,7 +28,6 @@
 (include "menu-profile.scm")
 (include "menu-input.scm")
 (include "menu-art.scm")
-(include "island-art.scm")
 
 (define (flag? option) (member option (command-line)))
 (define timing? (or (flag? "--benchmark") (flag? "--benchmark-updates")))
@@ -158,6 +159,7 @@
 (define (choices name)
   (case name
     ((title) '(continue saves explore options quit))
+    ((loading) '(back))
     ((island) '(interact))
     ((saves) (append slot-keys '(back)))
     ((trail) (if (finished? (current)) '(home pack pause) '(cross pack pause)))
@@ -197,6 +199,7 @@
   (when (and (eq? name 'pause) (not (eq? (control-focus (group)) 'resume)))
     (focus-control! (group) 'resume)))
 (define (back!)
+  (when (eq? (page) 'loading) (cancel-transition! director))
   (cond ((pop-screen! nav) (route-input!))
         ((memq (page) '(trail island)) (open! 'pause))
         (else (choose! 'quit))))
@@ -459,7 +462,9 @@
         ;; Keep the transition on the group, so text and pointer targets
         ;; travel together. Focus changes keep the same group key.
         (stack (key (if (eq? name 'pack) 'inventory-panel (list 'page name (stage (current)))))
-               (transition-enter (tween .24 'ease-out) (if centered? 0 -34) (if centered? 18 0))
+               ;; A short load can finish before a page entrance would.
+               (and (not (eq? name 'loading))
+                    (transition-enter (tween .24 'ease-out) (if centered? 0 -34) (if centered? 18 0)))
                (align (if centered? 'center 'stretch))
           (body)))
       (if (eq? name 'pack)
@@ -529,6 +534,7 @@
   (set! signal (beacon))
   (set! scenery (mount-ui-sync! app backdrop 1080 720 49))
   (set! nav (make-navigator (route 'title title-menu) (route 'saves save-menu)
+              (route 'loading loading-menu)
               (route 'trail trail-menu) (route 'pause pause-menu)
               (route 'pack pack-menu) (route 'options settings-menu) (route 'controls controls-menu)
               (screen 'island (lambda (notify) (page-controls 'island notify)) island-hud)))
@@ -538,7 +544,6 @@
   (apply mount-navigator! app nav commands back! 1080 720 50
          (if scripted? (list (lambda () #f)) '()))
   (set! panels (navigator-overlays nav))
-  (setup-island!)
   (for-each
     (lambda (binding)
       (let ((id (car binding)))
@@ -546,6 +551,7 @@
           (lambda (phase value) (when (eq? phase 'press) (shortcut! id)))))))
     shortcuts)
   (setup-audio! scene)
+  (setup-transitions! scene)
   (bind! scene stick
     (lambda (i) (set-stick-thresholds! commands (list-ref '(.8 .6 .4) i) .3 .1)))
   (bind! scene reduced?
@@ -576,7 +582,7 @@
     (prepare-pack!)
     (cond (check-profile? (profile-tour!))
           (timing? (benchmark!))
-          ((and scripted? exploring?) (settle!) (island-tour!))
+          ((and scripted? (flag? "--island")) (wait-island!) (island-tour!))
           (scripted? (tour!))
           (else (run! app))))
   (lambda ()
