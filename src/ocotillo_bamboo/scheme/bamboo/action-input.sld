@@ -65,6 +65,13 @@
              (when (and (eq win output) (hasattr win "get_properties"))
                (set! focused? (call-method (call-method win 'get-properties) 'get-foreground))
                (unless focused? (release-input! m))))
+           (define (text-event! node setter kind)
+             (let ((event (str (string-append prefix (symbol->string kind)))))
+               (call-method node setter event)
+               (call-method owner 'accept event
+                 (lambda (value)
+                   (when (and live? focused?)
+                     (send-text! m kind (if (eq? kind 'repeat-key) (string->symbol value) value)))))))
            (define (neutral? value) (or (eq? #f value) (and (number? value) (zero? value))))
            ;; Require neutral on initial attachment, reconnection and refocus.
            (define (poll dt)
@@ -97,6 +104,9 @@
                  (connect! node 'set-button-up-event "up" #f #f)
                  (connect! node 'set-raw-button-down-event "raw-down" #t #t)
                  (connect! node 'set-raw-button-up-event "raw-up" #t #f)
+                 (text-event! node 'set-keystroke-event 'text)
+                 (text-event! node 'set-candidate-event 'preedit)
+                 (text-event! node 'set-button-repeat-event 'repeat-key)
                  (set! path (call-method watcher 'attach-new-node node))))
              (call-method owner 'accept "window-event" lost-window)
              ;; Sample releases before advancing any repeat timers.

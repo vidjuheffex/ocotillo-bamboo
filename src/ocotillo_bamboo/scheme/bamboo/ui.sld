@@ -2,7 +2,7 @@
 (define-library (bamboo ui)
   (export mount-ui! mount-ui-sync! close-ui! invalidate-ui! on-ui-paint! on-ui-layout! ui-layout ui-hit ui-point ui-outlines!
           ui-scroll! ui-scroll-by! ui-scroll-pointer! ui-reveal!
-          ui-stats ui-changes ui-node ui-text-mode ui-text-method)
+          ui-stats ui-changes ui-node ui-text-mode ui-text-method ui-text-metrics)
   (import (scheme base) (scheme cxr) (scheme inexact)
           (only (scheme hash-table) make-hash-table hash-table-ref/default hash-table-set!
                 hash-table-size hash-table-contains? hash-table-clear! hash-table->alist)
@@ -12,7 +12,8 @@
   (begin
     (define-record-type <ui>
       (view layer cancel root dirty tree scale debug outlines nodes motions counts changes fades
-            scrolls gliding grab baseline cards observers followers method) ui?
+            scrolls gliding grab baseline cards observers followers method metrics) ui?
+      (metrics ui-text-metrics set-metrics!)
       (followers followers set-followers!)
       (observers observers set-observers!)
       (cards cards set-cards!)
@@ -567,6 +568,7 @@
         (hash-table-clear! (nodes ui))
         (when (root-of ui) (remove-node! (root-of ui)) (set-root! ui #f))
         (set-tree! ui #f)
+        (set-metrics! ui #f)
         (set-baseline! ui #f)
         (close-screen-layer! (layer-of ui))
         (for-each (lambda (notify!) (notify! 'close)) (followers ui))
@@ -595,7 +597,7 @@
              (type (core 'TextNode)) (layer (make-screen-layer app order))
              (root (attach-node! (screen-anchor layer 'top-left) "Layout"))
              (ui (view layer #f root #t #f 1. #f #f (table) '() '() '() '() (table) #f #f #f '() '() '()
-                       (cond (shader 'coverage) ((eq? (ui-text-mode) 'classic) 'classic) (else 'bitmap))))
+                       (cond (shader 'coverage) ((eq? (ui-text-mode) 'classic) 'classic) (else 'bitmap)) #f))
              (art (surface-art)) (make-surface (make-surface-builder))
              (stop-build #f) (stop-layout #f) (flow #f) (layout-dirty? #f)
              (probe (type "Measure")) (cache (table))
@@ -694,6 +696,7 @@
                   (when (outlines-of ui) (remove-node! (outlines-of ui)))
                   (set-outlines! ui lines))))))
         (call-method probe 'set-font face)
+        (set-metrics! ui metrics)
         (let ((cancel (subscribe app refresh "UI layout")))
           (set-cancel! ui (lambda ()
                             (cancel)

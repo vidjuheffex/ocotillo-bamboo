@@ -1,7 +1,7 @@
 ;; Input routing is independent of Panda and of the application's frame rate.
 (define-library (bamboo actions)
   (export make-action-map action-map? set-active-contexts! action-down? action-value
-          on-action! send-input! release-input! disconnect-input!
+          on-action! send-input! release-input! disconnect-input! on-text-input! send-text!
           action-repeat! action-repeat? cancel-action-repeats! advance-actions!
           repeat-delay repeat-interval accelerate-to
           capture-binding! binding-conflicts action-bindings replace-bindings!
@@ -10,7 +10,8 @@
           (only (srfi 1) filter find every any last drop-right delete-duplicates))
   (begin
     (define-record-type <actions>
-      (new-map defaults contexts overlaps active overrides held listeners capture queue repeats) action-map?
+      (new-map defaults contexts overlaps active overrides held listeners capture queue repeats text) action-map?
+      (text text-handlers set-text-handlers!)
       (defaults defaults-of)
       (contexts contexts-of)
       (overlaps overlaps-of)
@@ -125,7 +126,7 @@
                                                   (every (lambda (id) (assq id contexts)) p))) overlaps))))
            (error "invalid action map"))
          (let ((m (new-map (copy-data defaults) (copy-data contexts) (copy-data overlaps)
-                           '() '() '() '() #f #f '())))
+                           '() '() '() '() #f #f '() '())))
            (validate-layout m '())
            m))))
 
@@ -285,6 +286,34 @@
 
     (define (held-source m source)
       (find (lambda (p) (equal? (source-of p) source)) (held-of m)))
+    ;;> The newest active text receiver has first refusal on keyboard input.
+    (define (on-text-input! m handler)
+      (unless (procedure? handler) (error "expected text event handler"))
+      (let ((entry (lambda (event data) (handler event data))))
+        (set-text-handlers! m (cons entry (text-handlers m)))
+        (lambda ()
+          (set-text-handlers! m (filter (lambda (h) (not (eq? h entry))) (text-handlers m))))))
+    (define (deliver-text! m event data)
+      (any (lambda (handle) (handle event data)) (text-handlers m)))
+    (define (modifier? m names)
+      (any (lambda (name) (and (held-source m (list 'key name)) #t)) names))
+    (define (shortcut? m)
+      (modifier? m '(control lcontrol rcontrol meta lmeta rmeta command)))
+    (define (key-event! m event key)
+      (deliver-text! m event (list key (modifier? m '(shift lshift rshift)) (shortcut? m))))
+    (define (send-text! m event data)
+      (case event
+        ((text preedit)
+         (unless (string? data) (error "expected text string"))
+         (and (pair? (text-handlers m))
+              (or (eq? event 'preedit)
+                  (and (not (shortcut? m)) (positive? (string-length data))
+                       (or (> (string-length data) 1)
+                           (let ((code (char->integer (string-ref data 0))))
+                             (and (>= code 32) (not (= code 127)))))))
+              (deliver-text! m event data)))
+        ((repeat-key) (key-event! m event data))
+        (else (error "unknown text input event" event))))
     (define (modifier-down? m key)
       (let ((p (held-source m key))) (and p (not (memq (route-of p) '(blocked captured))))))
     (define (choose-route m source)
@@ -359,6 +388,12 @@
                     (keep! 'captured)
                     ((receive request)
                      (copy-data (if (null? mods) source (cons 'chord (append mods (list source))))))))))
+          ((and (pair? (text-handlers m))
+                (case (car source)
+                  ((key) (key-event! m 'key (cadr source)))
+                  ((physical-key) (deliver-text! m 'raw (cadr source)))
+                  (else #f)))
+           (keep! 'blocked))
           ;; Some keyboards report the raw and translated key in either
           ;; order. Keep the second stream out of play until key-up.
           ((and (eq? 'keyboard (device-of source))
@@ -387,6 +422,7 @@
 
     ;;> Stop all contributions on focus loss. A held source stays blocked until up.
     (define (release-input! m)
+      (deliver-text! m 'blur #f)
       (set-capture! m #f)
       (publish! m (map (lambda (p) (press (source-of p) (amount-of p) 'blocked)) (held-of m)) 'cancel))
     (define (disconnect-input! m device)

@@ -36,6 +36,16 @@
 (define bus (attribute-ref host 'messenger))
 (define (button which code)
   (call-method bus 'send (call-method node which) (vector code)))
+(define typed '())
+(define stop-text (on-text-input! inputs
+  (lambda (event data) (set! typed (cons (list event data) typed)) #t)))
+(button 'get-candidate-event "とう")
+(button 'get-keystroke-event "東")
+(button 'get-button-down-event "q")
+(button 'get-button-up-event "q")
+(test-equal "candidate, committed character and command use separate native channels"
+  '((preedit "とう") (text "東") (key (q #f #f))) (reverse typed))
+(stop-text)
 (button 'get-button-down-event "q")
 (test-assert "generic event routed" (action-down? inputs 'fire))
 (button 'get-button-up-event "q")

@@ -1,13 +1,19 @@
 ;;> Semantic controls and input handling independent of presentation and Panda.
 (define-library (bamboo controls)
   (export button toggle checkbox slider radio-group dropdown scroll-list progress-bar
+          text-field text-area placeholder max-length validate-text control-placeholder control-limit
+          control-editing control-selection control-cursor control-preedit begin-text!
+          control-text! control-compose! control-edit! control-text-event! set-control-keyboard!
+          set-control-clipboard! current-text-clipboard control-keyboard-active?
           bind-value value-binding control-id control-kind control-label control-value
           control-options control-range control-rows control-state? control-choice
           make-controls control? navigation wrap-focus control-focus focus-control! control-popup control-hover
           control-command! control-pointer! set-control-enabled! cancel-controls!
           on-control-drop! control-bindings control-context connect-controls!)
   (import (scheme base) (scheme cxr) (scheme inexact)
-          (only (srfi 1) find filter every delete-duplicates list-index)
+          (only (srfi 1) find filter every delete-duplicates list-index take iota map-in-order)
+          (only (srfi 115) regexp-extract)
+          (only (srfi 152) string-every)
           (bamboo layout) (bamboo actions))
   (begin
     ;; The reader always sees the application's current value. This also
@@ -30,6 +36,7 @@
       (let ((v ((reader (source c)))) (r (control-range c)))
         (unless (case (control-kind c)
                   ((checkbox toggle) (boolean? v))
+                  ((text-field text-area) (string? v))
                   ((radio dropdown list) (option-index? c v))
                   ((slider progress) (and (real? v) (finite? v) (<= (car r) v (cadr r))))
                   (else #t))
@@ -60,7 +67,8 @@
     ;; A group is a focus scope. Applications can switch to a different
     ;; group for a dialog and resume the previous group at its saved focus.
     (define-record-type <group>
-      (group controls notify focus hover pressed disabled popup choice drop mode wrap) group?
+      (group controls notify focus hover pressed disabled popup choice drop mode wrap edit keyboard clipboard) group?
+      (edit editing set-editing!) (keyboard keyboard set-keyboard!) (clipboard clipboard set-clipboard!)
       (mode mode) (wrap wrapping)
       (controls members) (notify notify) (focus control-focus set-focus!)
       (hover control-hover set-hover!) (pressed pressed set-pressed!)
@@ -86,7 +94,7 @@
         (error "invalid or duplicate focus options" options))
       (let* ((mode (cdr (or (assq 'navigation options) (navigation 'linear))))
              (wrap (cdr (or (assq 'wrap options) (wrap-focus 'none))))
-             (g (group controls changed! #f #f #f '() #f #f #f mode wrap)) (ids (targets g)))
+             (g (group controls changed! #f #f #f '() #f #f #f mode wrap #f #f #f)) (ids (targets g)))
         (when (and (eq? mode 'linear) (assq 'wrap options))
           (error "wrap-focus requires spatial navigation"))
         (when (pair? ids) (set-focus! g (car ids))) g))
@@ -100,9 +108,12 @@
           ((pressed) (eq? id (owner (pressed g))))
           ((open) (eq? id (control-popup g)))
           (else (error "unknown control state" state)))))
-    (define (cancel-controls! g)
+    (define (release-controls! g)
       (set-pressed! g #f) (set-hover! g #f) (set-popup! g #f) (set-choice! g #f)
       ((notify g)))
+    (define (cancel-controls! g)
+      (end-edit! g)
+      (release-controls! g))
     (define (focus-control! g id)
       (unless (active? g id) (error "not focusable" id))
       (set-focus! g id) (cancel-controls! g))
@@ -114,6 +125,7 @@
         (set-disabled! g (if enabled? (filter (lambda (k) (not (eq? id k))) (disabled g))
                              (cons id (disabled g))))
         (when (eq? id (owner (pressed g))) (set-pressed! g #f))
+        (when (eq? id (control-editing g)) (end-edit! g))
         (when (eq? id (owner (control-hover g))) (set-hover! g #f))
         (when (eq? id (control-popup g)) (set-popup! g #f) (set-choice! g #f))
         (unless (active? g (control-focus g))
@@ -121,11 +133,13 @@
         ((notify g))))
     (define (put! c v) ((writer (source c)) v))
     (define (clamp n a b) (min b (max a n)))
+    (include "text-edit.scm")
     (define (commit! g c value)
       (set-popup! g #f) (set-choice! g #f)
       (put! c value))
     (define (activate! g c target)
       (case (control-kind c)
+        ((text-field text-area) (open-editor! g c (keyboard g)))
         ((button) (put! c #t))
         ((checkbox toggle) (put! c (not (control-value c))))
         ((dropdown)
@@ -139,7 +153,8 @@
                (set-choice! g (clamp (+ (control-choice g) delta) 0 (- (length opts) 1))))
               ((eq? (control-kind c) 'slider)
                (put! c (clamp (+ (control-value c) (* delta (caddr r))) (car r) (cadr r))))
-              ((pair? opts) (put! c (clamp (+ delta (control-value c)) 0 (- (length opts) 1))))
+              ((memq (control-kind c) '(dropdown radio list))
+               (put! c (clamp (+ delta (control-value c)) 0 (- (length opts) 1))))
               ((memq (control-kind c) '(checkbox toggle)) (put! c (> delta 0))))))
     (define (cycle! g delta)
       (let* ((ids (targets g)) (i (list-index (lambda (id) (eq? id (control-focus g))) ids)))
@@ -157,7 +172,12 @@
     (define (control-command! g command . layout)
       (let ((c (lookup g (control-focus g))))
         (when c
-          (case command
+          (cond
+           ((and (editing g) (not (memq command '(next previous))))
+            (control-edit! g (case command ((accept) 'submit) ((back) 'cancel) (else command))))
+           (else
+            (when (editing g) (end-edit! g))
+            (case command
             ((back) (cancel-controls! g))
             ((accept) (activate! g c (control-id c)))
             ((left right up previous down next)
@@ -172,7 +192,7 @@
                      ((eq? (mode g) 'spatial) (spatial! g (and (pair? layout) (car layout)) command))
                      (else (cycle! g d)))))
             (else (error "unknown command" command)))
-          ((notify g)))))
+            ((notify g)))))))
     (define (drag-slider! c tree x)
       (let ((p (find-placement tree (control-id c))) (r (control-range c)))
         (when (and p (positive? (caddr (placement-rect p))))
@@ -184,7 +204,8 @@
 
     ;;> Coordinates are logical. Only a captured slider keeps receiving
     ;;> movement outside its track. A release elsewhere cancels a button.
-    (define (control-pointer! g tree event x y)
+    (define (control-pointer! g tree event x y . metrics)
+      (define (place! extend?) (place-cursor! g tree x y extend? (and (pair? metrics) (car metrics))))
       (let* ((hit (and tree (hit-test tree x y)))
              (id (owner hit)) (c (and (active? g id) (lookup g id)))
              (held (pressed g)) (captured (and held (lookup g (owner held))))
@@ -193,20 +214,24 @@
                         (or (symbol? hit) (and (list? hit) (= (length hit) 2)
                                                (option-index? c (cadr hit)))) hit)))
         (case event
-          ((cancel) (cancel-controls! g))
+          ((cancel) (release-controls! g))
           ((move)
            (when drag? (drag-slider! captured tree x))
-           (when (or drag? (not (equal? over (control-hover g))))
+           (when (or drag? (and captured (field? captured) (place! #t))
+                     (not (equal? over (control-hover g))))
              (set-hover! g over) ((notify g))))
           ((down)
            (cond ((not over) (cancel-controls! g))
-                 (else (set-focus! g id) (set-hover! g hit) (set-pressed! g hit)
+                 (else (unless (eq? id (control-editing g)) (end-edit! g))
+                       (set-focus! g id) (set-hover! g hit) (set-pressed! g hit)
+                       (when (field? c) (begin-text! g id) (place! #f))
                        (when (eq? (control-kind c) 'slider) (drag-slider! c tree x))
                        ((notify g)))))
           ((up)
            (set-pressed! g #f) (set-hover! g over)
            (when held
              (cond (drag? (drag-slider! captured tree x))
+                   ((field? captured) (place! #t))
                    ((equal? held over) (activate! g captured held))
                    ((and over (drop-handler g)) ((drop-handler g) held over)))
              ((notify g))))
@@ -240,11 +265,12 @@
                     (on-action! actions id
                       (lambda (phase value)
                         (case phase
-                          ((cancel) (cancel-controls! g))
+                          ((cancel) (release-controls! g))
                           ((press repeat)
                            (unless (or (and (eq? phase 'repeat) (not (memq id directions)))
                                        (and intercept (intercept id)))
-                             (if (and (eq? id 'back) (not (control-popup g)) (pair? back))
+                             (if (and (eq? id 'back) (not (control-popup g))
+                                      (not (control-editing g)) (pair? back))
                                  ((car back))
                                  (let ((before (control-focus g)))
                                    (control-command! g id (and tree (tree)))

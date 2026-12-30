@@ -2,7 +2,7 @@
 ;;> rectangles, and each interactive panel owns one controls focus scope.
 (define-library (bamboo overlays)
   (export overlay-root overlay-root? overlay-source overlay-view overlay-top overlay-focus close-overlay-root!
-          on-overlay-open! on-overlay-scope!
+          on-overlay-open! on-overlay-scope! overlay-controls
           tooltip popover dialog anchor placement fallback dismiss-on focus-scope
           push-overlay! pop-overlay! overlay-command! overlay-pointer!)
   (import (scheme base) (scheme cxr) (only (srfi 1) every delete-duplicates filter last break)
@@ -66,6 +66,7 @@
     (define (top r) (and (pair? (entries r)) (car (entries r))))
     (define (overlay-top r) (and (top r) (id (spec (top r)))))
     (define (overlay-focus r) (and (top r) (group (top r)) (control-focus (group (top r)))))
+    (define (overlay-controls r) (and (top r) (group (top r))))
     (define (redraw! r) (invalidate-ui! (overlay-view r)))
     ;;> Report interactive scope changes only. Tooltips pass input through.
     (define (on-overlay-scope! r proc)
@@ -208,7 +209,8 @@
       (let ((e (top r)))
         (and e (group e)
              (begin
-               (cond ((and (eq? command 'back) (not (control-popup (group e))))
+               (cond ((and (eq? command 'back) (not (control-popup (group e)))
+                           (not (control-editing (group e))))
                       (when (memq 'escape (dismiss (spec e))) (pop-overlay! r)))
                      ((memq command '(back next previous up down left right accept))
                       (control-command! (group e) command (active-panel (overlay-view r) e))))
@@ -235,6 +237,7 @@
                  (cond ((and (eq? event 'down) panel (memq 'outside (dismiss (spec e)))
                              (not (apply hit-path panel xy)))
                         (pop-overlay! r))
-                       (panel (apply control-pointer! (group e) panel event xy))
+                       (panel (control-pointer! (group e) panel event (car xy) (cadr xy)
+                                                (ui-text-metrics view)))
                        ((eq? event 'cancel) (cancel! e)))
                  #t)))))))

@@ -2,7 +2,7 @@
 ;;> independent of the application's data and input subscriptions.
 (define-library (bamboo control-style)
   (export control-theme night-theme paper-theme theme-color state-style control-view control-motion?)
-  (import (scheme base) (scheme cxr) (only (srfi 1) iota)
+  (import (scheme base) (scheme cxr) (only (srfi 1) iota drop take)
           (bamboo layout) (bamboo controls))
   (begin
     (define control-motion? (make-parameter #t))
@@ -20,6 +20,7 @@
     (define (state-style g c base . rules)
       (apply style base
         (map (lambda (rule) (if (control-state? g c (car rule)) (cadr rule) (style))) rules)))
+    (include "text-view.scm")
     (define (control-view g c theme)
       (define (t k) (theme-color theme k))
       (define id (control-id c))
@@ -68,6 +69,10 @@
                      (box (width 18) (height 18) (radius 9) (border 2 accent)
                           (background (if (control-state? g c 'pressed) accent ink)))))))))
       (case kind
+        ((text-field text-area)
+         (stack (key id) (height (+ 22 (* 22 (control-rows c)))) frame
+           (stack face (padding 0 10)
+             (editor-lines g c value ink (t 'muted) accent (t 'hover)))))
         ((button)
          (stack (key id) (height 44) frame
            (stack face (centered label (if (control-state? g c 'pressed) (t 'on-accent) ink)))))

@@ -26,7 +26,7 @@ start with **`make embertrail`**.
 | Command | Demo | What to try |
 | --- | --- | --- |
 | `make embertrail` | [Embertrail](demos/embertrail.scm) | Drag gear onto Pip's equipment slots to meet the three targets. Press **F1** to inspect the layout. |
-| `make compendium` | [Adventurer's Compendium](demos/compendium.scm) | Browse 10,000 finds. Hover for a tooltip or press **Enter** for [item actions](docs/controls.md#overlays-and-focus-scopes). Pin a find, jump with **End** and return with **P**. |
+| `make compendium` | [Adventurer's Compendium](demos/compendium.scm) | Press **/** to [search](docs/controls.md#editing-text) 10,000 finds by name or ID. Press **Down** for results, **Enter** for [item actions](docs/controls.md#overlays-and-focus-scopes) and **P** to recall a pin. |
 | `make ridgepack` | [Ridgepack](demos/ridgepack.scm) | Pack three items for each crossing. Press **V** to switch between grid, list and wheel. |
 | `make settings` | [Settings](demos/settings.scm) | Adjust volume, change themes and rebind the **P** sound preview shortcut. |
 | `make typography` | [Typography](demos/typography.scm) | Compare four text renderers. **Space** swaps the top rows, **T** changes contrast and **F** shifts text by half a pixel. |

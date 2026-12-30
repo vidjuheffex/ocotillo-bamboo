@@ -59,7 +59,7 @@ route until released or canceled and cannot activate a newly exposed page.
 Use `+` and `-` to bind each axis direction separately. Zero releases both.
 Apply a dead zone before feeding noisy readings. Wheel steps produce a press
 and release together. Text input and character repeat use the host's own
-text events.
+[text events](#text-events).
 
 A chord lists distinct buttons on one device with its trigger last.
 Hold the modifiers first. The longest matching chord in a context wins,
@@ -114,6 +114,35 @@ until a fresh press. Losing focus or canceling an action stops its repeats.
 calls `(advance-actions! inputs elapsed-seconds)` once per frame instead.
 A slow frame emits at most one repeat per group, so resuming after a
 stall cannot skip through an entire menu.
+
+## Text events
+
+`attach-controls!` routes the map's text input to the active focus scope.
+For a custom handler like the Compendium's search field, register a
+receiver with `on-text-input!`. Return true to consume an event and
+suppress the corresponding shortcut on that map. Newest receivers run
+first. Call the returned procedure to disconnect.
+
+```scheme
+(define stop-text
+  (on-text-input! inputs
+    (lambda (event data) (control-text-event! group event data))))
+(begin-text! group 'search)
+(send-text! inputs 'preedit "に")
+(send-text! inputs 'text "日")
+```
+
+Use `desktop-text-event!` from `(bamboo control-input)` for desktop clipboard
+access. A custom host forwards key edges through `send-input!` as usual.
+The receiver gets `key` or `repeat-key` with `(name shift? shortcut?)`,
+`raw` with a physical key name, `blur` with `#f`, and `text` or `preedit`
+with a string. Forward host command repeats with
+`(send-text! inputs 'repeat-key 'backspace)`.
+
+The desktop adapter listens for [Panda button thrower](https://docs.panda3d.org/1.10/python/reference/panda3d.core.ButtonThrower)
+keystrokes and candidate strings. IME availability depends on the host
+and its input backend. The editor draws the composition preview.
+The host provides candidate selection and the font determines glyph coverage.
 
 ## Capture, edit and save
 

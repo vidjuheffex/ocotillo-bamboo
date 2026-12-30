@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Add bound `text-field` and `text-area` controls with grapheme-aware
+  selection, undo and redo, clipboard commands, IME preview and validation.
+  Hosts can supply an asynchronous platform keyboard through `set-control-keyboard!`.
+  Press **/** in `make compendium` to search 10,000 finds by name or serial.
 - Hold arrows or D-pad directions to repeat in control groups. Use
   `action-repeat!` to configure timing and optional acceleration for a
   custom action map. Try holding Down in `make compendium`.

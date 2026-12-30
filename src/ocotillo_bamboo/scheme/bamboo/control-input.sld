@@ -1,10 +1,35 @@
 ;;> Connect an existing action map and pointer to a scene-owned focus scope.
 (define-library (bamboo control-input)
-  (export pointer-bindings pointer-context attach-controls! set-control-group! detach-controls!)
+  (export pointer-bindings pointer-context attach-controls! set-control-group! detach-controls!
+          desktop-text-event!)
   (import (scheme base) (ocotillo python) (only builtins hasattr)
+          (only sys platform) (only importlib import-module) (srfi 177)
           (bamboo application) (bamboo scene) (bamboo controls) (bamboo ui) (bamboo actions)
           (bamboo overlays))
   (begin
+    ;; Resolve clipboard tools only on explicit copy/paste. No shell sees
+    ;; the contents. Hosts can override both procedures on a group.
+    (define fallback "")
+    (define (transfer data)
+      (guard (ex (else fallback))
+        (let* ((run (attribute-ref (import-module "subprocess") 'run))
+               (which (attribute-ref (import-module "shutil") 'which))
+               (args (cond ((string=? platform "darwin")
+                            (if data #("/usr/bin/pbcopy") #("/usr/bin/pbpaste")))
+                           ((and (not (none? (which "wl-copy"))) (not (none? (which "wl-paste"))))
+                            (if data #("wl-copy") #("wl-paste" "--no-newline")))
+                           ((not (none? (which "xclip")))
+                            (if data #("xclip" "-selection" "clipboard") #("xclip" "-selection" "clipboard" "-o")))
+                           (else #f))))
+          (cond ((not args) fallback)
+                (data (call/kw run args (input (str data) encoding "utf-8" timeout 1 check #t)))
+                (else (attribute-ref (call/kw run args
+                        (capture_output #t encoding "utf-8" timeout 1 check #t)) 'stdout))))))
+    (define desktop-clipboard
+      (value-binding (lambda () (transfer #f)) (lambda (s) (set! fallback s) (transfer s))))
+    (define (desktop-text-event! group event data)
+      (parameterize ((current-text-clipboard desktop-clipboard))
+        (control-text-event! group event data)))
     (define pointer-bindings
       '((click (pointer-button mouse1)) (wheel-up (wheel up)) (wheel-down (wheel down))))
     (define pointer-context (cons 'pointer (map car pointer-bindings)))
@@ -52,7 +77,8 @@
                            (or logical (eq? event 'cancel))
                            (apply ui-scroll-pointer! view event (or xy '(0 0)))))
             (control-pointer! (current channel) (ui-layout view) event
-                              (if logical (car logical) -1) (if logical (cadr logical) -1)))))
+                              (if logical (car logical) -1) (if logical (cadr logical) -1)
+                              (ui-text-metrics view)))))
       (define (motion! dt)
         (let ((xy (point)))
           (unless (equal? previous xy)
@@ -60,6 +86,9 @@
             (deliver! (if xy 'move 'cancel) xy))))
       (guard (reason (else (detach-controls! channel) (raise reason)))
         (set-control-group! channel group)
+        (subscribe! (on-text-input! map1
+          (lambda (event data)
+            (desktop-text-event! (or (and root (overlay-controls root)) (current channel)) event data))))
         (when root
           (subscribe! (on-overlay-scope! root
             (lambda (event)

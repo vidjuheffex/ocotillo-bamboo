@@ -62,10 +62,102 @@ keyboard focus. Multiple invalidations in a frame coalesce.
 | `slider` | Numeric binding, minimum, maximum, positive step |
 | `radio-group`, `dropdown` | Zero-based index binding and list of strings |
 | `scroll-list` | Index binding, strings and number of visible entries |
+| `text-field` | String binding and optional field settings |
+| `text-area` | String binding, positive number of visible lines and optional field settings |
 | `progress-bar` | Read-only procedure returning a fraction from 0 to 1 |
 
 The dropdown expands inline. Reserve room for its choices. Arrow changes
 remain pending until confirmation. Cancel keeps the previous value.
+
+## Editing text
+
+Run `make compendium`, press **/** and type **bow**. Try **Shift+Left**
+to select a character, then type over it. **Down** returns to the results.
+The game keeps the selection when it still matches.
+
+![A search for bow highlights the matching letters on each card](assets/compendium-search.png)
+
+Use the same `make-controls`, `control-view` and `attach-controls!` setup as
+the volume example. Give each field its own string binding.
+
+```scheme
+(define-reactive query "")
+(define-reactive notes "")
+(define search
+  (text-field 'search "Search" (bind-value query)
+    (placeholder "Search by name") (max-length 64)))
+(define journal
+  (text-area 'journal "Journal" (bind-value notes) 4
+    (max-length 512) (validate-text (lambda (s) (not (string=? s "reserved"))))))
+```
+
+Click to place the caret, drag to select, or focus a field and press
+Enter to edit. Arrows move by grapheme or line. Shift extends selection.
+Home and End move within a line. Use Ctrl or Command with A, X, C, V, Z
+or Shift+Z for select all, cut, copy, paste, undo or redo. History holds
+up to 64 edits in the active session. Enter submits a field or inserts a
+line break in an area. Ctrl+Enter or Command+Enter submits either.
+Multiline fields follow explicit line breaks and scroll to the caret.
+
+Every accepted edit writes through the binding. Escape first dismisses
+composition, then cancels the edit and restores its starting value.
+Moving focus keeps accepted changes. An external replacement starts a new
+history. A limit counts Unicode grapheme clusters. A validator receives
+the proposed **whole string** and can reject it by returning `#f`.
+Make sure it allows intermediate values such as an empty field.
+Single-line paste converts line breaks to spaces.
+
+Desktop controls use `pbcopy` and `pbpaste` on macOS and try `wl-copy`
+and `wl-paste` or `xclip` on Linux. A local clipboard is available when
+the system tools are unavailable. To supply a host clipboard, call
+`(set-control-clipboard! group read-string write-string!)`. The reader
+takes no arguments. Only explicit clipboard commands access it.
+
+### Platform keyboards
+
+A game can supply a platform keyboard when a controller activates a
+field. The host owns the keyboard UI. Bamboo owns the edit session.
+Here `show-keyboard!` stands for the host's adapter.
+
+```scheme
+(set-control-keyboard! group
+  (lambda (field initial finish!)
+    (show-keyboard! (control-label field) initial
+                    (control-limit field)
+                    (eq? (control-kind field) 'text-area)
+                    finish!)))
+```
+
+Install the provider on a group that should use it for **accept**, whether
+triggered by a controller or another binding. A pointer click or
+`(begin-text! group 'search)` starts inline editing directly.
+The provider returns a zero-argument dismissal procedure for a pending
+keyboard or `#f` for inline fallback. Call `(finish! "Pip")` to submit or
+`(finish! #f)` to cancel, on the scene thread. Synchronous completion
+also works. The same length and validation rules apply. Invalid results
+leave the inline editor available. Set the provider to `#f` to remove it.
+
+Losing window focus preserves a pending keyboard. Switching groups,
+disabling the field or closing its scope retires the request before
+calling the dismissal procedure. Duplicate or late results are ignored.
+`control-keyboard-active?` reports a pending request. Bamboo ships the
+provider interface. Each platform needs its own implementation.
+
+### Custom editing hosts
+
+Call `control-text!` with committed strings and `control-compose!` with
+temporary composition text. Pass the empty string to clear the preview.
+`control-editing` returns the active ID or `#f`. `control-preedit` returns
+the preview. `control-cursor` and `control-selection` report a Scheme
+string index and an ordered pair of indices as a two-element list.
+The selection end is exclusive. Both return `#f` outside editing.
+
+`(control-edit! group 'left #t)` extends the selection. Other commands
+include `right`, `up`, `down`, `home`, `end`, `select-all`, `backspace`,
+`delete`, `copy`, `cut`, `paste`, `undo`, `redo`, `enter`, `submit` and
+`cancel`. Pass `(ui-text-metrics view)` as the optional last argument of
+`control-pointer!` for proportional fonts. See [text events](actions.md#text-events)
+for custom action maps and composition support.
 
 ## Input and focus
 

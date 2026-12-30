@@ -2,11 +2,13 @@
 ;; then S to sort by power. The same relic stays selected in its new row.
 ;; Hover for a hint, or press Enter to pin a find to the journal. Escape
 ;; from the confirmation to return to the same menu button.
+;; Press / to search by name or serial. Down returns to the matching cards.
 ;;
 ;; Start at book to see the two panes. Follow card to see how an ID
 ;; becomes a picture, or move! to see how to navigate an unmounted item.
 ;; The two art files are shared with Ridgepack and Embertrail.
-(import (scheme base) (scheme cxr) (scheme write) (scheme process-context)
+(import (scheme base) (scheme cxr) (scheme char) (scheme write) (scheme process-context)
+        (only (srfi 152) string-contains)
         (only (srfi 1) iota count) (reactive) (ocotillo python)
         (only (srfi 132) list-sort) (only time perf-counter)
         (only builtins len) (only operator getitem)
@@ -104,19 +106,44 @@
 (define category 'all)
 (define ranked? #f)
 (define-reactive selected 0)
+(define-reactive query "")
+;; Keep the two sorted catalogs immutable. Typing filters their current
+;; tab in order. Clearing the field reuses the original vectors immediately.
+(define search-keys
+  (vector-map (lambda (id) (join (string-downcase (item-name id)) " " (serial id))) by-number))
+(define needle "")
+(define (matching order)
+  (if (string=? needle "") order
+      (let ((ids (cadr order)) (out '()) (positions (make-vector total #f)) (n 0))
+        (vector-for-each
+          (lambda (id)
+            (when (string-contains (vector-ref search-keys id) needle)
+              (vector-set! positions id n)
+              (set! n (+ n 1)) (set! out (cons id out)))) ids)
+        (list (car order) (list->vector (reverse out)) positions))))
 (define (index) (vector-ref locations selected))
 (define (reindex! tab sort?)
-  (let ((order (assq tab (if sort? ranked numbered))))
+  (let ((order (matching (assq tab (if sort? ranked numbered)))))
     (set! category tab)
     (set! ranked? sort?)
     (set! rows (cadr order))
     (set! locations (caddr order))
-    (unless (index) (set! selected (vector-ref rows 0)))
+    (when (and (not (index)) (positive? (vector-length rows)))
+      (set! selected (vector-ref rows 0)))
     ;; Sorting can change the entry number without changing selected.
     (invalidate-ui! frame)
     (invalidate-ui! notes-view)
     (invalidate-ui! view)
-    (ui-reveal! view 'catalog (index))))
+    (when (index) (ui-reveal! view 'catalog (index)))))
+(define (search! s)
+  (set! query s)
+  (set! needle (string-downcase s))
+  (reindex! category ranked?))
+(define search
+  (text-field 'search "Search" (value-binding (lambda () query) search!)
+    (placeholder "Search finds     /") (max-length 64)))
+(define search-group
+  (make-controls (list search) (lambda () (invalidate-ui! frame))))
 
 ;; Keys on the cards come from virtual-grid. A card only describes its
 ;; contents. The grid gives it a width that fits the current column count.
@@ -146,15 +173,27 @@
   (offset 0 (- (+ label-height (* 2 card-inset)) card-height)))
 (define-style icon-style (width 64) (height 64) (offset 0 -3))
 (define-style title-style (font-size 17) (color paper) (offset 0 43))
+(define (card-name id)
+  (let* ((name (item-name id))
+         (start (and (not (string=? needle "")) (string-contains (string-downcase name) needle))))
+    (if start
+        (let ((end (+ start (string-length needle))))
+          (paragraph title-style (height 22) (align-self 'center)
+            (substring name 0 start)
+            (span (color gold) (substring name start end))
+            (substring name end (string-length name))))
+        (text name title-style))))
 (define (card id)
   ;; A fixed-height tile only needs one stack. Anchor the serial at the
   ;; upper left, then lift the right-aligned power label onto the same line.
   (let ((chosen? (selected-item? id)))
     (stack (if chosen? chosen-tile ordinary-tile)
-      (text (serial id) (if chosen? chosen-serial serial-style))
+      (text (serial id) (if (or chosen? (and (not (string=? needle ""))
+                                             (string-contains (serial id) needle)))
+                            chosen-serial serial-style))
       (text (join (num (power id)) " PWR") power-style)
       (box icon-style (texture (icon id)))
-      (text (item-name id) title-style))))
+      (card-name id))))
 
 (define (chip id caption active?)
   (column (key id) (radius 7) (padding 0 13) (justify 'center)
@@ -200,16 +239,20 @@
   (column (background "#101c2a")
     (stack (height 108)
       (box (texture banner))
-      (column (justify 'center) (padding 0 30) (gap 3)
-        (label "F R O S T L I N E     /     10,000  F I N D S" 13 gold)
-        (label "Adventurer's Compendium" 34 paper))
-      ;; The bookmark survives filtering. Click it to return from any tab.
-      (and pinned
-        (column (key 'bookmark) (align-self 'end) (offset -26 -24)
-                (width 228) (height 60) (radius 10) (padding 10 16)
-                (background "#102539") (border 1 gold) (justify 'center)
-          (label "PINNED    /    P TO RECALL" 12 gold)
-          (label (item-name pinned) 18 paper))))
+      (row (align 'center) (padding 0 26) (gap 16)
+        (column (width 'fill) (justify 'center) (gap 3)
+          (label "F R O S T L I N E     /     10,000  F I N D S" 13 gold)
+          (label "Adventurer's Compendium" 34 paper))
+        ;; The bookmark survives filtering. Click it to return from any tab.
+        (and pinned
+          (column (key 'bookmark) (width 210) (height 60) (radius 10) (padding 10 16)
+                  (background "#102539") (border 1 gold) (justify 'center)
+            (label "PINNED    /    P TO RECALL" 12 gold)
+            (label (item-name pinned) 18 paper)))
+        (column (width 246) (gap 5) (padding 8 10) (background "#102539") (radius 10)
+          (label (if (control-editing search-group) "DOWN   RESULTS     ESC   CANCEL"
+                     "SEARCH    /    NAME OR ID") 12 gold)
+          (control-view search-group search night-theme))))
     (row (height 'fill) (padding 20 26 0 26) (gap 20) (catalog) (box (key 'notes) (width 306)))
     (row (height 50) (padding 0 26) (align 'center)
       (label "Arrows   Move      Enter   Actions      I   Info      Tab   Filter      S   Sort      Esc   Back" 13 muted))))
@@ -217,11 +260,16 @@
 (define (pane id content)
   (let ((r (placement-rect (find-placement (ui-layout frame) id))))
     (stack (stack (offset (car r) (cadr r)) (width (caddr r)) (height (cadddr r)) content))))
+(define (card-version id) (cons needle (selected-item? id)))
 (define (screen w h)
   (pane 'window
-    (virtual-grid rows values card (key 'catalog) (item-version selected-item?)
+    (virtual-grid rows values card (key 'catalog) (item-version card-version)
       (auto-tracks 172) (gap 10) (item-height card-height) (overscan 1))))
-(define (field-notes w h) (pane 'notes (detail selected)))
+(define (field-notes w h)
+  (pane 'notes (if (index) (detail selected)
+                   (column (gap 10) (padding 16) (radius 12) (background "#1b2a3b")
+                     (label "No matching finds" 22 gold)
+                     (label "Try another name, ID or tab." 16 paper)))))
 (define (grid-placement) (find-placement (ui-layout view) 'catalog))
 (define (mounted)
   (let ((obj (placement-object (grid-placement))))
@@ -237,12 +285,15 @@
 ;; End can select an entry with no scene node. On the next frame reveal
 ;; computes its row using the new layout, including any resize or sort.
 (define (move! direction)
-  (let ((i (grid-next-index (grid-placement) (index) direction)))
-    (set! selected (vector-ref rows i))
-    (ui-reveal! view 'catalog i)))
+  (when (index)
+    (let ((i (grid-next-index (grid-placement) (index) direction)))
+      (when (and i (< i (vector-length rows)))
+        (set! selected (vector-ref rows i))
+        (ui-reveal! view 'catalog i)))))
 (define (choose! id)
-  (cond ((number? id) (set! selected id) (ui-reveal! view 'catalog (index)))
+  (cond ((and (number? id) (vector-ref locations id)) (set! selected id) (ui-reveal! view 'catalog (index)))
         ((and (eq? id 'bookmark) pinned)
+         (unless (vector-ref locations pinned) (search! ""))
          (unless (vector-ref locations pinned) (reindex! 'all ranked?))
          (choose! pinned))
         ((eq? id 'sort) (reindex! category (not ranked?)))
@@ -302,23 +353,48 @@
 (define pending #f)
 (define hover-delay #f)
 (define (show-at-selection! make)
-  (when (ui-layout view)
+  (when (and (index) (ui-layout view))
     (unless (push-overlay! panels (make selected))
       (set! pending make)
       (ui-reveal! view 'catalog (index)))))
 (define (hide-hint!)
   (set! hover-delay #f)
   (when (eq? (overlay-top panels) 'hint) (close-panel!)))
+(define (start-search!)
+  (hide-hint!)
+  (set! pending #f)
+  (cancel-action-repeats! inputs directions)
+  (control-command! search-group 'accept))
+;; Only committed characters filter the catalog. An IME may send many
+;; candidate strings before committing one. Down leaves the current match
+;; selected, so the next arrow starts from the row the player can see.
+(define (search-input! event data)
+  (and (not (overlay-focus panels))
+       (cond ((control-editing search-group)
+              (if (and (eq? event 'key) (eq? (car data) 'arrow_down)
+                       (string=? (control-preedit search-group) ""))
+                  (control-edit! search-group 'submit)
+                  (desktop-text-event! search-group event data)))
+             ((and (eq? event 'text) (string=? data "/")) (start-search!) #t)
+             (else #f))))
 (define (command! id)
   (set! pending #f)
   (let ((hint? (eq? (overlay-top panels) 'hint)))
     (hide-hint!)
     ;; Every shortcut goes to the top scope first. Tab cycles controls
     ;; inside a panel and changes categories in the catalog.
-    (unless (overlay-command! panels
-              (case id ((quit) 'back) ((filter) 'next) ((south) 'accept) (else id)))
+    (unless (or (overlay-command! panels
+                  (case id ((quit) 'back) ((filter) 'next) ((south) 'accept) (else id)))
+                (and (control-editing search-group)
+                     (begin
+                       (case id
+                         ((quit) (control-edit! search-group 'cancel))
+                         ((down south accept) (control-edit! search-group 'submit))
+                         ((left right) (control-edit! search-group id)))
+                       #t)))
       (case id
-        ((quit) (unless hint? (request-stop! app)))
+        ((search) (start-search!))
+        ((quit) (unless hint? (if (string=? query "") (request-stop! app) (search! ""))))
         ((info) (unless hint? (show-at-selection! hint)))
         ((accept) (show-at-selection! item-menu))
         ((bookmark) (choose! 'bookmark))
@@ -338,12 +414,25 @@
               (list (call-method p 'get-x) (call-method p 'get-y))))))
 (define (point! event xy)
   (define (hit) (or (apply ui-hit view xy) (apply ui-hit frame xy)))
+  (define (search-pointer!)
+    (let ((pt (apply ui-point frame xy)))
+      (when pt (control-pointer! search-group (ui-layout frame) event (car pt) (cadr pt)
+                                 (ui-text-metrics frame)))))
   (unless (eq? event 'move) (hide-hint!) (set! pending #f))
   (cond ((apply overlay-pointer! panels (if xy event 'cancel) (or xy '(-1 -1))) #t)
         ((or (not xy) (eq? event 'cancel))
+         (when (eq? held 'search) (control-pointer! search-group (ui-layout frame) 'cancel 0 0))
          (ui-scroll-pointer! view 'cancel 0 0)
          (set! dragging? #f) (set! held #f))
+        ((and (eq? event 'down) (eq? (hit) 'search))
+         (cancel-action-repeats! inputs directions)
+         (set! held 'search)
+         (search-pointer!))
+        ((eq? held 'search)
+         (search-pointer!)
+         (when (eq? event 'up) (set! held #f)))
         ((eq? event 'down)
+         (when (control-editing search-group) (control-edit! search-group 'submit))
          (set! dragging? (apply ui-scroll-pointer! view event xy))
          (set! held (and (not dragging?) (hit))))
         ((eq? event 'up)
@@ -366,7 +455,8 @@
            (set! previous-pointer xy)
            (hide-hint!)
            (point! (if xy 'move 'cancel) xy)
-           (when (and xy (not dragging?) (not held) (not (overlay-top panels)))
+           (when (and xy (not dragging?) (not held) (not (overlay-top panels))
+                      (not (control-editing search-group)))
              (set! hover-delay .35)))
           (hover-delay
            (set! hover-delay (- hover-delay dt))
@@ -378,6 +468,7 @@
 (define bindings
   '((up (key arrow_up) (gamepad-button up)) (down (key arrow_down) (gamepad-button down))
     (left (key arrow_left) (gamepad-button left)) (right (key arrow_right) (gamepad-button right))
+    (search (key f3) (gamepad-button start))
     (home (key home)) (end (key end)) (page-up (key page_up)) (page-down (key page_down))
     (filter (key tab)) (south (gamepad-button south)) (sort (key s) (gamepad-button north))
     (accept (key enter) (key space) (gamepad-button west))
@@ -394,8 +485,8 @@
     (and (positive? (len pads))
          (panda-gamepad-reader (getitem pads 0)
            (map (lambda (name handle) (list name (call-method GamepadButton handle)))
-                '(south east north west shoulder recall up down left right)
-                '(face-a face-b face-y face-x rshoulder lshoulder dpad-up dpad-down dpad-left dpad-right))
+                '(south east north west shoulder recall start up down left right)
+                '(face-a face-b face-y face-x rshoulder lshoulder start dpad-up dpad-down dpad-left dpad-right))
            '() .15))))
 
 (define (setup!)
@@ -416,7 +507,9 @@
   (on-overlay-scope! panels
     (lambda (event)
       (cancel-action-repeats! inputs directions)
-      (when (eq? event 'open) (set! held #f) (set! dragging? #f))))
+      (when (eq? event 'open)
+        (cancel-controls! search-group)
+        (set! held #f) (set! dragging? #f))))
   (on-ui-layout! view
     (lambda (event)
       (when (and pending (not (eq? event 'close)))
@@ -433,6 +526,8 @@
             (set! last-count count)
             (invalidate-ui! counters))))))
   (set-active-contexts! inputs '(book pointer))
+  (on-dispose! (application-scene app) (on-text-input! inputs search-input!))
+  (on-dispose! (application-scene app) (lambda () (cancel-controls! search-group)))
   ;; The grid can be thousands of rows long. Start at the normal menu
   ;; cadence, then shorten the interval to 40 ms over the next 1.5 seconds.
   (on-dispose! (application-scene app)
@@ -472,6 +567,25 @@
   (step! app) (step! app)
   (check-selection 0)
   (capture "compendium")
+  (send-text! inputs 'text "/")
+  (send-text! inputs 'preedit "Bow")
+  (unless (= total (vector-length rows)) (error "composition filtered too early"))
+  (send-text! inputs 'text "bOw")
+  (advance! app .1)
+  (check-selection 1)
+  (capture "compendium-search")
+  (tap '(key arrow_down))
+  (unless (and (not (control-editing search-group)) (< 0 (vector-length rows) 1000))
+    (error "search did not return to results"))
+  (tap '(key f3))
+  (send-text! inputs 'text "zz")
+  (advance! app .1)
+  (unless (zero? (mounted)) (error "expected empty results"))
+  (tap '(key escape))
+  (check-selection 1)
+  (tap '(key escape))
+  (tap '(key home))
+  (check-selection 0)
   ;; Hold through several rows, including cards outside the first viewport.
   (send-input! inputs '(key arrow_down) #t)
   (let ((step (index)))

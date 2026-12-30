@@ -240,6 +240,12 @@ Use **Page Up** and **Page Down** to move a
 page, and **Esc** to close. On a gamepad the south button changes category,
 the north button sorts and the east button steps back or closes the demo.
 
+Click [Search](controls.md#editing-text), press **/** or **F3**, or use
+gamepad **Start** to edit a name or serial filter. Try **Reed Bow** or
+**#00002**. **Down** or **Enter** returns to the matches. **Esc** during
+editing restores the previous query. In the grid it clears an active
+filter before exiting. Recalling a pin clears a query that hides it.
+
 Hover over a card or press **I** for a tooltip. Right-click or press
 **Enter** for [item actions](controls.md#overlays-and-focus-scopes).
 Choose **Pin to journal**, move down from **Cancel** to **Pin find**
