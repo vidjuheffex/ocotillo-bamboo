@@ -13,7 +13,7 @@
         (only (srfi 1) iota filter fold every find) (reactive) (ocotillo python)
         (sxml sxpath) (sxml sxml-tools)
         (only panda3d.core Texture SamplerState PNMImage Filename loadPrcFileData)
-        (bamboo application) (bamboo scene) (bamboo input)
+        (bamboo application) (bamboo scene) (bamboo input) (bamboo actions) (bamboo action-input)
         (bamboo layout) (bamboo stylesheet) (bamboo ui))
 (include "ridge-art.scm")
 
@@ -285,6 +285,10 @@
 ;; and returns the frontmost key under the pointer, or #f outside a target.
 (define (input!)
   (define keys (make-keyboard app))
+  (define arrows
+    (make-action-map '((up (key arrow_up)) (down (key arrow_down))
+                       (left (key arrow_left)) (right (key arrow_right)))
+                     '((locker up down left right))))
   (define out (application-output app))
   (define last-point #f)
   (define outlines? #f)
@@ -306,10 +310,16 @@
   ;; layout, so switching to the wheel changes which neighbor lies to the right.
   (press "tab" (lambda () (when (ui-layout view) (set! focus (next-key (ui-layout view) focus 1)))))
   (press "space" (lambda () (when focus (activate! focus))))
+  ;; The other shortcuts fire once. An action map gives the arrows their
+  ;; own repeat clock, so a hold behaves consistently across keyboards.
+  (set-active-contexts! arrows '(locker))
+  (attach-action-input! app arrows)
+  (action-repeat! arrows '(left right up down))
   (for-each (lambda (d)
-              (press (string-append "arrow_" (symbol->string d))
-                (lambda () (when (ui-layout view)
-                  (set! focus (direction-key (ui-layout view) focus d))))))
+              (on-action! arrows d
+                (lambda (phase value)
+                  (when (and (memq phase '(press repeat)) (ui-layout view))
+                    (set! focus (direction-key (ui-layout view) focus d))))))
             '(left right up down))
   (press "escape" (lambda () (request-stop! app)))
   (press "mouse1" (lambda () (let ((k (over (point)))) (when k (activate! k)))))

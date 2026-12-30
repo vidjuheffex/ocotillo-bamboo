@@ -2,13 +2,15 @@
 (define-library (bamboo actions)
   (export make-action-map action-map? set-active-contexts! action-down? action-value
           on-action! send-input! release-input! disconnect-input!
+          action-repeat! action-repeat? cancel-action-repeats! advance-actions!
+          repeat-delay repeat-interval accelerate-to
           capture-binding! binding-conflicts action-bindings replace-bindings!
           binding-overrides load-binding-overrides!)
-  (import (scheme base) (scheme case-lambda) (only (scheme cxr) caddr)
+  (import (scheme base) (scheme case-lambda) (scheme inexact) (only (scheme cxr) caddr)
           (only (srfi 1) filter find every any last drop-right delete-duplicates))
   (begin
     (define-record-type <actions>
-      (new-map defaults contexts overlaps active overrides held listeners capture queue) action-map?
+      (new-map defaults contexts overlaps active overrides held listeners capture queue repeats) action-map?
       (defaults defaults-of)
       (contexts contexts-of)
       (overlaps overlaps-of)
@@ -17,7 +19,8 @@
       (held held-of set-held!)
       (listeners listeners-of set-listeners!)
       (capture capture-of set-capture!)
-      (queue queue-of set-queue!))
+      (queue queue-of set-queue!)
+      (repeats repeats-of set-repeats!))
 
     ;; A source remains down even if its route is canceled. Only its own
     ;; release can rearm it. This prevents a held key from reaching a new page.
@@ -122,7 +125,7 @@
                                                   (every (lambda (id) (assq id contexts)) p))) overlaps))))
            (error "invalid action map"))
          (let ((m (new-map (copy-data defaults) (copy-data contexts) (copy-data overlaps)
-                           '() '() '() '() #f #f)))
+                           '() '() '() '() #f #f '())))
            (validate-layout m '())
            m))))
 
@@ -150,8 +153,93 @@
           (set-cdr! entry #f)
           (set-listeners! m (filter (lambda (p) (not (eq? entry p))) (listeners-of m))))))
 
-    ;; A listener can switch context during a press. Finish the press for
-    ;; all subscribers before delivering the resulting cancellation.
+    ;; A listener can switch context during a press or repeat. Finish
+    ;; notifying subscribers before delivering the resulting cancellation.
+    (define (enqueue! m deliver)
+      (if (queue-of m)
+          (set-queue! m (append (queue-of m) (list deliver)))
+          (dynamic-wind
+            (lambda () (set-queue! m (list deliver)))
+            (lambda ()
+              (let loop ()
+                (when (pair? (queue-of m))
+                  (let ((next (car (queue-of m))))
+                    (set-queue! m (cdr (queue-of m)))
+                    (next)
+                    (loop)))))
+            (lambda () (set-queue! m #f)))))
+    (define (notify! listeners id phase amount)
+      (for-each (lambda (entry)
+                  (when (and (eq? id (car entry)) (cdr entry))
+                    ((cdr entry) phase amount)))
+                listeners))
+
+    ;; One clock per set of mutually exclusive actions. A fresh direction
+    ;; takes over immediately, even while another key is still down.
+    (define-record-type <repeat>
+      (repeater ids delay interval ramp active elapsed due) repeater?
+      (ids repeat-ids) (delay initial-delay) (interval cadence) (ramp ramp)
+      (active repeating set-repeating!) (elapsed elapsed set-elapsed!) (due due set-due!))
+    (define (repeat-delay seconds) (list 'delay seconds))
+    (define (repeat-interval seconds) (list 'interval seconds))
+    (define (accelerate-to seconds duration) (list 'ramp seconds duration))
+    (define (policy m id)
+      (find (lambda (r) (memq id (repeat-ids r))) (repeats-of m)))
+    (define (action-repeat? m id) (check-action m id) (and (policy m id) #t))
+    ;;> Arm future presses. Return a procedure that removes this policy.
+    (define (action-repeat! m ids . options)
+      (define (seconds? x) (and (real? x) (finite? x) (> x 0)))
+      (define (option? x)
+        (and (list? x) (pair? x)
+             (case (car x)
+               ((delay interval) (= (length x) 2))
+               ((ramp) (= (length x) 3))
+               (else #f))
+             (every seconds? (cdr x))))
+      (unless (and (list? ids) (pair? ids) (unique? ids)
+                   (every (lambda (id) (not (action-repeat? m id))) ids)
+                   (every option? options) (unique? (map car options)))
+        (error "expected distinct actions and repeat options" ids options))
+      (let* ((delay (cadr (or (assq 'delay options) (repeat-delay .35))))
+             (interval (cadr (or (assq 'interval options) (repeat-interval .12))))
+             (ramp (assq 'ramp options))
+             (r (repeater (copy-data ids) delay interval (copy-data ramp) #f 0 0)))
+        (when (and ramp (> (cadr ramp) interval)) (error "repeat interval would increase"))
+        (set-repeats! m (cons r (repeats-of m)))
+        (lambda ()
+          (set-repeating! r #f)
+          (set-repeats! m (filter (lambda (entry) (not (eq? entry r))) (repeats-of m))))))
+    ;;> Keep physical input down across a scope change, but require a fresh press.
+    (define (cancel-action-repeats! m ids)
+      (for-each (lambda (r) (when (memq (repeating r) ids) (set-repeating! r #f)))
+                (repeats-of m)))
+    (define (track! r id phase)
+      (cond ((eq? phase 'press)
+             (set-repeating! r id) (set-elapsed! r 0) (set-due! r (initial-delay r)))
+            ((and (eq? id (repeating r)) (memq phase '(release cancel)))
+             (set-repeating! r #f))))
+    (define (interval-at r time)
+      (let ((a (ramp r)) (base (cadence r)))
+        (if a (+ base (* (- (cadr a) base)
+                         (min 1 (/ (- time (initial-delay r)) (caddr a)))))
+            base)))
+    (define (tick! m r dt)
+      (let ((id (repeating r)))
+        (when id
+          (let ((now (+ dt (elapsed r))) (deadline (due r)))
+            (set-elapsed! r now)
+            (when (>= (+ now 1e-10) deadline)
+              ;; Keep fractional frame time, but drop missed ticks after a stall.
+              (let* ((step (interval-at r deadline)) (next (+ deadline step))
+                     (amount (contribution (held-of m) id)) (listeners (listeners-of m)))
+                (set-due! r (if (<= next now) (+ now step) next))
+                (when (positive? amount)
+                  (enqueue! m (lambda () (notify! listeners id 'repeat amount))))))))))
+    (define (advance-actions! m dt)
+      (unless (and (real? dt) (finite? dt) (>= dt 0)) (error "invalid action time" dt))
+      (when (and (positive? dt) (pair? (repeats-of m)))
+        (for-each (lambda (r) (tick! m r dt)) (repeats-of m))))
+
     (define (publish! m held ending)
       (let ((old (held-of m)) (listeners (listeners-of m)))
         (define (deliver)
@@ -160,26 +248,13 @@
               (let ((before (contribution old id)) (after (contribution held id)))
                 (unless (= before after)
                   (let ((phase (cond ((zero? after) ending) ((zero? before) 'press) (else 'change))))
-                    (for-each (lambda (entry)
-                                (when (and (eq? id (car entry)) (cdr entry))
-                                  ((cdr entry) phase after)))
-                              listeners)))))
+                    (let ((r (policy m id))) (when r (track! r id phase)))
+                    (notify! listeners id phase after)))))
             (delete-duplicates
               (map (lambda (p) (cadr (route-of p)))
                    (filter (lambda (p) (pair? (route-of p))) (append old held))))))
         (set-held! m held)
-        (if (queue-of m)
-            (set-queue! m (append (queue-of m) (list deliver)))
-            (dynamic-wind
-              (lambda () (set-queue! m (list deliver)))
-              (lambda ()
-                (let loop ()
-                  (when (pair? (queue-of m))
-                    (let ((next (car (queue-of m))))
-                      (set-queue! m (cdr (queue-of m)))
-                      (next)
-                      (loop)))))
-              (lambda () (set-queue! m #f))))))
+        (enqueue! m deliver)))
 
     (define (cancel-where! m match?)
       (publish! m

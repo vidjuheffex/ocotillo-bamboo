@@ -77,6 +77,12 @@ it. See [action maps](actions.md) for gamepad readers and rebinding.
 the previous group when done. Switch application shortcuts separately.
 `detach-controls!` removes the channel's handlers early.
 
+Hold an arrow or D-pad direction to repeat after 350 ms, then every
+120 ms. Tab, accept and back fire once. To customize the timing, register
+[action repeat](actions.md#hold-to-repeat) on the four direction actions
+before connecting the controls. Changing groups or opening or closing an
+interactive overlay stops the current repeat.
+
 With a [scroll view](layout.md#scrolling-and-virtual-grids), the channel
 routes wheel input and scrollbar drags to the viewport. Keyboard and
 controller focus changes bring the focused control into view. For a
@@ -91,6 +97,32 @@ target cancels activation. Register `(on-control-drop! group handler)`
 to receive source and destination keys on such a drop. The application
 decides what to move. Use `set-control-enabled!` to exclude a control
 from input. `focus-control!` selects an enabled control by ID.
+
+## Spatial navigation
+
+The default `(navigation 'linear)` follows the order passed to
+`make-controls`. For a grid or a responsive panel, let arrows follow
+the rectangles in the current layout, as in `make embertrail`.
+
+```scheme
+(define gear
+  (make-controls (list sword shield potion helmet) redraw!
+    (navigation 'spatial) (wrap-focus 'horizontal)))
+```
+
+Give each control's outer flow its control ID as a key. Bamboo skips
+disabled controls, progress bars and unrelated keys. It favors nearby
+targets with little sideways travel. Arrows stop at an edge by default.
+`wrap-focus` accepts `'horizontal`, `'vertical`, `'both` or `'none`.
+Wrapping selects the opposite end of the closest row or column.
+Tab still follows declaration order. Left and right adjust sliders,
+radio groups and scroll lists. Open dropdowns receive arrows first.
+
+`attach-controls!` supplies the layout automatically. With a custom host,
+use `(control-command! gear 'right tree)` with the latest placement tree.
+Spatial arrows wait for a tree. For a virtual grid, use
+[`grid-next-index`](layout.md#scrolling-and-virtual-grids) to reach
+unmounted items, as in the Compendium.
 
 ## Overlays and focus scopes
 
@@ -160,7 +192,9 @@ after the source publishes its layout.
 Opening a panel replaces a tooltip. Keep tooltips outside interactive
 scopes. A new focus scope cancels held controls underneath and keeps
 their focus for return. Tab and up/down cycle enabled controls in
-`focus-scope` order.
+`focus-scope` order by default. For spatial arrows, put the options
+first, as in `(focus-scope (navigation 'spatial) cancel reset)`.
+Only the active panel supplies target rectangles.
 `dismiss-on` accepts `'escape`, `'outside`, both
 or neither. Back closes a pending dropdown first. An outside press that
 closes a panel also consumes the matching release.
@@ -169,7 +203,7 @@ For a custom action map, send commands to `(overlay-command! panels command)`
 and pointer events to `(overlay-pointer! panels event x y)` in output pixels
 before dispatching to the source. Both return true for consumed input.
 Send unrelated shortcuts through the same gate. Use `on-overlay-open!`
-to cancel application-specific drags. To track focus changes when
+to cancel application-specific drags. To stop custom repeat clocks when
 entering or leaving a panel, register `(on-overlay-scope! panels handler)`.
 The handler receives `'open` or `'close` for interactive panels. Both
 subscriptions return a disconnect procedure.

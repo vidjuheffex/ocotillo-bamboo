@@ -23,7 +23,8 @@
       (set-keys! channel
         (connect-controls! group (actions channel) (back channel)
           (lambda (id) (ui-reveal! (input-view channel) id))
-          (and (input-root channel) (lambda (id) (overlay-command! (input-root channel) id))))))
+          (and (input-root channel) (lambda (id) (overlay-command! (input-root channel) id)))
+          (lambda () (ui-layout (input-view channel))))))
     (define (detach-controls! channel)
       (when (stops channel)
         (ui-scroll-pointer! (input-view channel) 'cancel 0 0)
@@ -60,7 +61,10 @@
       (guard (reason (else (detach-controls! channel) (raise reason)))
         (set-control-group! channel group)
         (when root
-          (subscribe! (on-overlay-open! root (lambda () (cancel-controls! (current channel))))))
+          (subscribe! (on-overlay-scope! root
+            (lambda (event)
+              (cancel-action-repeats! map1 '(up down left right))
+              (when (eq? event 'open) (cancel-controls! (current channel)))))))
         (subscribe! (on-action! map1 'click
           (lambda (phase value)
             (case phase

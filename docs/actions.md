@@ -73,13 +73,47 @@ give one press and releasing one leaves the other active.
 
 `on-action!` delivers `press`, `change`, `release` or `cancel` and the new
 value synchronously. A tap between frames delivers both edges. Repeated
-presses do nothing. If a handler switches contexts, other listeners receive
+down events do nothing. If a handler switches contexts, other listeners receive
 the press before its cancellation. Call the returned procedure to unsubscribe.
 
 Call `(release-input! controls)` on focus loss. Previously held sources
 need an up or neutral event. `(disconnect-input! controls 'gamepad)`
 forgets that device's inputs and cancels its pending capture. Other device
 families retain their state.
+
+## Hold to repeat
+
+In `make compendium`, hold Down to move through the catalog. The initial
+press moves one row immediately. After a 350 ms pause the next step fires,
+then the interval shrinks from 120 ms to 40 ms over 1.5 seconds.
+
+```scheme
+(define directions '(up down left right))
+(define stop-repeat
+  (action-repeat! inputs directions
+    (repeat-delay .35) (repeat-interval .12) (accelerate-to .04 1.5)))
+
+(on-action! inputs 'down
+  (lambda (phase value)
+    (when (memq phase '(press repeat)) (move! 'down))))
+```
+
+Use an action map with the four named actions. All times are positive
+seconds. The delay and interval above are the defaults. Omit `accelerate-to`
+for a steady pace. A repeat delivers the current magnitude and leaves
+`action-down?` unchanged. Other actions keep their usual phases.
+
+Each call creates one group. The most recent press takes over and releasing
+it stops the clock, even if an older direction is still down. Register
+independent groups separately. `(action-repeat? inputs 'down)` checks for
+an existing policy. Call `(stop-repeat)` to remove the policy, or
+`(cancel-action-repeats! inputs directions)` to stop current repeats
+until a fresh press. Losing focus or canceling an action stops its repeats.
+
+`attach-action-input!` advances the clock automatically. A custom host
+calls `(advance-actions! inputs elapsed-seconds)` once per frame instead.
+A slow frame emits at most one repeat per group, so resuming after a
+stall cannot skip through an entire menu.
 
 ## Capture, edit and save
 

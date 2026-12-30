@@ -99,7 +99,12 @@
                  (connect! node 'set-raw-button-up-event "raw-up" #t #f)
                  (set! path (call-method watcher 'attach-new-node node))))
              (call-method owner 'accept "window-event" lost-window)
-             (when reader (set! cancel (on-frame! app poll "Gamepad input")))
+             ;; Sample releases before advancing any repeat timers.
+             (set! cancel (on-frame! app
+               (lambda (dt)
+                 (when reader (poll dt))
+                 (when live? (advance-actions! m dt)))
+               "Action input"))
              (set! attached (cons m attached))
              (on-dispose! scene stop)
              stop)))))))

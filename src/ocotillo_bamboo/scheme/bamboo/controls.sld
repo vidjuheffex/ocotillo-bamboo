@@ -3,7 +3,7 @@
   (export button toggle checkbox slider radio-group dropdown scroll-list progress-bar
           bind-value value-binding control-id control-kind control-label control-value
           control-options control-range control-rows control-state? control-choice
-          make-controls control-focus focus-control! control-popup control-hover
+          make-controls control? navigation wrap-focus control-focus focus-control! control-popup control-hover
           control-command! control-pointer! set-control-enabled! cancel-controls!
           on-control-drop! control-bindings control-context connect-controls!)
   (import (scheme base) (scheme cxr) (scheme inexact)
@@ -60,7 +60,8 @@
     ;; A group is a focus scope. Applications can switch to a different
     ;; group for a dialog and resume the previous group at its saved focus.
     (define-record-type <group>
-      (group controls notify focus hover pressed disabled popup choice drop) group?
+      (group controls notify focus hover pressed disabled popup choice drop mode wrap) group?
+      (mode mode) (wrap wrapping)
       (controls members) (notify notify) (focus control-focus set-focus!)
       (hover control-hover set-hover!) (pressed pressed set-pressed!)
       (disabled disabled set-disabled!) (popup control-popup set-popup!)
@@ -70,11 +71,24 @@
       (let ((c (lookup g id)))
         (and c (not (eq? (control-kind c) 'progress)) (not (memq id (disabled g))))))
     (define (targets g) (filter (lambda (k) (active? g k)) (map control-id (members g))))
-    (define (make-controls controls changed!)
+    (define (navigation mode)
+      (unless (memq mode '(linear spatial)) (error "invalid navigation mode" mode))
+      (cons 'navigation mode))
+    (define (wrap-focus axis)
+      (unless (memq axis '(horizontal vertical both none)) (error "invalid focus wrap" axis))
+      (cons 'wrap axis))
+    (define (make-controls controls changed! . options)
       (unless (and (list? controls) (every control? controls) (procedure? changed!)
                    (= (length controls) (length (delete-duplicates (map control-id controls)))))
         (error "expected unique controls and change callback"))
-      (let* ((g (group controls changed! #f #f #f '() #f #f #f)) (ids (targets g)))
+      (unless (and (every (lambda (o) (and (pair? o) (memq (car o) '(navigation wrap)))) options)
+                   (= (length options) (length (delete-duplicates (map car options)))))
+        (error "invalid or duplicate focus options" options))
+      (let* ((mode (cdr (or (assq 'navigation options) (navigation 'linear))))
+             (wrap (cdr (or (assq 'wrap options) (wrap-focus 'none))))
+             (g (group controls changed! #f #f #f '() #f #f #f mode wrap)) (ids (targets g)))
+        (when (and (eq? mode 'linear) (assq 'wrap options))
+          (error "wrap-focus requires spatial navigation"))
         (when (pair? ids) (set-focus! g (car ids))) g))
     (define (owner key) (if (pair? key) (car key) key))
     (define (control-state? g c state)
@@ -130,17 +144,33 @@
     (define (cycle! g delta)
       (let* ((ids (targets g)) (i (list-index (lambda (id) (eq? id (control-focus g))) ids)))
         (when i (set-focus! g (list-ref ids (modulo (+ i delta) (length ids)))))))
-    ;;> Move focus with up/down or next/previous. Left/right edit a value.
-    (define (control-command! g command)
+    (define (spatial! g tree direction)
+      (define (target k)
+        (let ((id (owner k))) (and (active? g id) id)))
+      (define axis (if (memq direction '(up down)) 'vertical 'horizontal))
+      (when tree
+        (let ((id (direction-key tree (control-focus g) direction target
+                                 (memq (wrapping g) (list 'both axis)))))
+          (when id (set-focus! g id)))))
+    ;;> Tab always follows declaration order. Spatial arrows use the latest
+    ;;> placement tree. Open lists and horizontal value edits take precedence.
+    (define (control-command! g command . layout)
       (let ((c (lookup g (control-focus g))))
         (when c
           (case command
             ((back) (cancel-controls! g))
             ((accept) (activate! g c (control-id c)))
-            ((left right) (adjust! g c (if (eq? command 'left) -1 1)))
-            ((up previous down next)
-             (let ((d (if (memq command '(up previous)) -1 1)))
-               (if (control-popup g) (adjust! g c d) (cycle! g d))))
+            ((left right up previous down next)
+             (set-hover! g #f)
+             (let ((d (if (memq command '(left up previous)) -1 1))
+                   (horizontal? (memq command '(left right))))
+               (cond ((control-popup g) (adjust! g c d))
+                     ((memq command '(next previous)) (cycle! g d))
+                     ((and horizontal? (or (eq? (mode g) 'linear)
+                                           (memq (control-kind c) '(slider radio list))))
+                      (adjust! g c d))
+                     ((eq? (mode g) 'spatial) (spatial! g (and (pair? layout) (car layout)) command))
+                     (else (cycle! g d)))))
             (else (error "unknown command" command)))
           ((notify g)))))
     (define (drag-slider! c tree x)
@@ -194,27 +224,38 @@
         (accept (key enter) (key space) (gamepad-button south))
         (back (key escape) (gamepad-button east))))
     (define control-context (cons 'ui (map car control-bindings)))
+    (define directions '(up down left right))
     ;;> Subscribe to a caller-owned action map. Optional procedures handle
     ;;> back and focus changes. A third callback can consume a command
-    ;;> before it reaches the group. Return an early disconnect.
+    ;;> before it reaches the group. A fourth reads the current layout.
     (define (connect-controls! g actions . back)
       (define intercept (and (>= (length back) 3) (caddr back)))
+      (define tree (and (>= (length back) 4) (cadddr back)))
       ;; Validate the whole context before subscribing to its first action.
       (for-each (lambda (id) (action-bindings actions id 'keyboard)) (cdr control-context))
-      (let ((stops
+      (let* ((defaults (filter (lambda (id) (not (action-repeat? actions id))) directions))
+             (stop-repeat (and (pair? defaults) (action-repeat! actions defaults)))
+             (stops
              (map (lambda (id)
                     (on-action! actions id
                       (lambda (phase value)
                         (case phase
                           ((cancel) (cancel-controls! g))
-                          ((press)
-                           (unless (and intercept (intercept id))
+                          ((press repeat)
+                           (unless (or (and (eq? phase 'repeat) (not (memq id directions)))
+                                       (and intercept (intercept id)))
                              (if (and (eq? id 'back) (not (control-popup g)) (pair? back))
                                  ((car back))
                                  (let ((before (control-focus g)))
-                                   (control-command! g id)
+                                   (control-command! g id (and tree (tree)))
                                    (when (and (pair? back) (pair? (cdr back))
                                               (not (eq? before (control-focus g))))
                                      ((cadr back) (control-focus g)))))))))))
                   (cdr control-context))))
-        (lambda () (for-each (lambda (stop) (stop)) stops) (cancel-controls! g))))))
+        (lambda ()
+          (when stops
+            (for-each (lambda (stop) (stop)) stops)
+            (set! stops #f)
+            (cancel-action-repeats! actions directions)
+            (when stop-repeat (stop-repeat))
+            (cancel-controls! g)))))))

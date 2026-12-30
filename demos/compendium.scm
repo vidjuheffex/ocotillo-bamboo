@@ -274,7 +274,7 @@
                    (close-panel!) (close-panel!)))))
     (push-overlay! panels
       (dialog 'confirm (dismiss-on 'escape 'outside)
-        (focus-scope cancel save)
+        (focus-scope (navigation 'spatial) cancel save)
         (lambda (g)
           (column panel-style (width 368) (padding 20) (gap 12) (border 1 gold)
             (label (cond (remove? "Remove the pin?") (pinned "Replace the pinned find?")
@@ -292,7 +292,7 @@
                        (lambda () (close-panel!) (choose! tab))))
          (back (button 'done "Close" close-panel!)))
     (popover 'actions (anchor id) (placement 'right) (fallback '(left bottom top))
-      (focus-scope pin filter-tab back)
+      (focus-scope (navigation 'spatial) (wrap-focus 'vertical) pin filter-tab back)
       (lambda (g)
         (column panel-style (width 246) (heading id)
           (map (lambda (c) (control-view g c night-theme)) (list pin filter-tab back)))))))
@@ -386,6 +386,7 @@
     (quit (key escape) (gamepad-button east))))
 (define inputs (make-action-map (append bindings pointer-bindings)
                  (list (cons 'book (map car bindings)) pointer-context)))
+(define directions '(up down left right))
 ;; Use the first gamepad connected at startup, if one is available.
 (define (controller)
   (let ((pads (call-method (call-method InputDeviceManager 'get-global-ptr)
@@ -410,7 +411,12 @@
   (set! view (mount-ui-sync! app screen 980 730 52))
   (set! counters (mount-ui-sync! app diagnostics 980 730 53))
   (set! panels (overlay-root app view 980 730 54))
-  (on-overlay-open! panels (lambda () (set! held #f) (set! dragging? #f)))
+  ;; A held arrow belongs to the scope where the press began. Opening
+  ;; or closing a panel requires a fresh press before movement resumes.
+  (on-overlay-scope! panels
+    (lambda (event)
+      (cancel-action-repeats! inputs directions)
+      (when (eq? event 'open) (set! held #f) (set! dragging? #f))))
   (on-ui-layout! view
     (lambda (event)
       (when (and pending (not (eq? event 'close)))
@@ -427,10 +433,14 @@
             (set! last-count count)
             (invalidate-ui! counters))))))
   (set-active-contexts! inputs '(book pointer))
+  ;; The grid can be thousands of rows long. Start at the normal menu
+  ;; cadence, then shorten the interval to 40 ms over the next 1.5 seconds.
+  (on-dispose! (application-scene app)
+    (action-repeat! inputs directions (accelerate-to .04 1.5)))
   (attach-action-input! app inputs (and (not checking?) (controller)))
   (for-each (lambda (id)
               (listen id (lambda (phase value)
-                           (when (eq? phase 'press)
+                           (when (memq phase '(press repeat))
                              (if (eq? id 'context) (context! (pointer)) (command! id))))))
             (map car bindings))
   (for-each (lambda (id)
@@ -462,6 +472,17 @@
   (step! app) (step! app)
   (check-selection 0)
   (capture "compendium")
+  ;; Hold through several rows, including cards outside the first viewport.
+  (send-input! inputs '(key arrow_down) #t)
+  (let ((step (index)))
+    (advance! app .3)
+    (check-selection step)
+    (do ((i 0 (+ i 1))) ((= i 10)) (advance! app .12))
+    (send-input! inputs '(key arrow_down) #f)
+    (advance! app .3)
+    (unless (> step 0) (error "arrow did not move selection"))
+    (check-selection (* 11 step)))
+  (tap '(key home))
   (display "Opening grid has ") (write (mounted)) (display " cards. ") (write (ui-stats view)) (newline)
   ;; Use the actual output scale so the scripted click takes the same
   ;; path on a Retina window and on the fixed offscreen surface.

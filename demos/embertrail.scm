@@ -82,7 +82,9 @@
 (define buttons
   (map (lambda (k) (button k (symbol->string k) (lambda () (choose! k))))
        (append ids slots '(go theme reset))))
-(define group (make-controls buttons refresh!))
+;; Arrows follow the card rectangles after each resize. Tab still uses
+;; the list above, and a held arrow keeps moving after a short pause.
+(define group (make-controls buttons refresh! (navigation 'spatial)))
 
 ;; During a drag, the pressed control stays on the source item while
 ;; hover follows the pointer. Only inventory cards can start a gear drag.
@@ -290,18 +292,11 @@
              (box (width 52) (height 52) (opacity .85) (texture (art drag))
                   (offset (- (car pt) 26) (- (cadr pt) 26))))))))
 
-(define directions '(up down left right))
-;; Leave the standard direction actions in the control context with empty
-;; bindings. This frees the arrow keys for the four navigation actions
-;; below. Tab still visits buttons in the order we registered them.
+;; The control channel handles navigation. Only F1 needs a game shortcut.
 (define inputs
   (make-action-map
-    (append (map (lambda (binding) (if (memq (car binding) directions)
-                                      (list (car binding)) binding)) control-bindings)
-            pointer-bindings
-            '((inspect (key f1)) (north (key arrow_up)) (south (key arrow_down))
-              (west (key arrow_left)) (east (key arrow_right))))
-    (list control-context pointer-context '(navigation inspect north south west east))))
+    (append control-bindings pointer-bindings '((inspect (key f1))))
+    (list control-context pointer-context '(debug inspect))))
 (define outlines? #f)
 
 ;; setup! runs once after opening Panda. Create textures here so every
@@ -312,28 +307,12 @@
   (set! landscape (camp))
   (set! icons (relic-art))
   (set! view (mount-ui! app screen 860 756))
-  (set-active-contexts! inputs '(ui pointer navigation))
+  (set-active-contexts! inputs '(ui pointer debug))
   (attach-action-input! app inputs)
   ;; Ignore the physical mouse during an offscreen run. check! supplies
   ;; its own pointer events at the centers of the current hit targets.
   (attach-controls! app view group inputs (lambda () (request-stop! app))
                     (if checking? (lambda () #f) read-pointer))
-  ;; Resolve each arrow against the latest layout, so navigation follows
-  ;; the cards even if the grid changes. Each on-action! returns a cleanup
-  ;; procedure which the scene calls when the application closes.
-  (for-each
-    (lambda (action direction)
-      (on-dispose! (application-scene app)
-        (on-action! inputs action (lambda (phase value)
-          (when (and (eq? phase 'press) (ui-layout view))
-            (focus-control! group
-              (direction-key (ui-layout view) (control-focus group) direction)))))))
-    '(north south west east) directions)
-  ;; The standard Tab handler has already moved focus. Reapplying it
-  ;; clears stale hover so the tooltip follows the keyboard immediately.
-  (on-dispose! (application-scene app)
-    (on-action! inputs 'next (lambda (phase value)
-      (when (eq? phase 'press) (focus-control! group (control-focus group))))))
   (on-dispose! (application-scene app)
     (on-action! inputs 'inspect
       (lambda (phase value)
@@ -359,8 +338,10 @@
                          'write (Filename (str file))) (error "capture failed")))
   (show "dist/embertrail.png")
   (send-input! inputs '(key arrow_right) #t)
-  (send-input! inputs '(key arrow_right) #f)
   (unless (eq? (control-focus group) 'bow) (error "spatial navigation failed"))
+  (advance! app .36)
+  (send-input! inputs '(key arrow_right) #f)
+  (when (eq? (control-focus group) 'bow) (error "held arrow did not advance"))
   (event 'down 'bow) (event 'move 'charm) (event 'up 'charm)
   (unless (equal? gear starter) (error "wrong slot accepted"))
   (event 'down 'bow) (event 'move 'weapon) (event 'up 'weapon)

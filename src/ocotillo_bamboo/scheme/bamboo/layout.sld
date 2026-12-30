@@ -535,27 +535,43 @@
              (index (list-index (lambda (k) (equal? k current)) keys)))
         (and (pair? keys)
              (list-ref keys (modulo (+ (or index (if (< delta 0) 0 -1)) delta) (length keys))))))
-    ;;> Prefer nearby keys with small displacement perpendicular to travel.
-    (define (direction-key tree current direction)
+    ;;> An optional key projection can exclude decorations (#f) or fold a
+    ;;> control's individual options into one focus target.
+    (define (direction-key tree current direction . options)
+      (define project (if (pair? options) (car options) identity))
+      (define wrap? (and (pair? options) (pair? (cdr options)) (cadr options)))
+      (define vertical? (memq direction '(up down)))
+      (define sign (if (memq direction '(up left)) -1 1))
       (define (center p)
         (let ((r (placement-rect p)))
           (cons (+ (car r) (/ (caddr r) 2)) (+ (cadr r) (/ (cadddr r) 2)))))
-      (let* ((from (and current (find-placement tree current))) (start (and from (center from)))
-             (best current) (score +inf.0))
-        (if (not from) (next-key tree #f 1)
+      (unless (memq direction '(up down left right)) (error "invalid direction" direction))
+      (let ((start #f) (first #f) (targets '())
+            (best #f) (score +inf.0) (opposite #f) (offset +inf.0) (edge 0))
+        (walk-layout tree
+          (lambda (p)
+            (let* ((key (property (placement-object p) 'key)) (id (and key (project key))))
+              (when id
+                (unless first (set! first id))
+                (if (equal? id current)
+                    (unless start (set! start (center p)))
+                    (set! targets (cons (cons id (center p)) targets)))))))
+        (if (not start) first
             (begin
-              (walk-layout tree
-                (lambda (p)
-                  (let ((k (property (placement-object p) 'key)))
-                    (when (and k (not (equal? k current)))
-                      (let* ((to (center p)) (dx (- (car to) (car start))) (dy (- (cdr to) (cdr start)))
-                             (ahead (case direction ((up) (- dy)) ((down) dy) ((left) (- dx))
-                                      ((right) dx) (else (error "invalid direction"))))
-                             (side (if (memq direction '(up down)) dx dy))
-                             (cost (+ (* ahead ahead) (* 4 side side))))
-                        (when (and (> ahead 0) (< cost score))
-                          (set! score cost) (set! best k)))))))
-              best))))
+              ;; Visit in reverse so equal costs favor document order.
+              (for-each
+                (lambda (target)
+                  (let* ((dx (- (cadr target) (car start))) (dy (- (cddr target) (cdr start)))
+                         (ahead (* sign (if vertical? dy dx))) (side (abs (if vertical? dx dy)))
+                         (cost (+ (* ahead ahead) (* 4 side side))))
+                    (cond ((and (> ahead 0) (<= cost score))
+                           (set! best (car target)) (set! score cost))
+                          ;; Wrap to the far edge of the closest row or column.
+                          ((and wrap? (< ahead 0)
+                                (or (< side offset) (and (= side offset) (<= ahead edge))))
+                           (set! opposite (car target)) (set! offset side) (set! edge ahead)))))
+                targets)
+              (or best opposite current)))))
     ;;> Return the foremost keyed object at a point, respecting clipping.
     (define (hit-test tree x y)
       (let ((path (hit-path tree x y)))

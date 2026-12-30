@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Hold arrows or D-pad directions to repeat in control groups. Use
+  `action-repeat!` to configure timing and optional acceleration for a
+  custom action map. Try holding Down in `make compendium`.
+- Add `(navigation 'spatial)` and optional `wrap-focus` to control groups
+  and overlay focus scopes. Embertrail follows live card positions.
 - Add `(bamboo overlays)` with anchored tooltips, popovers, modal dialogs
   and stacked focus scopes. Pass an overlay root to `attach-controls!`
   or route custom input through the overlay command and pointer handlers.

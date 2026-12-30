@@ -5,7 +5,7 @@
           on-overlay-open! on-overlay-scope!
           tooltip popover dialog anchor placement fallback dismiss-on focus-scope
           push-overlay! pop-overlay! overlay-command! overlay-pointer!)
-  (import (scheme base) (scheme cxr) (only (srfi 1) every delete-duplicates filter last)
+  (import (scheme base) (scheme cxr) (only (srfi 1) every delete-duplicates filter last break)
           (bamboo layout) (bamboo ui) (bamboo controls) (bamboo application) (bamboo scene))
   (begin
     (define-record-type <panel>
@@ -26,7 +26,11 @@
       (unless (every (lambda (e) (memq e '(outside escape))) events)
         (error "invalid dismissal event"))
       (cons 'dismiss events))
-    (define (focus-scope . controls) (cons 'controls controls))
+    ;; Navigation options precede controls. Their group is allocated on
+    ;; each push so reusing a panel never shares its focus or pointer state.
+    (define (focus-scope . parts)
+      (let-values (((options controls) (break control? parts)))
+        (cons 'controls (lambda (notify!) (apply make-controls controls notify! options)))))
     (define (describe kind id args)
       (unless (and id (pair? args)) (error "expected overlay key and content"))
       (let* ((parts (reverse args)) (content (car parts)) (opts (cdr parts))
@@ -46,7 +50,7 @@
         (panel kind id (option 'anchor #f)
           (cons (option 'placement 'right) (option 'fallback '(left bottom top right)))
           (option 'dismiss (if modal? '(escape) '(escape outside)))
-          (option 'controls '()) content)))
+          (option 'controls (cdr (focus-scope))) content)))
     (define (tooltip id . args) (describe 'tooltip id args))
     (define (popover id . args) (describe 'popover id args))
     (define (dialog id . args) (describe 'dialog id args))
@@ -182,7 +186,7 @@
     (define (push-overlay! r s)
       (unless (and (stop r) (panel? s)) (error "expected open root and overlay"))
       (let* ((old (top r)) (passive? (eq? (kind s) 'tooltip))
-             (g (and (not passive?) (make-controls (controls s) (lambda () (redraw! r)))))
+             (g (and (not passive?) ((controls s) (lambda () (redraw! r)))))
              (tree (ui-layout (overlay-source r)))
              (a (and (target s) tree (visible-anchor tree (target s)))))
         (when (and old (group old)
@@ -207,7 +211,7 @@
                (cond ((and (eq? command 'back) (not (control-popup (group e))))
                       (when (memq 'escape (dismiss (spec e))) (pop-overlay! r)))
                      ((memq command '(back next previous up down left right accept))
-                      (control-command! (group e) command)))
+                      (control-command! (group e) command (active-panel (overlay-view r) e))))
                #t))))
     ;; The final child is the top layer, possibly preceded by a scrim.
     ;; Searching the entire view could find a matching key underneath.

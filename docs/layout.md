@@ -40,7 +40,7 @@ it with your current gear. The signed values preview the change.
 ![Pip's character sheet with three equipped items and an inventory of six relics](assets/embertrail.png)
 
 Click to equip or remove gear, or drag a card to the highlighted slot.
-Use Tab for document order, arrows for spatial navigation and Enter or
+Use Tab for document order, hold arrows for [spatial navigation](controls.md#spatial-navigation) and use Enter or
 Space to activate. Select **Cross the pass** when ready. Try **Day theme**
 and resize the window to see the cards change at their local breakpoint.
 F1 toggles layout outlines and Esc closes the window.
@@ -235,7 +235,8 @@ child in source order. The parent handles padding and scrolling.
 Run **`make compendium`** and watch the mounted card count as you drag
 the thumb. Press **End** to jump to entry 10,000, then **S** to sort by
 power while keeping that item selected. **Tab** cycles categories.
-Use the arrows or D-pad to move, **Page Up** and **Page Down** to move a
+Hold an arrow or D-pad direction to accelerate through rows or cards.
+Use **Page Up** and **Page Down** to move a
 page, and **Esc** to close. On a gamepad the south button changes category,
 the north button sorts and the east button steps back or closes the demo.
 
@@ -552,7 +553,10 @@ Clipping applies to descendants. The last drawn keyed child wins.
 draw above siblings and `ui-hit` gives them matching priority.
 `next-key` cycles distinct keys in document order. `direction-key` uses
 rectangle centers and penalizes lateral movement. Repeated keys share an
-action, and the first placement serves as the focus origin.
+action, and the first placement serves as the focus origin. In
+`(direction-key tree current direction project wrap?)` the optional
+projection maps each key to its focus ID or `#f` to skip it. Pass `#t`
+as the final argument to wrap at the edge.
 
 ## Inspect an update
 
