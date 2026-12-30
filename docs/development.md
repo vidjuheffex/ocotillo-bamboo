@@ -19,7 +19,7 @@ The bare import check needs no graphics libraries.
 | `make embertrail` | Play the character sheet and equipment challenge |
 | `make check-embertrail` | Verify held arrows, spatial focus, drag and drop, theme switching, victory and restart offscreen |
 | `make compendium` | Browse the [10,000-item compendium](layout.md#scrolling-and-virtual-grids) with the mouse, keyboard or gamepad |
-| `make check-compendium` | Exercise search, empty results, held arrows, sorting, paging, tooltips, nested focus and pin recall offscreen. Capture six views in `dist/compendium*.png` |
+| `make check-compendium` | Exercise desktop search, keyboard pages and whole-name keys, empty results, held arrows, simulated stick navigation, prompts, sorting, paging, tooltips, inspection transitions, reduced motion, nested focus and pin recall offscreen. Capture twelve views in `dist/compendium*.png` |
 | `make benchmark-compendium` | [Time scrolling, selection and sorting](benchmarks.md#compendium) in a native window |
 | `make benchmark-compendium-updates` | Time the same input and update work offscreen with a fixed 60 Hz simulation step |
 | `make typography` | [Compare four text renderers](layout.md#text-rendering) on desktop OpenGL 3.2 or later |

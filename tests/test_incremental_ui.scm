@@ -118,6 +118,22 @@
 (test-equal "retry on same node" caption (call-method run 'get-text))
 (test-assert "new run wraps" (> (call-method run 'get-num-rows) 1))
 (close-ui! status)
+;; A fixed cell skips layout measurement. Its wrap check already found
+;; the unwrapped size, which another layout can use at a different scale.
+(define fixed? #t)
+(define serial
+  (mount-ui-sync! app (lambda (w h)
+    (row (text "Serial number" (key 'serial) (font-size (if fixed? 18 12))
+               (width (if fixed? 32 'fit)) (height 60))))))
+(advance! app 0.)
+(define serial-node (call-method (call-method (ui-node serial 'serial) 'get-child 0) 'node))
+(test-assert "fixed label was wrapped" (> (call-method serial-node 'get-num-rows) 1))
+(set! fixed? #f)
+(invalidate-ui! serial)
+(advance! app 0.)
+(test-equal "reuse the natural size from paint" 0 (cdr (assq 'measured (ui-stats serial))))
+(test-equal "cached width precedes wrapping" 1 (call-method serial-node 'get-num-rows))
+(close-ui! serial)
 ;; A moving leaf can cross a later sibling. Its pixels and hit target
 ;; must stay together until the final frame restores normal draw order.
 (define landing? #f)

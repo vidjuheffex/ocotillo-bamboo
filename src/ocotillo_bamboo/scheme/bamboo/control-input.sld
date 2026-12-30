@@ -1,11 +1,11 @@
 ;;> Connect an existing action map and pointer to a scene-owned focus scope.
 (define-library (bamboo control-input)
   (export pointer-bindings pointer-context attach-controls! set-control-group! detach-controls!
-          desktop-text-event!)
+          desktop-text-event! control-screen-keyboard)
   (import (scheme base) (ocotillo python) (only builtins hasattr)
           (only sys platform) (only importlib import-module) (srfi 177)
           (bamboo application) (bamboo scene) (bamboo controls) (bamboo ui) (bamboo actions)
-          (bamboo overlays))
+          (bamboo overlays) (bamboo keyboard))
   (begin
     ;; Resolve clipboard tools only on explicit copy/paste. No shell sees
     ;; the contents. Hosts can override both procedures on a group.
@@ -34,13 +34,21 @@
       '((click (pointer-button mouse1)) (wheel-up (wheel up)) (wheel-down (wheel down))))
     (define pointer-context (cons 'pointer (map car pointer-bindings)))
     (define-record-type <input>
-      (input actions back current keys stops view root) input?
+      (input actions back current keys stops view root keyboard) input?
+      (keyboard control-screen-keyboard)
       (root input-root)
       (view input-view)
       (actions actions) (back back) (current current set-current!)
       (keys keys set-keys!) (stops stops set-stops!))
     ;;> Cancel holds in the old group while preserving its focus for return.
     (define (set-control-group! channel group)
+      (define board (control-screen-keyboard channel))
+      (define root (input-root channel))
+      (define (intercept id)
+        (or (screen-keyboard-command! board id)
+            (and (eq? id 'accept) (eq? (action-device (actions channel)) 'gamepad)
+                 (open-screen-keyboard! board (or (and root (overlay-controls root)) group)))
+            (and root (overlay-command! root id))))
       (unless (stops channel) (error "control input closed"))
       (when (keys channel) ((keys channel)))
       (set-current! channel group)
@@ -48,10 +56,11 @@
       (set-keys! channel
         (connect-controls! group (actions channel) (back channel)
           (lambda (id) (ui-reveal! (input-view channel) id))
-          (and (input-root channel) (lambda (id) (overlay-command! (input-root channel) id)))
+          intercept
           (lambda () (ui-layout (input-view channel))))))
     (define (detach-controls! channel)
       (when (stops channel)
+        (close-screen-keyboard! (control-screen-keyboard channel))
         (ui-scroll-pointer! (input-view channel) 'cancel 0 0)
         (for-each (lambda (stop) (stop)) (stops channel))
         (set-stops! channel #f)
@@ -61,7 +70,8 @@
       (define out (application-output app))
       (define root (and (overlay-root? target) target))
       (define view (if root (overlay-source root) target))
-      (define channel (input map1 back group #f '() view root))
+      (define board (make-screen-keyboard app map1))
+      (define channel (input map1 back group #f '() view root board))
       (define previous #f)
       (define (subscribe! cancel) (set-stops! channel (cons cancel (stops channel))))
       (define (point)
@@ -72,7 +82,8 @@
                         (list (call-method p 'get-x) (call-method p 'get-y)))))))
       (define (deliver! event xy)
         (let ((logical (and xy (apply ui-point view xy))))
-          (unless (or (and root (apply overlay-pointer! root event (or xy '(-1 -1))))
+          (unless (or (apply screen-keyboard-pointer! board event (or xy '(-1 -1)))
+                      (and root (apply overlay-pointer! root event (or xy '(-1 -1))))
                       (and (not (control-popup (current channel)))
                            (or logical (eq? event 'cancel))
                            (apply ui-scroll-pointer! view event (or xy '(0 0)))))
@@ -86,6 +97,10 @@
             (deliver! (if xy 'move 'cancel) xy))))
       (guard (reason (else (detach-controls! channel) (raise reason)))
         (set-control-group! channel group)
+        (when (action-defined? map1 'keyboard-page)
+          (subscribe! (on-action! map1 'keyboard-page
+            (lambda (phase value)
+              (when (eq? phase 'press) (screen-keyboard-command! board 'page))))))
         (subscribe! (on-text-input! map1
           (lambda (event data)
             (desktop-text-event! (or (and root (overlay-controls root)) (current channel)) event data))))

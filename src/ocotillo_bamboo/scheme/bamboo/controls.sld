@@ -3,7 +3,7 @@
   (export button toggle checkbox slider radio-group dropdown scroll-list progress-bar
           text-field text-area placeholder max-length validate-text control-placeholder control-limit
           control-editing control-selection control-cursor control-preedit begin-text!
-          control-text! control-compose! control-edit! control-text-event! set-control-keyboard!
+          control-text! control-compose! control-edit! control-text-event! set-control-keyboard! activate-text!
           set-control-clipboard! current-text-clipboard control-keyboard-active?
           bind-value value-binding control-id control-kind control-label control-value
           control-options control-range control-rows control-state? control-choice
@@ -241,14 +241,18 @@
              ((notify g))))
           (else (error "unknown pointer event" event)))))
 
-    (define control-bindings
-      '((next (key tab)) (up (key arrow_up) (gamepad-button up))
-        (down (key arrow_down) (gamepad-button down))
-        (left (key arrow_left) (gamepad-button left))
-        (right (key arrow_right) (gamepad-button right))
+    (define navigation-bindings
+      '((next (key tab)) (up (key arrow_up) (gamepad-button up) (gamepad-button stick-up))
+        (down (key arrow_down) (gamepad-button down) (gamepad-button stick-down))
+        (left (key arrow_left) (gamepad-button left) (gamepad-button stick-left))
+        (right (key arrow_right) (gamepad-button right) (gamepad-button stick-right))
         (accept (key enter) (key space) (gamepad-button south))
         (back (key escape) (gamepad-button east))))
+    ;; Keyboard shortcuts are optional for hosts with their own action maps.
+    (define control-bindings
+      (append navigation-bindings '((keyboard-page (gamepad-button lshoulder)))))
     (define control-context (cons 'ui (map car control-bindings)))
+    (define navigation-commands (map car navigation-bindings))
     (define directions '(up down left right))
     ;;> Subscribe to a caller-owned action map. Optional procedures handle
     ;;> back and focus changes. A third callback can consume a command
@@ -257,7 +261,7 @@
       (define intercept (and (>= (length back) 3) (caddr back)))
       (define tree (and (>= (length back) 4) (cadddr back)))
       ;; Validate the whole context before subscribing to its first action.
-      (for-each (lambda (id) (action-bindings actions id 'keyboard)) (cdr control-context))
+      (for-each (lambda (id) (action-bindings actions id 'keyboard)) navigation-commands)
       (let* ((defaults (filter (lambda (id) (not (action-repeat? actions id))) directions))
              (stop-repeat (and (pair? defaults) (action-repeat! actions defaults)))
              (stops
@@ -277,7 +281,7 @@
                                    (when (and (pair? back) (pair? (cdr back))
                                               (not (eq? before (control-focus g))))
                                      ((cadr back) (control-focus g)))))))))))
-                  (cdr control-context))))
+                  navigation-commands)))
         (lambda ()
           (when stops
             (for-each (lambda (stop) (stop)) stops)

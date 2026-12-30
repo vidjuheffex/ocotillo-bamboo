@@ -3,12 +3,11 @@
 ;; All choices live only for this session. The demo never writes preferences.
 (import (scheme base) (scheme cxr) (scheme inexact) (scheme process-context)
         (only (srfi 1) iota) (reactive) (ocotillo python)
-        (only builtins len) (only operator getitem)
         (only panda3d.core loadPrcFileData PNMImage Texture SamplerState Filename
-              WindowProperties GamepadButton InputDeviceManager InputDevice)
+              WindowProperties)
         (bamboo application) (bamboo scene) (bamboo layout) (bamboo ui) (bamboo bindings)
         (bamboo actions) (bamboo action-input) (bamboo controls)
-        (bamboo control-style) (bamboo control-input))
+        (bamboo control-style) (bamboo control-input) (bamboo prompts))
 (include "ridge-art.scm")
 
 (define checking? (member "--check" (command-line)))
@@ -166,21 +165,17 @@
             (text "R I D G E P A C K     /     C A M P" (font-size 13) (color "#ffbc81"))
             (text "Settings" (font-size 40) (color "#fff2d7"))))
         (row (height 'fill) (gap 20) (left-pane) (right-pane))
-        (row (align 'center) (label "Tab   Next      Up / Down   Focus      Left / Right   Adjust      Enter   Select" 14 'muted)
-             (space) (label "Esc   Back" 14 'muted)))
+        ;; The keyboard badge in Controls always shows the key you can edit.
+        ;; These prompts follow the last device used and the new shortcut.
+        (row (align 'center) (gap 18)
+          (action-prompt commands 'next "Next" (theme))
+          (label (if (eq? (action-device commands) 'gamepad)
+                     "Stick or D-pad    Focus / Adjust" "Up / Down    Focus      Left / Right    Adjust") 14 'muted)
+          (action-prompt commands 'accept "Select" (theme))
+          (and (not dialog) (action-prompt commands 'preview "Preview" (theme)))
+          (space) (action-prompt commands 'back "Back" (theme))))
       (and dialog (dialog-view)))))
 
-;; Choose the first gamepad present at startup. Tests can feed the same
-;; symbolic button names through send-input! without a physical device.
-(define (controller)
-  (let ((pads (call-method (call-method InputDeviceManager 'get-global-ptr)
-                'get-devices (attribute-ref (attribute-ref InputDevice 'DeviceClass) 'gamepad))))
-    (and (positive? (len pads))
-         (panda-gamepad-reader (getitem pads 0)
-           (map (lambda (name handle) (list name (call-method GamepadButton handle)))
-                '(south east north up down left right)
-                '(face-a face-b face-y dpad-up dpad-down dpad-left dpad-right))
-           '() .15))))
 (define (landscapes)
   (let ((full (skyline)) (source (PNMImage)))
     (call-method full 'store source)
@@ -194,8 +189,9 @@
   (define out (application-output app))
   (set! skies (landscapes))
   (set! view (mount-ui! app settings-screen 1070 860))
+  (bind! scene reduce? (lambda (reduced?) (set-ui-motion! view (not reduced?))))
   (set-active-contexts! commands '(ui pointer shortcuts))
-  (attach-action-input! app commands (and (not checking?) (controller)))
+  (attach-action-input! app commands (and (not (or checking? smoke?)) (navigation-gamepad)))
   (set! input (attach-controls! app view main commands
                  (lambda () (if dialog (close-dialog!) (request-stop! app)))))
   (on-dispose! scene (on-action! commands 'preview

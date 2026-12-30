@@ -9,11 +9,12 @@ only on request.
 - Use **Tab** or **Up / Down** for focus and **Left / Right** to adjust.
   **Enter** or **Space** activates a control. **Esc** cancels a selection,
   closes a dialog or exits the example.
-- The first gamepad connected at launch uses its directional pad, south
-  button for accept, east for back and north for audio preview.
+- Connect a gamepad at any time. Use its left stick or D-pad, south
+  button for accept, east for back and north for audio preview. The
+  [footer prompts](actions.md#adaptive-prompts) follow the device and shortcut.
 - The theme list shows three entries at a time. Use the wheel or arrows
   to reach the fourth. High contrast overrides the palette. Reduce motion
-  disables the standard control color transitions.
+  disables control color transitions and [motion on the Settings view](layout.md#reduced-motion).
 - Landscape detail changes the banner's texture resolution. Window size
   requests a desktop resize. Changes last for this session only.
 - Change shortcut captures the next logical keyboard key for preview.
@@ -113,6 +114,99 @@ the system tools are unavailable. To supply a host clipboard, call
 `(set-control-clipboard! group read-string write-string!)`. The reader
 takes no arguments. Only explicit clipboard commands access it.
 
+### On-screen keyboard
+
+Run `make compendium` and press **Menu** on an Xbox controller to search.
+Move with the left stick or D-pad. Hold a direction to repeat. **A** types
+the selected key, **X** deletes the previous character, **Y** toggles Shift
+and **RB** inserts a space. **LB** cycles through **ABC**, **#+=** and
+**Finds**. **Menu** accepts the search and **B** restores the original
+query. Try typing **bow** and watch the matching cards change.
+
+![The controller keyboard showing a search for bow](assets/compendium-keyboard.png)
+
+With `attach-controls!`, pressing the controller's accept button on a
+focused `text-field` or `text-area` opens the keyboard automatically. The
+same behavior applies inside an overlay. Choose **Done** to submit,
+**Cancel** to undo the session, or **Return** for a new line in a text
+area. The **Left** and **Right** keys move the caret. Horizontal navigation
+wraps within a row. Vertical navigation finds the nearest key in the
+next row, wrapping at the top and bottom.
+
+The keyboard edits the live field. Limits, validation and grapheme
+boundaries work just as they do with desktop input. A physical keyboard
+can take over mid-edit, and a pointer can click the on-screen keys.
+Opening and closing the keyboard stop directional repeat. Disabling the
+field or retiring its group also dismisses the keys.
+
+#### Keyboard pages
+
+The built-in **ABC** and **#+=** pages cover all 95 printable ASCII
+characters, including space. Press **LB** or select the key at the lower
+left, labeled with the next page's name. Each page remembers its focused
+key and Shift state for the current edit. Switching pages stops held
+navigation and preserves the caret, selection and undo history.
+
+![The symbols page with the slash key selected](assets/compendium-symbols.png)
+
+Compendium adds a **Finds** page. Press **LB** twice from **ABC** and
+select **Reed Bow** to insert the whole name. You can keep editing it.
+
+![Compendium's custom keyboard with Reed Bow selected](assets/compendium-finds.png)
+
+For a different palette or key layout, import `(bamboo keyboard)`.
+Here `channel` is the result of `attach-controls!`. Each string is a
+row of graphemes. Shift uppercases it by default. A second string can
+supply an explicit shifted row with the same number of keys.
+
+```scheme
+(define board (control-screen-keyboard channel))
+(set-keyboard-theme! board paper-theme)
+(set-keyboard-rows! board '("abcdef" "ghijkl" ("123456" "!@#$%&")))
+```
+
+`set-keyboard-rows!` gives the keyboard a single page and hides the switch.
+Use `set-keyboard-pages!` between edits to replace the full sequence or
+extend the defaults. Each edit starts on the first page.
+
+```scheme
+(define scheme-page
+  (keyboard-page "Scheme" '("()[]{}" "'`,@#;" "+-*/=<>" "!?%&|~")))
+
+(define commands
+  (keyboard-page "Commands"
+    (list (keyboard-key "Help" "(help)")
+          (keyboard-key "Load" "(load \"\")")
+          (keyboard-key "True" "#t"))))
+
+(set-keyboard-pages! board
+  (append (default-keyboard-pages) (list scheme-page commands)))
+```
+
+`keyboard-key` takes a short display label and literal text. Pressing it
+inserts the text at the caret or replaces the selection in one undo step.
+Length limits and validation apply to the complete edit. The keyboard
+never evaluates or submits the text. A flat list of labeled keys forms
+one row. To mix rows, put each list of keys alongside the string rows.
+
+`(screen-keyboard-page board)` returns the current page name or `#f` when
+closed. Use `screen-keyboard-shiftable?` to show Shift hints only on
+pages with alternate characters. The default control bindings map
+`keyboard-page` to the left shoulder. Existing maps can omit this action.
+
+For a custom action map like Compendium's,
+create `(make-screen-keyboard app inputs)` once. An optional third argument
+is a zero-argument footer builder. Call `(open-screen-keyboard! board group)`
+on controller activation. Route actions through
+`(screen-keyboard-command! board command)` before other menus. It consumes
+all commands while the keyboard is visible. Use the normal control commands
+for directions, accept and back. Additional commands include `page`, `shift`,
+`space`, `backspace`, `cursor-left`, `cursor-right`, `newline` and `submit`.
+Keep the existing text receiver connected to the field. Pass output pixels
+to `(screen-keyboard-pointer! board event x y)` before underlying pointer
+handlers. The view mounts on first use and belongs to the scene.
+See `keyboard-hints`, `command!` and `point!` in [Compendium](https://github.com/vidjuheffex/ocotillo-bamboo/blob/main/demos/compendium.scm).
+
 ### Platform keyboards
 
 A game can supply a platform keyboard when a controller activates a
@@ -132,7 +226,9 @@ Install the provider on a group that should use it for **accept**, whether
 triggered by a controller or another binding. A pointer click or
 `(begin-text! group 'search)` starts inline editing directly.
 The provider returns a zero-argument dismissal procedure for a pending
-keyboard or `#f` for inline fallback. Call `(finish! "Pip")` to submit or
+keyboard or `#f` to decline. With `attach-controls!`, a declined controller
+request opens Bamboo's on-screen keyboard. Desktop activation falls back
+to inline editing. Call `(finish! "Pip")` to submit or
 `(finish! #f)` to cancel, on the scene thread. Synchronous completion
 also works. The same length and validation rules apply. Invalid results
 leave the inline editor available. Set the provider to `#f` to remove it.
@@ -140,8 +236,9 @@ leave the inline editor available. Set the provider to `#f` to remove it.
 Losing window focus preserves a pending keyboard. Switching groups,
 disabling the field or closing its scope retires the request before
 calling the dismissal procedure. Duplicate or late results are ignored.
-`control-keyboard-active?` reports a pending request. Bamboo ships the
-provider interface. Each platform needs its own implementation.
+`control-keyboard-active?` reports a pending platform request.
+`screen-keyboard-open?` reports whether Bamboo's own keys are visible.
+Each platform needs its own provider for native keyboard support.
 
 ### Custom editing hosts
 
@@ -169,7 +266,8 @@ it. See [action maps](actions.md) for gamepad readers and rebinding.
 the previous group when done. Switch application shortcuts separately.
 `detach-controls!` removes the channel's handlers early.
 
-Hold an arrow or D-pad direction to repeat after 350 ms, then every
+Hold an arrow, D-pad direction or [left stick](actions.md#menu-navigation)
+to repeat after 350 ms, then every
 120 ms. Tab, accept and back fire once. To customize the timing, register
 [action repeat](actions.md#hold-to-repeat) on the four direction actions
 before connecting the controls. Changing groups or opening or closing an

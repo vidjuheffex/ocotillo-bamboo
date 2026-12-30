@@ -201,6 +201,96 @@ The adapter handles focus loss and releases its subscriptions when the
 scene closes. Call `(detach)` for early removal. A map can have one adapter
 at a time.
 
+### Menu navigation
+
+Pass `(navigation-gamepad)` as the third argument to include a controller.
+This example uses the standard bindings from `(bamboo controls)`. The
+[controls channel](controls.md#input-and-focus) handles directional repeat
+for you. On a custom map, register [repeat](#hold-to-repeat) yourself.
+
+```scheme
+(define inputs (make-action-map control-bindings (list control-context)))
+(set-active-contexts! inputs '(ui))
+(define detach (attach-action-input! app inputs (navigation-gamepad)))
+```
+
+Bamboo checks [Panda's device manager](https://docs.panda3d.org/1.10/python/reference/panda3d.core.InputDeviceManager)
+on the first frame and listens for connections. The first available pad
+stays active until it disconnects. Losing it cancels its holds and repeats
+before another pad takes over. Pass a zero-argument procedure to
+`navigation-gamepad` to choose a connected Panda device yourself. Return
+`#f` when none is available.
+
+Use these names with `gamepad-button` in your own bindings.
+
+| Control | Names |
+| --- | --- |
+| Left stick | `stick-up`, `stick-down`, `stick-left`, `stick-right` |
+| D-pad | `up`, `down`, `left`, `right` |
+| Face buttons by position | `south`, `east`, `north`, `west` |
+| Shoulders and Start | `lshoulder`, `rshoulder`, `start` |
+
+On macOS, Bamboo recognizes the Xbox Wireless Controller Bluetooth layout
+with 20 button slots and no reported right X axis. It reads the physical
+face buttons, bumpers, Menu and D-pad from that layout. Other layouts
+continue to use Panda's button names.
+
+For example, `(up (key arrow_up) (gamepad-button up) (gamepad-button stick-up))`
+lets any of three inputs hold the same action. Releasing one leaves the
+others down.
+
+Custom hosts can feed both left-stick axes together. Each axis runs from
+−1 to 1, with positive values pointing right and up. After connection or
+focus loss, center the stick to arm it.
+
+```scheme
+(set-stick-thresholds! inputs .55 .35 .15)  ; defaults
+(send-stick! inputs 0 0)
+(send-stick! inputs .8 .2)                 ; right
+(send-stick! inputs .7 .75)                ; still right near the diagonal
+(send-stick! inputs .3 .9)                 ; release right, press up
+(send-stick! inputs 0 0)                   ; release up
+```
+
+The strongest axis engages at 0.55. An exact tie at engagement favors
+vertical movement. The current direction stays active above 0.35 until
+another direction reaches the engage threshold and leads by more than
+0.15. This keeps small movements near a diagonal from restarting repeat.
+
+### Adaptive prompts
+
+Import `(bamboo prompts)` and build the hints inside a mounted UI. Try
+`make compendium` and switch between the arrow keys and left stick. The
+bright dot marks the face button's position. In `make settings`, change
+the sound preview shortcut and watch its keycap update.
+
+![Compendium with controller prompts for actions, filtering, sorting and back](assets/compendium-gamepad.png)
+
+```scheme
+(define (footer w h)
+  (row (gap 18)
+    (action-prompt inputs 'accept "Equip")
+    (action-prompt inputs 'back "Back")))
+```
+
+`action-prompt` accepts an optional fourth argument, a control theme.
+It defaults to `night-theme`. Use `action-label` for plain text or
+`prompt-binding` for the binding data to draw your own icons. Both take
+the map and action ID. Use `binding-label` to format a specific binding.
+
+`(action-device inputs)` starts at `keyboard`. Bound presses, capture and
+handled text input switch the prompts. Raw gamepad axes must reach 0.5
+in magnitude to count. Repeats and releases leave the device unchanged.
+Disconnecting the active device restores keyboard hints.
+
+The first binding for the device wins. Keyboard and pointer can fall back
+to each other. A missing binding returns `#f`, which layouts omit. The
+view chooses which actions to show in each context. Reading prompts also
+tracks binding edits, including resets, without adding input changes to
+the application's undo history.
+
+### Custom readers
+
 For one connected Panda gamepad, supply a reader as the optional third
 argument. Each row pairs the symbol used by the map with a native button
 handle or axis enum. The last argument to `panda-gamepad-reader` is a

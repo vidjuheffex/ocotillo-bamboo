@@ -22,7 +22,25 @@
                         (hash-table-set! live obj slot)
                         (set! pool (cons slot pool)))))
                 previous))
-    (cons live pool)))
+    (cons live (list->vector pool))))
+
+;; Slots are in ascending paint order. A moved or specially styled card
+;; can leave a hole. Save skipped slots for later gaps. If the gap comes
+;; first, borrow from the far end to keep the following cells aligned.
+(define (make-slot-picker pool)
+  (let ((first 0) (end (vector-length pool)) (skipped '()))
+    (lambda (order)
+      (let advance ()
+        (when (and (< first end) (< (card-order (vector-ref pool first)) order))
+          (set! skipped (cons (vector-ref pool first) skipped))
+          (set! first (+ first 1))
+          (advance)))
+      (cond ((and (< first end) (= (card-order (vector-ref pool first)) order))
+             (set! first (+ first 1)) (vector-ref pool (- first 1)))
+            ((pair? skipped)
+             (let ((slot (car skipped))) (set! skipped (cdr skipped)) slot))
+            ((< first end) (set! end (- end 1)) (vector-ref pool end))
+            (else #f)))))
 
 ;; Stack labels can change width and move as their text changes. Icons
 ;; have no intrinsic size, so their rectangle follows their shared style.
@@ -36,9 +54,18 @@
                       (cons (label-rect r size #f) (cdr paint)) #f))
              (entry path parent (list 'surface (property obj 'texture) #f #f) paint #f)))))
 
-;; When another card occupies the same cell, keep its decorative draws
-;; and material settings. Check every shared style and build the entire
-;; draw list before staging any edits. Missing or hidden leaves and
+;; When another card occupies an equally sized cell, keep its decorative
+;; draws in their original coordinates. Snap new labels in screen space,
+;; then subtract the translation that the parent will supply.
+(define (local-labels base rect label-rect)
+  (let ((dx (- (car base) (car rect))) (dy (- (cadr base) (cadr rect))))
+    (if (and (zero? dx) (zero? dy)) label-rect
+        (lambda (bounds size bold?)
+          (let ((r (label-rect bounds size bold?)))
+            (cons (+ (car r) dx) (cons (+ (cadr r) dy) (cddr r))))))))
+
+;; Check every shared style and build the entire draw list before
+;; staging any edits. Missing or hidden leaves and
 ;; changes of kind fall back to ordinary painting.
 (define (replacement-draws slot p id parent label-rect)
   (define before (property (card-object slot) 'card-leaves))

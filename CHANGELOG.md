@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+- Speed up Compendium sorting and category changes. Virtual grids reuse
+  equal-sized cards across different offsets and partial reorders. Fixed
+  labels cache their natural sizes separately from layout measurements.
+  Both Compendium benchmarks now check repaint counts and exercise mixed
+  sort and category changes.
+- Add interruptible springs and easing curves for layout and color,
+  keyed entry and exit transitions, and shared elements across mounted
+  views. Press **V** or choose **Inspect** in Compendium to try them.
+  Use `set-ui-motion!` to disable animations and smooth scrolling per view.
+- Cycle on-screen keyboard pages with **LB**. The default layout covers
+  printable ASCII. Use `keyboard-page` and `keyboard-key` for custom rows
+  and whole-string insertions. Try the **Finds** page in Compendium.
+- Add an on-screen keyboard for controller activation of text fields and
+  text areas. It supports custom rows, Shift, pointer input and live
+  validation. A host keyboard gets first choice. Try **Menu** in Compendium.
+- Correct the Xbox Bluetooth face buttons, bumpers, Menu and D-pad on
+  macOS. In Compendium, **X** opens actions, **Y** sorts and **RB** toggles info.
+- Add `navigation-gamepad` for hotplug, left-stick navigation and D-pad
+  input. Use `send-stick!` and `set-stick-thresholds!` to simulate or tune
+  direction changes and held repeat.
+- Add `(bamboo prompts)` for reactive shortcuts and face-button diagrams.
+  Try switching devices in Compendium or rebinding Preview in Settings.
 - Add bound `text-field` and `text-area` controls with grapheme-aware
   selection, undo and redo, clipboard commands, IME preview and validation.
   Hosts can supply an asynchronous platform keyboard through `set-control-keyboard!`.

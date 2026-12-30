@@ -1,5 +1,5 @@
 (import (scheme base) (scheme process-context) (srfi 64)
-        (ocotillo python) (only weakref ref) (only gc disable enable isenabled)
+        (ocotillo python) (only operator eq) (only weakref ref) (only gc disable enable isenabled)
         (only panda3d.core loadPrcFileData PNMImage)
         (bamboo controls) (bamboo control-input) (bamboo actions) (reactive)
         (only (bamboo texture) make-texture)
@@ -276,6 +276,39 @@
 (ui-scroll! view 'tiles 0)
 (frame 0.)
 (test-equal "return recreates the missing label" 2 (call-method (ui-node view 0) 'get-num-children))
+;; A sort or reveal often replaces a whole page at a different offset.
+;; One parent translation should move the decorative draws in the cell.
+(ui-scroll! view 'tiles 270)
+(frame 0.)
+(test-approximate "recycle at a shifted origin with one parent translation"
+  30. (call-method (call-method (ui-node view 2) 'get-pos) 'length) .001)
+(test-assert "shifted source leaves the right icon and hit in its place"
+  (and (< (red) .1) (= 2 (ui-hit view 110 60)) (= 3 (ui-hit view 110 100))))
+(ui-scroll! view 'tiles 0)
+(frame 0.)
+(test-assert "another replacement does not accumulate the translation"
+  (and (> (red) .9) (= start-x (label-x 0)) (= 0 (ui-hit view 110 60))))
+(close-ui! view)
+
+;; A retained card crosses two new cells. The second cell can keep its
+;; native draws in their existing bins despite the gap in the pool.
+(define reordered '#(0 1 2 3))
+(set! view (mount-ui-sync! app
+  (lambda (w h)
+    (virtual-grid reordered values tile (item-version tile-version)
+      (key 'mixed) (item-height 60) (overscan 0)))))
+(frame 0.)
+(define kept (ui-node view 2))
+(define (image-of id) (call-method (call-method (ui-node view id) 'get-child 0) 'node))
+(define second-image (image-of 1))
+(set! reordered '#(2 6 7 8))
+(invalidate-ui! view)
+(frame 0.)
+(test-assert "partial sort retains identity" (eq? kept (ui-node view 2)))
+(test-assert "a gap preserves aligned recycling" (eq second-image (image-of 6)))
+(test-equal "new cell has its own hit" 8 (ui-hit view 110 210))
+(test-equal "reordered draws retain their bin" 6
+  (call-method (call-method (ui-node view 8) 'get-child 0) 'get-bin-draw-order))
 (close-ui! view)
 
 ;; Keep a weak reference to a version owned only by the first card.

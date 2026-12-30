@@ -1,27 +1,77 @@
 ;; Input routing is independent of Panda and of the application's frame rate.
 (define-library (bamboo actions)
-  (export make-action-map action-map? set-active-contexts! action-down? action-value
+  (export make-action-map action-map? action-defined? set-active-contexts! action-down? action-value
+          action-device send-stick! set-stick-thresholds!
           on-action! send-input! release-input! disconnect-input! on-text-input! send-text!
           action-repeat! action-repeat? cancel-action-repeats! advance-actions!
           repeat-delay repeat-interval accelerate-to
           capture-binding! binding-conflicts action-bindings replace-bindings!
           binding-overrides load-binding-overrides!)
   (import (scheme base) (scheme case-lambda) (scheme inexact) (only (scheme cxr) caddr)
+          (only (reactive) define-reactive make-history current-history forget-history batch)
           (only (srfi 1) filter find every any last drop-right delete-duplicates))
   (begin
     (define-record-type <actions>
-      (new-map defaults contexts overlaps active overrides held listeners capture queue repeats text) action-map?
+      (new-map defaults contexts overlaps active overrides held listeners capture queue repeats text device stick) action-map?
+      (device device-cell) (stick stick-of)
       (text text-handlers set-text-handlers!)
       (defaults defaults-of)
       (contexts contexts-of)
       (overlaps overlaps-of)
       (active active-of set-active!)
-      (overrides overrides-of set-overrides!)
+      (overrides override-cell)
       (held held-of set-held!)
       (listeners listeners-of set-listeners!)
       (capture capture-of set-capture!)
       (queue queue-of set-queue!)
       (repeats repeats-of set-repeats!))
+
+    ;; Prompts read live bindings and device changes without adding input
+    ;; events to the application's undo history.
+    (define (input-cell initial)
+      (let ((history (make-history)))
+        (parameterize ((current-history history))
+          (define-reactive state initial)
+          (case-lambda (() state) ((next) (batch (set! state next) (forget-history history)))))))
+    (define (overrides-of m) ((override-cell m)))
+    ;;> Return the last device used for an action, capture or text entry.
+    (define (action-device m) ((device-cell m)))
+    (define (use-device! m device)
+      (unless (eq? (action-device m) device) ((device-cell m) device)))
+
+    ;; A navigation stick emits digital edges independent of the D-pad.
+    ;; Samples arrive in pairs so a diagonal never publishes two presses.
+    (define-record-type <stick>
+      (stick engage release margin direction) stick?
+      (engage engage set-engage!) (release release set-release!)
+      (margin margin set-margin!) (direction direction set-direction!))
+    ;;> Set the engage threshold, release threshold and margin for a turn.
+    (define (set-stick-thresholds! m enter leave advantage)
+      (unless (and (real? enter) (real? leave) (real? advantage)
+                   (<= 0 leave) (< leave enter) (<= enter 1) (<= 0 advantage 1))
+        (error "expected 0 <= release < engage <= 1 and a turn margin in [0,1]"))
+      (let ((s (stick-of m)))
+        (set-engage! s enter) (set-release! s leave) (set-margin! s advantage)))
+    ;;> Sample both normalized axes together. Positive Y points up.
+    (define (send-stick! m x y)
+      (unless (and (real? x) (real? y) (<= -1 x 1) (<= -1 y 1))
+        (error "expected normalized stick axes" x y))
+      (let* ((s (stick-of m)) (old (direction s)) (size (max (abs x) (abs y)))
+             (strength (case old ((stick-right) x) ((stick-left) (- x))
+                         ((stick-up) y) ((stick-down) (- y)) (else 0)))
+             (next (cond ((<= size (release s)) #f)
+                         ((eq? old 'blocked) 'blocked)
+                         ((and (> strength (release s))
+                               (or (< size (engage s)) (<= (- size strength) (margin s)))) old)
+                         ((< size (engage s)) #f)
+                         ((> (abs x) (abs y)) (if (> x 0) 'stick-right 'stick-left))
+                         (else (if (> y 0) 'stick-up 'stick-down)))))
+        (unless (eq? old next)
+          (set-direction! s next)
+          (when (and old (not (eq? old 'blocked)))
+            (send-input! m (list 'gamepad-button old) #f))
+          (when (and next (eq? next (direction s)))
+            (send-input! m (list 'gamepad-button next) #t)))))
 
     ;; A source remains down even if its route is canceled. Only its own
     ;; release can rearm it. This prevents a held key from reaching a new page.
@@ -40,8 +90,10 @@
         ((chord) (device-of (last b)))))
     (define (check-device d)
       (unless (memq d devices) (error "unknown input device" d)))
+    ;;> Test whether a map declares an action, even if currently unbound.
+    (define (action-defined? m id) (and (assq id (defaults-of m)) #t))
     (define (check-action m id)
-      (unless (assq id (defaults-of m)) (error "unknown action" id)))
+      (unless (action-defined? m id) (error "unknown action" id)))
     (define (unique? xs) (equal? xs (delete-duplicates xs)))
     (define (copy-data x)
       (if (pair? x) (cons (copy-data (car x)) (copy-data (cdr x))) x))
@@ -126,7 +178,8 @@
                                                   (every (lambda (id) (assq id contexts)) p))) overlaps))))
            (error "invalid action map"))
          (let ((m (new-map (copy-data defaults) (copy-data contexts) (copy-data overlaps)
-                           '() '() '() '() #f #f '() '())))
+                           '() (input-cell '()) '() '() #f #f '() '()
+                           (input-cell 'keyboard) (stick .55 .35 .15 'blocked))))
            (validate-layout m '())
            m))))
 
@@ -311,7 +364,8 @@
                        (or (> (string-length data) 1)
                            (let ((code (char->integer (string-ref data 0))))
                              (and (>= code 32) (not (= code 127)))))))
-              (deliver-text! m event data)))
+              (deliver-text! m event data)
+              (begin (use-device! m 'keyboard) #t)))
         ((repeat-key) (key-event! m event data))
         (else (error "unknown text input event" event))))
     (define (modifier-down? m key)
@@ -372,7 +426,13 @@
              (capturing? (and request (eq? (capture-device request) (device-of source))))
              (rest (if old (filter (lambda (p) (not (eq? old p))) (held-of m)) (held-of m))))
         (define (keep! route)
-          (publish! m (cons (press (copy-data source) amount route) rest) 'release))
+          (define held (cons (press (copy-data source) amount route) rest))
+          (if (or (eq? route 'captured)
+                  (and (pair? route)
+                       (or (not (eq? (car source) 'gamepad-axis))
+                           (and (>= amount .5) (or (not old) (< (amount-of old) .5))))))
+              (batch (use-device! m (device-of source)) (publish! m held 'release))
+              (publish! m held 'release)))
         (cond
           ((and old (not (and capturing? (eq? (route-of old) (capture-token request)))))
            (unless (= amount (amount-of old)) (keep! (route-of old))))
@@ -393,6 +453,7 @@
                   ((key) (key-event! m 'key (cadr source)))
                   ((physical-key) (deliver-text! m 'raw (cadr source)))
                   (else #f)))
+           (use-device! m 'keyboard)
            (keep! 'blocked))
           ;; Some keyboards report the raw and translated key in either
           ;; order. Keep the second stream out of play until key-up.
@@ -424,11 +485,20 @@
     (define (release-input! m)
       (deliver-text! m 'blur #f)
       (set-capture! m #f)
-      (publish! m (map (lambda (p) (press (source-of p) (amount-of p) 'blocked)) (held-of m)) 'cancel))
+      (let* ((old (direction (stick-of m)))
+             (button (and old (not (eq? old 'blocked)) (list 'gamepad-button old))))
+        (set-direction! (stick-of m) 'blocked)
+        ;; The stick's own neutral latch replaces its synthetic held button.
+        (publish! m (map (lambda (p) (press (source-of p) (amount-of p) 'blocked))
+                         (filter (lambda (p) (not (equal? (source-of p) button)))
+                                 (held-of m))) 'cancel)))
     (define (disconnect-input! m device)
       (check-device device)
       (when (and (capture-of m) (eq? device (capture-device (capture-of m)))) (set-capture! m #f))
-      (publish! m (filter (lambda (p) (not (eq? device (device-of (source-of p))))) (held-of m)) 'cancel))
+      (batch
+        (when (eq? device 'gamepad) (set-direction! (stick-of m) 'blocked))
+        (when (eq? device (action-device m)) (use-device! m 'keyboard))
+        (publish! m (filter (lambda (p) (not (eq? device (device-of (source-of p))))) (held-of m)) 'cancel)))
 
     (define (edit-key row) (list (car row) (cadr row)))
     (define (commit! m changes reset?)
@@ -444,12 +514,13 @@
              (next (append (if reset? '() (filter (lambda (e) (not (member (edit-key e) keys))) old))
                            (copy-data changes))))
         (validate-layout m next)
-        (set-overrides! m next)
-        (cancel-where! m
-          (lambda (p)
-            (let ((r (route-of p)))
-              (and (pair? r)
-                   (not (member (caddr r) (effective m next (cadr r) (device-of (source-of p)))))))))))
+        (batch
+          ((override-cell m) next)
+          (cancel-where! m
+            (lambda (p)
+              (let ((r (route-of p)))
+                (and (pair? r)
+                     (not (member (caddr r) (effective m next (cadr r) (device-of (source-of p))))))))))))
 
     ;;> Validate and apply a whole set of (action device binding ...) rows.
     (define (replace-bindings! m changes) (commit! m changes #f))

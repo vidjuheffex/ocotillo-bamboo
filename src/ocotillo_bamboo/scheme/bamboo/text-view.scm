@@ -1,6 +1,6 @@
 ;; Lay out a line as a single shaped run. Measure prefixes with the same
 ;; font as the view to position the caret and the selection behind it.
-(define (editor-lines g c value ink muted accent selection-color)
+(define (editor-lines g c value ink muted accent selection-color . rows)
   (define active? (and (eq? (control-editing g) (control-id c))
                        (not (control-keyboard-active? g))))
   (define range (and active? (control-selection g)))
@@ -43,7 +43,7 @@
                (pos (if (< end caret) (+ at 1) at)))
           (if (< end (string-length s))
               (loop (+ end 1) (+ end 1) next pos)
-              (let* ((n (control-rows c)) (top (max 0 (- (+ 1 pos) n)))
+              (let* ((n (if (pair? rows) (car rows) (control-rows c))) (top (max 0 (- (+ 1 pos) n)))
                      (visible (drop (reverse next) top)))
                 (column (clip #t) (justify 'center)
                   (map (lambda (r) (line (car r) (cdr r)))

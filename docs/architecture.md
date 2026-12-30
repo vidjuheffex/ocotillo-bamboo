@@ -134,7 +134,9 @@ errors immediately.
 The Scheme core validates context combinations and binding edits before
 publishing transitions. It imports no Panda modules. The optional adapter
 owns one input listener per map and a scene-scoped controller poll.
-Applications choose verbs, defaults, device discovery and storage.
+Applications choose verbs, defaults and storage. They can use the adapter's
+single-gamepad discovery or supply a reader. Prompt views track device
+and binding changes through Reactive.
 
 ### Future work
 

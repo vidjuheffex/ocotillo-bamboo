@@ -29,7 +29,7 @@
                              (property obj 'item-height) (property obj 'scroll-page)))
                          (prior (goal prior))
                          (else old))))
-           (diff (if (and prior (smooth? prior)) (* (- old dest) (exp (* -19. dt))) 0))
+           (diff (if (and prior (ui-motion? ui) (smooth? prior)) (* (- old dest) (exp (* -19. dt))) 0))
            (active? (> (abs diff) .25))
            (pos (if active? (+ dest diff) dest)))
       (when (lookup next id) (error "duplicate viewport key" id))

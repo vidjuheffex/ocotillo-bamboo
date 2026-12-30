@@ -308,7 +308,7 @@
   (set! icons (relic-art))
   (set! view (mount-ui! app screen 860 756))
   (set-active-contexts! inputs '(ui pointer debug))
-  (attach-action-input! app inputs)
+  (attach-action-input! app inputs (and (not (or checking? smoke?)) (navigation-gamepad)))
   ;; Ignore the physical mouse during an offscreen run. check! supplies
   ;; its own pointer events at the centers of the current hit targets.
   (attach-controls! app view group inputs (lambda () (request-stop! app))

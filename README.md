@@ -35,6 +35,16 @@ start with **`make embertrail`**.
 | `make glaze` | [Glazed bowl](demos/glaze.scm) | Render the patterned bowl to `dist/glaze.png` with OpenGL. |
 | `make showcase` | [Riverbank](demos/showcase.scm) | Orbit with **A/D**, zoom with **W/S** and enter `(help)` in the terminal REPL. |
 
+Plug in a gamepad while Compendium, Settings or Embertrail is running.
+Try the left stick or D-pad. Compendium and Settings show
+[prompts](docs/actions.md#adaptive-prompts) for the device you use.
+In Compendium, press **Menu** to [type with a controller](docs/controls.md#on-screen-keyboard)
+and press it again to return to your matches. **LB** cycles through letters,
+symbols and whole search terms on the **Finds** page. Select a card and
+press **V** or choose **X → Inspect** to [see the artwork move into the
+inspection panel](docs/layout.md#shared-elements). Try closing it mid-flight
+with **Esc** or **B**, then compare with **Reduce motion** enabled.
+
 Typography, the glazed bowl and the riverbank require desktop OpenGL 3.2 or later.
 The [riverbank showcase](docs/showcase.md) also needs macOS or Linux, Python 3.14
 and a Walk West checkout at `../walk-west`. For another location, run

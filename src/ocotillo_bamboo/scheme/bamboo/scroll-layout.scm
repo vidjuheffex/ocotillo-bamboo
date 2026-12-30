@@ -63,11 +63,16 @@
 
 ;; Nested keys and clips participate in scene-wide ordering and input.
 ;; Let the normal traversal handle them and any custom arrangers.
+;; A recycled card's parent owns its scroll translation. Leave keyed
+;; presence effects on the ordinary path, where the parent can animate.
+(define (recyclable-card? obj)
+  (not (or (property obj 'transition-enter) (property obj 'transition-exit)
+           (property obj 'shared-element))))
 (define (simple-card? root)
   (let visit ((obj root))
     (and (or (eq? obj root) (not (property obj 'key)))
          (not (property obj 'clip))
-         (zero? (property obj 'transition-color 0))
+         (zero? (motion-duration (property obj 'transition-color 0)))
          (not (memq (flow-kind obj) '(custom responsive)))
          (every visit (flow-children obj)))))
 
@@ -119,7 +124,7 @@
     (if ((car part) child) part (compile-child child)))
   (lambda (flow x y stamp)
     (and (eq? 'stack (flow-kind flow)) (not (property flow 'clip))
-         (zero? (property flow 'transition-color 0))
+         (zero? (motion-duration (property flow 'transition-color 0)))
          (let* ((kids (flow-children flow))
                 (plan (if (and previous (= (length kids) (length previous)))
                           (map reuse-child previous kids)
@@ -165,12 +170,13 @@
             (move-card last left top)
             (let ((card (render item)))
               (unless (and id (flow-object? card)) (error "invalid virtual item" i))
-              (let ((flow (cascade (with-properties card (list (cons 'key id))) defaults)))
-                (or (and stamp (not last) (stack-place flow left top stamp))
+              (let* ((flow (cascade (with-properties card (list (cons 'key id))) defaults))
+                     (retain? (and stamp (recyclable-card? flow))))
+                (or (and retain? (not last) (stack-place flow left top stamp))
                     ;; A new version may only change paint. Let the
                     ;; ordinary geometry comparison reuse its children.
                     (let ((p (place flow left top cw ch last)))
-                      (if (and stamp (simple-card? flow))
+                      (if (and retain? (simple-card? flow))
                           (placed (with-properties (placement-object p) (list (cons 'card-version stamp)))
                                   (placement-rect p) (placement-children p))
                           p))))))))

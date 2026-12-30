@@ -235,13 +235,16 @@ child in source order. The parent handles padding and scrolling.
 Run **`make compendium`** and watch the mounted card count as you drag
 the thumb. Press **End** to jump to entry 10,000, then **S** to sort by
 power while keeping that item selected. **Tab** cycles categories.
-Hold an arrow or D-pad direction to accelerate through rows or cards.
+Hold an arrow, D-pad direction or left stick to accelerate through rows
+or cards. The [footer prompts](actions.md#adaptive-prompts) change as
+you switch devices.
 Use **Page Up** and **Page Down** to move a
 page, and **Esc** to close. On a gamepad the south button changes category,
 the north button sorts and the east button steps back or closes the demo.
 
 Click [Search](controls.md#editing-text), press **/** or **F3**, or use
-gamepad **Start** to edit a name or serial filter. Try **Reed Bow** or
+gamepad **Start** to open the [on-screen keyboard](controls.md#on-screen-keyboard).
+Press **Start** again to accept or **B** to cancel. Try **Reed Bow** or
 **#00002**. **Down** or **Enter** returns to the matches. **Esc** during
 editing restores the previous query. In the grid it clears an active
 filter before exiting. Recalling a pin clears a query that hides it.
@@ -251,9 +254,15 @@ Hover over a card or press **I** for a tooltip. Right-click or press
 Choose **Pin to journal**, move down from **Cancel** to **Pin find**
 and confirm. Press **P** or click the bookmark to recall the item
 from any category. The pin lasts until you close the demo.
-On a controller, use the right shoulder for info, west for actions
-and the left shoulder to recall. Inside a panel, the D-pad moves focus,
+On Xbox, **X** opens actions, **Y** sorts, **RB** toggles a quick info
+card and **LB** recalls the pin. **Menu** starts search.
+Inside a panel, the D-pad or stick moves focus,
 south or west activates and east steps back.
+
+Press **V** or choose **Inspect** from item actions (**X**, **Down**, **A**
+on Xbox). Watch the selected artwork [move into the panel](#shared-elements).
+Close it with **Esc** or **B** while it's still moving. Open it again,
+move up to **Reduce motion** and toggle it to compare.
 
 ![The compendium shows four columns of gear and field notes for the Ash Blade](assets/compendium.png)
 
@@ -358,8 +367,10 @@ Scrolling within the buffer leaves this history alone. Once a card
 has left both windows, the grid releases its saved layout and version.
 If you keep a snapshot from `ui-layout`, that snapshot still owns
 its placements and history.
-Cards with nested keys, clips, custom or responsive layouts, or color
-transitions use ordinary rendering.
+Cards with nested keys, clips, custom or responsive layouts, color
+transitions, entry or exit effects, or shared elements use ordinary
+rendering. Compendium gives only the selected card's artwork a nested
+key so the rest of the grid can still recycle its draws.
 
 ### Building new cards
 
@@ -387,10 +398,13 @@ measurement when the text, style and available width match, even if an
 adjacent icon changes size. Keep custom text measurers consistent within
 a layout pass.
 
-When a new card takes the same rectangle and draw order, Bamboo can
-reuse the old decoration and update just the labels and icons. Share
-the stack style as well as the child styles to enable this. The new
-item still gets its own keyed parent. If a left-aligned label has a
+When a new card takes an equally sized cell with the same clip and
+draw order, Bamboo can reuse the decoration and update just the labels
+and icons. The new keyed parent moves them together if the viewport
+offset changed. On a partial reorder, Bamboo matches available draws
+by paint order so one moved card needn't disturb the rest of the row.
+Share the stack style as well as the child styles to enable this.
+If a left-aligned label has a
 known height, giving it `(width 'fill)` lets layout skip measuring it.
 See the serial numbers in `demos/compendium.scm`.
 
@@ -407,10 +421,15 @@ takes what it can and passes any remaining distance to its ancestors.
 
 In `demos/compendium.scm`, `diagnostics` reads the grid's `scroll-start`
 and exclusive `scroll-end` indices. It sums the `nodes` counts from
-`ui-stats` across the book, field notes and grid. These mounts update
-independently, so scrolling leaves the field notes alone. The demo
-prepares both sort orders for each tab at startup. This trades some
-memory for quick switching in a collection that never changes. Run
+`ui-stats` across the book, toolbar, field notes and grid. The book
+arranges the static captions, meter tracks and tab positions.
+`remember-slots!` records their rectangles after each successful paint,
+including after a resize. The later mounts use `in-slots` to place the
+changing values in those rectangles. A sort can update the entry number
+while leaving the selected item's description and meters alone.
+
+The demo prepares both sort orders for each tab at startup. This trades
+some memory for quick switching in a collection that never changes. Run
 `make check-compendium` for the scripted tour or
 [`make benchmark-compendium`](benchmarks.md#compendium) to time it.
 
@@ -508,8 +527,11 @@ previous tree, reuses matching rectangles and updates individual native
 paths. Changing a color alone skips measurement and arrangement in the
 built-in layouts without responsive branches. Responsive selectors and
 custom arrangers run on each invalidation because they
-can read external state. Each view caches up to 512 text measurements
-in font units. A string that fits on one line can reuse its measurement
+can read external state. Each view caches up to 512 layout measurements
+in font units. A second cache holds up to 512 natural sizes found when
+checking fixed labels for wrapping during paint. This keeps a stream of
+unique serial numbers from evicting measurements for common titles.
+A string that fits on one line can reuse its measurement
 at another size or width. Wrapped text also depends on the line width
 in font units. Changing a label updates its text, scale and wrapping in
 place. Treat descriptions, keys and their strings as immutable between builds.
@@ -564,6 +586,77 @@ action, and the first placement serves as the focus origin. In
 projection maps each key to its focus ID or `#f` to skip it. Pass `#t`
 as the final argument to wrap at the edge.
 
+### Timing and interruptions
+
+The transition declarations in `(bamboo layout)` accept seconds or a
+timing value. A plain duration gives smooth movement and linear color
+changes. Use `tween` to choose a curve or `spring` to carry velocity
+through a change of direction.
+
+```scheme
+(box (key 'power) (width power-width) (height 8)
+     (background power-color)
+     (transition-layout (spring .36 .86))
+     (transition-color (tween .12 'ease-out)))
+```
+
+- `(tween seconds [curve])` accepts `'linear`, `'smooth` (default),
+  `'ease-in`, `'ease-out` and `'ease-in-out`.
+- `(spring seconds [damping])` settles exactly at the supplied time.
+  Damping defaults to 0.82. Try 0.65 for more bounce or 1 for critical
+  damping. Both arguments must be positive and damping can be at most 1.
+
+### Showing and hiding a group
+
+```scheme
+(and inspecting?
+     (column (key 'folio) (background "#152638") (padding 20)
+       (transition-enter (tween .22 'ease-out) 0 18 .97)
+       (transition-exit (tween .16 'ease-in) 0 12 .98)
+       (text "Inspection")))
+```
+
+Both declarations take `timing [dx dy [scale [opacity]]]`. The defaults
+are `0 0 1 0` for a fade in place. Here the panel starts 18 logical
+units below its destination at 97% size and zero opacity. Scaling is
+centered. The outermost animated group moves its whole subtree. Put
+independently moving pieces beside that group in a stack.
+
+Removing the group drops its hit targets and `ui-node` entries immediately.
+Bamboo draws a copy until the exit finishes. Show the same key again
+during the exit to reverse from its visible position and opacity.
+
+### Shared elements
+
+In `make compendium`, select a card and press **V**. The selected icon
+already has a key in the grid. In the higher overlay, give the enlarged
+icon its own key and point it at the grid's mounted view and source key.
+
+```scheme
+(box (key (list 'enlarged id)) (texture (icon id))
+     (offset 397 74) (width 224) (height 224)
+     (shared-element view (list 'art id) (spring .48 .8)))
+```
+
+![The bow moves from the selected card into the opening panel](assets/compendium-flight.png)
+
+Keep the source mounted on the same output. Bamboo hides it while
+the destination is present, preserving its space in the grid. The
+destination draws its own artwork and can travel outside the inherited
+clip. It samples the source rectangle on opening and again on closing,
+even when the views use different logical scales. A missing or already
+hidden source skips the trip. Use one destination per source.
+
+![The settled inspection panel with Reduce motion above Back to catalog](assets/compendium-inspect.png)
+
+### Reduced motion
+
+Call `(set-ui-motion! view #f)` from `(bamboo ui)` for each mount,
+including the overlay view. Layout changes, entry, exit, color changes
+and scrolling then snap into place. Running animations settle on the
+next frame. Read the setting with `(ui-motion? view)` and pass `#t` to
+restore motion for future changes.
+
 ## Inspect an update
 
 `(ui-outlines! view #t)` displays rectangles and the association list
@@ -571,7 +664,8 @@ returned by `(ui-stats view)`. The overlay itself is excluded from counts.
 
 | Counter | Meaning |
 | --- | --- |
-| moving | Currently active transitions |
+| moving | Live groups moving or entering, including shared elements |
+| exiting | Departing copies still visible after removal |
 | measured | Text measurement cache misses in the last successful build |
 | arranged | Flow objects whose child rectangles were recomputed |
 | created, removed | Native parents and draw paths added or retired |

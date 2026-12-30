@@ -1,7 +1,8 @@
 ;;> Default presentations for (bamboo controls). A theme is a palette,
 ;;> independent of the application's data and input subscriptions.
 (define-library (bamboo control-style)
-  (export control-theme night-theme paper-theme theme-color state-style control-view control-motion?)
+  (export control-theme night-theme paper-theme theme-color state-style control-view control-motion?
+          editor-preview)
   (import (scheme base) (scheme cxr) (only (srfi 1) iota drop take)
           (bamboo layout) (bamboo controls))
   (begin
@@ -21,6 +22,11 @@
       (apply style base
         (map (lambda (rule) (if (control-state? g c (car rule)) (cadr rule) (style))) rules)))
     (include "text-view.scm")
+    ;;> Show the line containing the caret in a compact keyboard preview.
+    (define (editor-preview g c theme)
+      (define (t role) (theme-color theme role))
+      (stack (height 44) (radius 7) (padding 0 14) (background (t 'base))
+        (editor-lines g c (control-value c) (t 'ink) (t 'muted) (t 'accent) (t 'hover) 1)))
     (define (control-view g c theme)
       (define (t k) (theme-color theme k))
       (define id (control-id c))

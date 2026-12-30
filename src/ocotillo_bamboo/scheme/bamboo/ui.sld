@@ -2,17 +2,19 @@
 (define-library (bamboo ui)
   (export mount-ui! mount-ui-sync! close-ui! invalidate-ui! on-ui-paint! on-ui-layout! ui-layout ui-hit ui-point ui-outlines!
           ui-scroll! ui-scroll-by! ui-scroll-pointer! ui-reveal!
-          ui-stats ui-changes ui-node ui-text-mode ui-text-method ui-text-metrics)
+          ui-stats ui-changes ui-node ui-text-mode ui-text-method ui-text-metrics ui-motion? set-ui-motion!)
   (import (scheme base) (scheme cxr) (scheme inexact)
           (only (scheme hash-table) make-hash-table hash-table-ref/default hash-table-set!
                 hash-table-size hash-table-contains? hash-table-clear! hash-table->alist)
           (only (srfi 1) filter find every) (only (srfi 69) hash) (only (reactive) watch)
           (ocotillo python) (only importlib import-module) (only sys platform)
-          (bamboo layout) (bamboo surface) (bamboo application) (bamboo screen) (bamboo scene))
+          (bamboo layout) (only (bamboo motion) motion-duration motion-weights)
+          (bamboo surface) (bamboo application) (bamboo screen) (bamboo scene))
   (begin
     (define-record-type <ui>
       (view layer cancel root dirty tree scale debug outlines nodes motions counts changes fades
-            scrolls gliding grab baseline cards observers followers method metrics) ui?
+            scrolls gliding grab baseline cards observers followers method metrics enabled effects exits) ui?
+      (enabled ui-motion? set-enabled!) (effects effects set-effects!) (exits exits set-exits!)
       (metrics ui-text-metrics set-metrics!)
       (followers followers set-followers!)
       (observers observers set-observers!)
@@ -33,18 +35,26 @@
           (let ((files (attribute-ref (import-module "importlib.resources") 'files)))
             (str (call-method (files "ocotillo_bamboo") 'joinpath "fonts" "LexendDeca.ttf")))))
     (include "text-renderer.scm")
+    (define (interpolate timing time start end speed velocity?)
+      (let-values (((progress carry slope drift) (motion-weights timing time)))
+        (map (lambda (x y v)
+               (if velocity? (+ (* (- y x) slope) (* v drift))
+                   (+ x (* (- y x) progress) (* v carry))))
+             start end speed)))
     ;; Color tweens run directly on retained paths and never call the builder.
     (define-record-type <fade>
-      (fade path start end seconds time) fade?
+      (fade path start end profile time speed) fade?
       (path fade-path) (start fade-start) (end fade-end)
-      (seconds fade-duration) (time fade-time set-fade-time!))
+      (profile fade-profile) (time fade-time set-fade-time!) (speed fade-speed))
+    (define (fade-duration f) (motion-duration (fade-profile f)))
+    (define (fade-sample f velocity?)
+      (interpolate (fade-profile f) (fade-time f) (fade-start f) (fade-end f) (fade-speed f) velocity?))
     (define (fade-value f)
-      (let ((t (min 1. (/ (fade-time f) (fade-duration f)))))
-        (map (lambda (a b) (+ a (* t (- b a)))) (fade-start f) (fade-end f))))
+      (map (lambda (v) (max 0 (min 1 v))) (fade-sample f #f)))
     (define (advance-fades! ui dt)
       (set-fades! ui
         (filter (lambda (f)
-                  (set-fade-time! f (+ dt (fade-time f)))
+                  (set-fade-time! f (if (ui-motion? ui) (+ (fade-time f) dt) (fade-duration f)))
                   (apply call-method (fade-path f) 'set-color (fade-value f))
                   (< (fade-time f) (fade-duration f)))
                 (fades ui))))
@@ -65,57 +75,13 @@
       (let ((item (lookup (nodes ui) (list 'key k (if (null? occurrence) 0 (car occurrence))))))
         (and item (path-of item))))
 
-    ;; Animate the parent once, with all its descendants in destination
-    ;; coordinates. The same affine transform drives drawing and hit testing.
-    (define-record-type <motion>
-      (motion path placement start duration elapsed) motion?
-      (path moving-path) (placement destination) (start origin)
-      (duration duration) (elapsed elapsed set-elapsed!))
-    (define (current-rect m)
-      (let* ((t (min 1. (/ (elapsed m) (duration m))))
-             (ease (* t t (- 3 (* 2 t)))))
-        (map (lambda (a b) (+ a (* ease (- b a))))
-             (origin m) (placement-rect (destination m)))))
-    (define (transform m)
-      (let* ((from (placement-rect (destination m))) (to (current-rect m))
-             (sx (/ (caddr to) (caddr from))) (sy (/ (cadddr to) (cadddr from))))
-        (list (- (car to) (* sx (car from))) (- (cadr to) (* sy (cadr from))) sx sy)))
-    (define (floating? m) (null? (placement-children (destination m))))
-    (define (settle! path)
-      (call-method path 'clear-transform)
-      (call-method path 'clear-bin))
-    (define (move! layer m)
-      (let ((path (moving-path m)))
-        (if (>= (elapsed m) (duration m))
-            (settle! path)
-            (let ((v (transform m)))
-              (call-method path 'set-pos (screen-position layer (inexact (car v)) (inexact (- (cadr v)))))
-              (call-method path 'set-scale (inexact (caddr v)) (inexact (cadddr v)) (inexact (cadddr v)))))))
-    (define (ui-layout ui)
-      (if (null? (motions ui)) (target ui)
-          (let ((changes (map (lambda (m) (cons (destination m) (transform m))) (motions ui))))
-            (map-layout-rects (target ui)
-              (lambda (p)
-                (let ((change (assq p changes)))
-                  (and change
-                       (lambda (r)
-                         (let ((v (cdr change)))
-                           (list (+ (car v) (* (caddr v) (car r)))
-                                 (+ (cadr v) (* (cadddr v) (cadr r)))
-                                 (* (caddr v) (caddr r)) (* (cadddr v) (cadddr r))))))))))))
-    (define (advance-motion! ui dt)
-      (set-motions! ui
-        (filter (lambda (m)
-                  (set-elapsed! m (+ (elapsed m) dt))
-                  (move! (layer-of ui) m)
-                  (< (elapsed m) (duration m)))
-                (motions ui))))
-
+    (include "ui-motion.scm")
     ;;> Return counts for the last successful update and the live motion count.
     (define (ui-stats ui)
       (cons (cons 'nodes (if (target ui)
                              (+ (cdr (assq 'created (counts ui))) (cdr (assq 'reused (counts ui)))) 0))
-            (cons (cons 'moving (length (motions ui))) (counts ui))))
+            (cons (cons 'moving (length (motions ui)))
+                  (cons (cons 'exiting (length (exits ui))) (counts ui)))))
 
     ;; Build a replacement index and stage new paths detached. Live edits
     ;; are deferred until every color, texture and text node has been checked.
@@ -142,9 +108,10 @@
       (define undo '())
       (define fresh '())
       (define moving '())
+      (define cues '())
       (define next-cards '())
       (define buffers (card-buffers (cards ui) tree))
-      (define unused (cdr buffers))
+      (define take-slot! (make-slot-picker (cdr buffers)))
       ;; #f selects ordinary address lookup. Inside an eligible card even
       ;; the empty list means its remaining draws belong to the new buffer.
       (define available #f)
@@ -223,24 +190,44 @@
                 (set! collected (cons (cons id item) collected))
                 (hash-table-set! next id item)))
           path))
-      (define (group! id parent p seconds prior)
-        (let* ((r (placement-rect p))
-               (kind (if (property (placement-object p) 'card-version) 'card 'group))
+      (define (group! id parent p timing prior)
+        (let* ((r (placement-rect p)) (obj (placement-object p))
+               (kind (if (property obj 'card-version) 'card 'group))
                (path (retain! id parent kind r (lambda () (path-type "UI key"))
                               (lambda (path before) #f) prior))
-               (live (find (lambda (m) (eq? path (moving-path m))) (motions ui)))
-               (start (if live (current-rect live) (and prior (paint-of prior)))))
+               (shared (and timing (property obj 'shared-element)))
+               (source (and shared (borrow-source ui id shared)))
+               (enter (and timing (property obj 'transition-enter)))
+               (exit (and timing (property obj 'transition-exit)))
+               (live (active-motion ui path))
+               (out (and (not prior) (retiring ui id)))
+               (old-motion (if out (cdr out) live))
+               (same? (and live (equal? r (paint-of prior))
+                           (or (equal? timing (profile live))
+                               (and enter (equal? (car enter) (profile live)))
+                               (and shared (equal? (car shared) (profile live))))))
+               (mode (cond (same? (profile live))
+                           (prior timing) (shared (car shared)) (enter (car enter)) (else timing)))
+               (start (and mode (ui-motion? ui) (or (not resized?) (not (target ui)))
+                           (positive? (motion-duration mode)) (sized? r)
+                           (cond (old-motion (current-pose old-motion))
+                                 (prior (and (not (equal? r (paint-of prior))) (pose (paint-of prior))))
+                                 (shared (and source (shared-pose shared w)))
+                                 (enter (effect-pose enter r))
+                                 (else #f)))))
+          (when (or shared exit)
+            (when (and source (find (lambda (item) (eq? source (borrowed item))) cues))
+              (error "duplicate shared element source" (caddr shared)))
+            (set! cues (cons (cue id path p exit shared source) cues)))
           ;; Ordinary keyed groups paint in absolute coordinates, including
           ;; when a former grid item is now presented outside the grid.
           (when (and (eq? kind 'group) prior (eq? (model-of prior) 'card))
             (stage! (lambda () (remember! path) (call-method path 'clear-transform))))
           (cond
-            ((and start (not resized?) (> seconds 0) (not (equal? r start))
-                  (positive? (caddr r)) (positive? (cadddr r))
-                  (positive? (caddr start)) (positive? (cadddr start)))
-             (let ((m (if (and live (equal? r (paint-of prior)) (= seconds (duration live)))
-                          (motion path p (origin live) seconds (elapsed live))
-                          (motion path p start seconds 0))))
+            ((and start (sized? start))
+             (let ((m (if same?
+                          (motion path p (origin live) (goal-pose live) mode (elapsed live) (initial-speed live))
+                          (motion path p start (pose r) mode 0 (speed old-motion)))))
                ;; Floating leaves pass in front of their siblings. Containers
                ;; keep their individual child bins so text stays above cards.
                (let ((order (+ 1000000 index)))
@@ -286,17 +273,20 @@
               (unless (and before (not reset-bin?) (= order (cadddr before)))
                 (call-method path 'set-bin "fixed" order))
               (unless (and before (equal? tint (caddr before))
-                           (= alpha (list-ref before 4)) (= seconds (list-ref before 5)))
+                           (= alpha (list-ref before 4)) (equal? seconds (list-ref before 5)))
                 (let* ((active (find (lambda (f) (eq? path (fade-path f))) next-fades))
                        (end (append (if tint (rgb tint) '(1. 1. 1.)) (list alpha)))
-                       (start (and before (> seconds 0) (caddr before) tint
+                       (start (and before (> (motion-duration seconds) 0) (caddr before) tint
                                    (if active (fade-value active)
                                        (append (rgb (caddr before)) (list (list-ref before 4)))))))
                   (when active (set! next-fades (filter (lambda (f) (not (eq? active f))) next-fades)))
                   (when (or (< alpha 1) (and start (< (cadddr start) 1)))
                     (call-method path 'set-transparency #t))
                   (when start
-                    (set! next-fades (cons (fade path start end seconds 0) next-fades)))
+                    ;; Bare color durations retain their original linear curve.
+                    (let ((timing (if (number? seconds) (list 'linear seconds) seconds))
+                          (velocity (if active (fade-sample active #t) '(0 0 0 0))))
+                      (set! next-fades (cons (fade path start end timing 0 velocity) next-fades))))
                   (apply call-method path 'set-color (or start end))))
               (unless (and before (equal? scissor (cadr before)))
                 (if scissor (apply call-method path 'set-scissor scissor)
@@ -312,10 +302,15 @@
           (stage! (lambda () (remember! path) (call-method path 'clear-transform)))
           path))
       (define (paint-card p bounds parent address animated? alpha)
+        (define (translate! group base rect)
+          (call-method group 'set-pos
+            (screen-position layer (inexact (- (car rect) (car base)))
+                                   (inexact (- (cadr base) (cadr rect))))))
         (let* ((obj (placement-object p)) (k (property obj 'key))
                (ordinal (or (lookup seen k) 0)) (id (list 'key k ordinal))
-               (prior (lookup old id)) (group (group! id parent p 0 prior)) (rect (placement-rect p))
+               (prior (lookup old id)) (group (group! id parent p #f prior)) (rect (placement-rect p))
                (cached (hash-table-ref/default (car buffers) obj #f))
+               (slot (or cached (take-slot! index)))
                (start index))
           (hash-table-set! seen k (+ ordinal 1))
           (cond
@@ -330,35 +325,30 @@
                  (for-each (lambda (item) (record! 'updated (car item))) items)
                  (stage! (lambda () (reorder-card! items start save!))))
                (unless (equal? rect (card-rect cached))
-                 (stage! (lambda ()
-                           (remember! group)
-                           (call-method group 'set-pos
-                             (screen-position layer (inexact (- (car rect) (car before)))
-                                                    (inexact (- (cadr before) (cadr rect))))))))
+                 (stage! (lambda () (remember! group) (translate! group before rect))))
                (set! next-cards
                  (cons (card-buffer obj group before rect bounds alpha start items) next-cards))))
-            ((and (not prior) (not cached) (not resized?) (pair? unused)
-                  (let ((slot (car unused)))
+            ((and (not prior) (not cached) (not resized?) slot
+                  (let ((base (card-base slot)))
                     (and (= start (card-order slot)) (= alpha (card-alpha slot))
-                         (equal? rect (card-base slot)) (equal? bounds (card-clip slot))
-                         (replacement-draws slot p id group label-rect))))
+                         (equal? (cddr rect) (cddr base)) (equal? bounds (card-clip slot))
+                         (replacement-draws slot p id group (local-labels base rect label-rect)))))
              => (lambda (items)
-                  (let ((old-items (draws (car unused))) (n (length items)))
-                    (set! unused (cdr unused))
+                  (let ((old-items (draws slot)) (base (card-base slot)) (n (length items)))
+                    ;; A fresh parent is still detached, so this needs no undo.
+                    (unless (equal? rect base) (translate! group base rect))
                     (set! index (+ index n))
                     (set! reused (+ reused n))
                     (set! updated (+ updated n))
                     (for-each (lambda (item) (record! 'updated (car item))) items)
                     (stage! (lambda () (replace-draws! old-items items layer save-path! replace-label!)))
                     (set! next-cards
-                      (cons (card-buffer obj group rect rect bounds alpha start items) next-cards)))))
+                      (cons (card-buffer obj group base rect bounds alpha start items) next-cards)))))
             (else
-             (let ((slot (or cached (and (pair? unused) (car unused)))))
-               (when (and slot (not cached)) (set! unused (cdr unused)))
-               (set! available (if slot (draws slot) '()))
-               ;; Moving a cached card updates native bins as a group. Its
-               ;; original draw records can still have the old bin numbers.
-               (set! reordered? (and slot (not (= start (card-order slot))))))
+             (set! available (if slot (draws slot) '()))
+             ;; Moving a cached card updates native bins as a group. Its
+             ;; original draw records can still have the old bin numbers.
+             (set! reordered? (and slot (not (= start (card-order slot)))))
              (set! collected '())
              ;; New keyed parents start at the identity transform.
              (when prior
@@ -388,22 +378,27 @@
                (x (car rect)) (y (cadr rect)) (cw (caddr rect)) (ch (cadddr rect))
                (bg (property obj 'background)) (tex (property obj 'texture))
                (alpha (* opacity-in (property obj 'opacity 1.)))
-               (fade-seconds (property obj 'transition-color 0))
+               (fade-seconds (if (ui-motion? ui) (property obj 'transition-color 0) 0))
                (edge (property obj 'border)) (shade (property obj 'shadow))
                (r (if (eq? 'radial (flow-kind obj)) 0 (property obj 'radius 0)))
                (tones (property obj 'gradient))
                (k (and (not card?) (property obj 'key)))
                (ordinal (and k (or (lookup seen k) 0)))
                (id (if k (list 'key k ordinal) address))
+               (shared (and k (not animated?) (property obj 'shared-element)))
                (clip (if (property obj 'clip)
                          (list (max x (if bounds (car bounds) 0))
                                (max y (if bounds (cadr bounds) 0))
                                (min (+ x cw) (if bounds (caddr bounds) w))
-                               (min (+ y ch) (if bounds (cadddr bounds) h))) bounds))
+                               (min (+ y ch) (if bounds (cadddr bounds) h))) (and (not shared) bounds)))
                (scissor (and clip (list (/ (car clip) w) (/ (caddr clip) w)
                                         (- 1. (/ (cadddr clip) h)) (- 1. (/ (cadr clip) h)))))
-               (seconds (if (and k (not animated?) (not clip)) (property obj 'transition-layout 0) 0))
-               (group (if k (group! id parent p seconds (lookup old id)) parent)))
+               (timing (and k (not animated?) (if clip 0 (property obj 'transition-layout 0))))
+               (group (if k (group! id parent p timing (lookup old id)) parent))
+               (moving-parent? (or animated? shared
+                                   (and timing (or (> (motion-duration timing) 0)
+                                                   (property obj 'transition-enter)
+                                                   (property obj 'transition-exit))))))
           (define (surface kind color bounds radius image colors)
             (let* ((sw (caddr bounds)) (sh (cadddr bounds))
                    (stroke (and (eq? kind 'border) (not (or bg tex tones)) (car edge)))
@@ -445,7 +440,7 @@
                                      ((= i 0) (scroll-parent 'content k group))
                                      ((= i 2) (scroll-parent 'thumb k group))
                                      (else group))))
-                          (paint-one (car kids) clip container (cons i id) (or animated? (> seconds 0)) alpha)))
+                          (paint-one (car kids) clip container (cons i id) moving-parent? alpha)))
                     (loop (cdr kids) (+ i 1)))))))))
       (guard (reason (else (for-each (lambda (restore!) (restore!)) undo)
                            (for-each remove-node! fresh)
@@ -457,7 +452,9 @@
         (set! paint-one #f)
         (hash-table-clear! seen)
         (hash-table-clear! (car buffers))
-        (for-each (lambda (edit!) (edit!)) (reverse edits)))
+        (for-each (lambda (edit!) (edit!)) (reverse edits))
+        (when (or (pair? cues) (pair? (effects ui)) (pair? (exits ui)))
+          (commit-effects! ui next cues w resized?)))
       (for-each
         (lambda (pair)
           (let ((item (cdr pair)))
@@ -466,7 +463,9 @@
               (record! 'removed (car pair))
               (set! removed (+ removed 1)))))
         (hash-table->alist old))
-      (for-each (lambda (slot) (set! discarded (append (draws slot) discarded))) unused)
+      (let drain ()
+        (let ((slot (take-slot! index)))
+          (when slot (set! discarded (append (draws slot) discarded)) (drain))))
       (for-each (lambda (item)
                   (remove-node! (path-of (cdr item)))
                   (record! 'removed (car item))
@@ -557,6 +556,7 @@
         (set-cancel! ui #f)
         (when (outlines-of ui) (remove-node! (outlines-of ui)) (set-outlines! ui #f))
         (set-motions! ui '())
+        (clear-effects! ui)
         (set-fades! ui '())
         (set-changes! ui '())
         (hash-table-clear! (scrolls ui))
@@ -597,38 +597,46 @@
              (type (core 'TextNode)) (layer (make-screen-layer app order))
              (root (attach-node! (screen-anchor layer 'top-left) "Layout"))
              (ui (view layer #f root #t #f 1. #f #f (table) '() '() '() '() (table) #f #f #f '() '() '()
-                       (cond (shader 'coverage) ((eq? (ui-text-mode) 'classic) 'classic) (else 'bitmap)) #f))
+                       (cond (shader 'coverage) ((eq? (ui-text-mode) 'classic) 'classic) (else 'bitmap)) #f
+                       #t '() '()))
              (art (surface-art)) (make-surface (make-surface-builder))
              (stop-build #f) (stop-layout #f) (flow #f) (layout-dirty? #f)
-             (probe (type "Measure")) (cache (table))
+             (probe (type "Measure")) (cache (table)) (fixed (table))
              (measured 0) (arranged 0) (last-w 0) (last-h 0))
         ;; The view has one face. Panda measures in font units, so a string
         ;; that fits can share dimensions across all sizes and box widths.
         ;; Only a wrapped run needs its line limit in the cache key.
+        ;; One-off fixed labels such as serial numbers should not evict
+        ;; the titles and captions used to arrange every incoming page.
+        (define (remember-run! store id node)
+          (let ((result (cons (call-method node 'get-width)
+                              (max 1.2 (call-method node 'get-height)))))
+            (when (>= (hash-table-size store) 512) (hash-table-clear! store))
+            (hash-table-set! store id result)
+            result))
         (define (measure-run value limit)
           (let ((id (if limit (cons value limit) value)))
             (or (lookup cache id)
+                (and (not limit) (lookup fixed id))
                 (begin
                   (if limit (call-method probe 'set-wordwrap limit)
                       (call-method probe 'clear-wordwrap))
                   (call-method probe 'set-text (str value))
-                  (let ((result (cons (call-method probe 'get-width)
-                                      (max 1.2 (call-method probe 'get-height)))))
-                    (when (>= (hash-table-size cache) 512) (hash-table-clear! cache))
-                    (hash-table-set! cache id result)
-                    (set! measured (+ 1 measured))
-                    result)))))
+                  (set! measured (+ 1 measured))
+                  (remember-run! cache id probe)))))
         (define (metrics value size width)
           (let* ((natural (measure-run value #f)) (limit (wrap-limit size width))
                  (run (if (and limit (> (car natural) limit)) (measure-run value limit) natural)))
             (list (* size (car run)) (* size (cdr run)))))
         ;; Panda 1.11 may wrap using advances wider than the shaped text.
         ;; Consult the measured width first. A fixed-size label may have
-        ;; skipped measurement altogether, so use its own node on a miss.
+        ;; skipped measurement altogether. Cache its natural dimensions
+        ;; before wrapping so a returning label can skip shaping it again.
         (define (set-run! node value size w)
           (call-method node 'set-text (str value))
-          (let ((limit (wrap-limit size w)) (natural (lookup cache value)))
-            (when (and limit (> (if natural (car natural) (call-method node 'get-width)) limit))
+          (let ((limit (wrap-limit size w)))
+            (when (and limit (> (car (or (lookup cache value) (lookup fixed value)
+                                         (remember-run! fixed value node))) limit))
               (call-method node 'set-wordwrap limit))))
         ;; The builder and the functions called during layout have separate
         ;; dependencies. A card version change leaves the outer flow intact.
@@ -658,7 +666,7 @@
                  (slide? (and (gliding? ui) (not layout?)
                               (slide-scroll! ui dt)))
                  (rebuild? (and (not slide?) (or layout? (gliding? ui))))
-                 (active? (pair? (motions ui))))
+                 (active? (or (pair? (motions ui)) (pair? (exits ui)))))
             (when (pair? (fades ui)) (advance-fades! ui dt))
             (when (and (> pw 0) (> ph 0) (or rebuild? active? slide?))
               (when active? (advance-motion! ui dt))

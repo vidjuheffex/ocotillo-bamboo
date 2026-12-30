@@ -2,7 +2,13 @@
 ;; then S to sort by power. The same relic stays selected in its new row.
 ;; Hover for a hint, or press Enter to pin a find to the journal. Escape
 ;; from the confirmation to return to the same menu button.
+;; Press V or choose Inspect in the actions menu. Try closing the panel
+;; while the artwork is moving, then open it again with Reduce motion on.
 ;; Press / to search by name or serial. Down returns to the matching cards.
+;; Plug in a gamepad and tilt the left stick. The footer now shows which
+;; face button to press by lighting up its position in a diamond.
+;; Press Menu to search. Select letters with A, then Menu to see the matches.
+;; LB cycles through letters, symbols and a page of common search terms.
 ;;
 ;; Start at book to see the two panes. Follow card to see how an ID
 ;; becomes a picture, or move! to see how to navigate an unmounted item.
@@ -11,9 +17,8 @@
         (only (srfi 152) string-contains)
         (only (srfi 1) iota count) (reactive) (ocotillo python)
         (only (srfi 132) list-sort) (only time perf-counter)
-        (only builtins len) (only operator getitem)
-        (only panda3d.core loadPrcFileData PNMImage Texture SamplerState Filename
-              GamepadButton InputDeviceManager InputDevice)
+        (only panda3d.core loadPrcFileData PNMImage Texture SamplerState Filename)
+        (bamboo prompts) (bamboo keyboard)
         (bamboo application) (bamboo scene) (bamboo layout) (bamboo ui)
         (bamboo actions) (bamboo action-input) (bamboo control-input)
         (bamboo overlays) (bamboo controls) (bamboo control-style))
@@ -28,9 +33,11 @@
                               (output-mode (if checking? 'offscreen 'onscreen))))
 (define view #f)
 (define frame #f)
+(define toolbar #f)
 (define notes-view #f)
 (define counters #f)
 (define panels #f)
+(define keyboard #f)
 (define-reactive pinned #f)
 (define icons #f)
 (define banner #f)
@@ -43,6 +50,7 @@
 (define total 10000)
 (define tabs '(all arms cloaks charms camp))
 (define labels '("All" "Arms" "Cloaks" "Charms" "Camp"))
+(define tab-labels (map cons tabs labels))
 (define types '#(arms arms cloaks cloaks charms charms camp camp camp camp camp camp))
 (define names '#("Blade" "Bow" "Cape" "Cowl" "Jade" "Star"
                  "Flask" "Roll" "Rations" "Kettle" "Stew" "Berries"))
@@ -123,16 +131,22 @@
         (list (car order) (list->vector (reverse out)) positions))))
 (define (index) (vector-ref locations selected))
 (define (reindex! tab sort?)
-  (let ((order (matching (assq tab (if sort? ranked numbered)))))
+  (let ((order (matching (assq tab (if sort? ranked numbered))))
+        (empty? (zero? (vector-length rows))))
+    (unless (and (eq? tab category) (eq? sort? ranked?))
+      (invalidate-ui! toolbar))
     (set! category tab)
     (set! ranked? sort?)
     (set! rows (cadr order))
     (set! locations (caddr order))
     (when (and (not (index)) (positive? (vector-length rows)))
       (set! selected (vector-ref rows 0)))
-    ;; Sorting can change the entry number without changing selected.
-    (invalidate-ui! frame)
-    (invalidate-ui! notes-view)
+    ;; Selection already drives the notes. Only entering or leaving the
+    ;; empty state can change their content without changing selection.
+    (unless (eq? empty? (zero? (vector-length rows)))
+      (invalidate-ui! frame)
+      (invalidate-ui! notes-view))
+    (invalidate-ui! counters)
     (invalidate-ui! view)
     (when (index) (ui-reveal! view 'catalog (index)))))
 (define (search! s)
@@ -141,7 +155,7 @@
   (reindex! category ranked?))
 (define search
   (text-field 'search "Search" (value-binding (lambda () query) search!)
-    (placeholder "Search finds     /") (max-length 64)))
+    (placeholder "Search finds") (max-length 64)))
 (define search-group
   (make-controls (list search) (lambda () (invalidate-ui! frame))))
 
@@ -152,8 +166,8 @@
 (define gold "#ffbf69")
 (define mint "#78e1c2")
 (define (label s size ink) (text s (font-size size) (color ink)))
-;; Each ID has permanent art and stats. Selection is the one value that
-;; can change its appearance. Bamboo checks this even for a retained card.
+;; The ID fixes the art and stats. Only selection and search highlighting
+;; change how a given card looks. See card-version below.
 (define (selected-item? id) (= id selected))
 (define card-height 130)
 (define card-inset 12)
@@ -173,6 +187,11 @@
   (offset 0 (- (+ label-height (* 2 card-inset)) card-height)))
 (define-style icon-style (width 64) (height 64) (offset 0 -3))
 (define-style title-style (font-size 17) (color paper) (offset 0 43))
+;; Flow objects are immutable. The 100 power labels and 12 pictures can
+;; be shared across all 10,000 cards. Each placement has its own bounds.
+(define power-labels
+  (list->vector (map (lambda (n) (text (join (num n) " PWR") power-style)) (iota 100 1))))
+(define pictures #f)
 (define (card-name id)
   (let* ((name (item-name id))
          (start (and (not (string=? needle "")) (string-contains (string-downcase name) needle))))
@@ -186,13 +205,17 @@
 (define (card id)
   ;; A fixed-height tile only needs one stack. Anchor the serial at the
   ;; upper left, then lift the right-aligned power label onto the same line.
-  (let ((chosen? (selected-item? id)))
+  (let ((chosen? (selected-item? id)) (number (serial id)))
     (stack (if chosen? chosen-tile ordinary-tile)
-      (text (serial id) (if (or chosen? (and (not (string=? needle ""))
-                                             (string-contains (serial id) needle)))
-                            chosen-serial serial-style))
-      (text (join (num (power id)) " PWR") power-style)
-      (box icon-style (texture (icon id)))
+      (text number (if (or chosen? (and (not (string=? needle ""))
+                                        (string-contains number needle)))
+                       chosen-serial serial-style))
+      (vector-ref power-labels (- (power id) 1))
+      ;; Only the selected artwork needs a native parent of its own.
+      ;; Other cards keep the grid's fast path for anonymous leaves.
+      (if chosen?
+          (box icon-style (key (list 'art id)) (texture (icon id)))
+          (vector-ref pictures (kind id)))
       (card-name id))))
 
 (define (chip id caption active?)
@@ -202,38 +225,56 @@
 (define (catalog)
   (column (width 'fill) (gap 16)
     (row (height 37) (gap 6)
-      (map (lambda (id title) (chip id title (eq? category id))) tabs labels)
-      (space) (chip 'sort (if ranked? "Sort   Power" "Sort   ID") #f))
+      (map (lambda (id title) (chip id title #f)) tabs labels)
+      (box (key 'sort-area) (width 'fill)))
     (box (key 'window) (height 'fill))))
 
-;; A stat is a keyed rectangle. When selection changes, Bamboo animates
-;; its width from the current value, even if a previous move is in flight.
-(define (meter id caption value tint)
+;; The frame sizes the slots for field notes once. Only their contents
+;; depend on the selected find. The description gets the remaining space
+;; so longer text can wrap without moving the meters.
+(define (meter-track id value-key caption)
   (column (height 36) (gap 6)
-    (row (height 21) (align 'center) (justify 'between)
-      (label caption 15 muted) (label (num value) 16 tint))
-    (stack (height 7) (background "#0f1b29") (radius 3)
-      (box (key id) (width (percent value)) (radius 3) (background tint)
-           (transition-layout .23)))))
-(define (detail id)
+    (row (key value-key) (height 21) (align 'center) (label caption 15 muted))
+    (box (key id) (height 7) (background "#0f1b29") (radius 3))))
+(define (notes-frame)
   (column (width 306) (radius 12) (background "#1b2a3b") (padding 16) (gap 12)
-    (row (height 20) (align 'center) (justify 'between)
-      (label "F I E L D   N O T E S" 13 gold) (label (serial id) 14 muted))
-    (stack (height 164)
-      (box (texture night))
-      (box (align-self 'center) (width 128) (height 128) (texture (icon id))))
-    (column (gap 8)
-      (label (item-name id) 27 paper)
-      (label (vector-ref notes (kind id)) 16 muted))
-    (space)
-    (meter 'power "Power" (power id) mint)
-    (meter 'craft "Craft" (rating id 19) gold)
-    (meter 'rarity "Rarity" (rating id 7) "#baa4ff")
-    (row (height 22) (align 'center) (justify 'between)
-      (label "Entry" 14 muted)
-      (label (join (num (+ (index) 1)) "   /   " (num (vector-length rows))) 15 paper))))
+    (if (zero? (vector-length rows))
+        (list (label "No matching finds" 22 gold)
+              (label "Try another name, ID or tab." 16 paper))
+        (list
+          (row (key 'serial) (height 20) (align 'center) (label "F I E L D   N O T E S" 13 gold))
+          (stack (height 164)
+            (box (texture night))
+            (box (key 'illustration) (align-self 'center) (width 128) (height 128)))
+          (box (key 'description) (height 'fill))
+          (meter-track 'power 'power-value "Power")
+          (meter-track 'craft 'craft-value "Craft")
+          (meter-track 'rarity 'rarity-value "Rarity")
+          (row (key 'entry) (height 22) (align 'center) (label "Entry" 14 muted))))))
 
-;; The book lays out two empty rectangles. Separate mounts fill them so
+;; The same south button changes category in the book and confirms in
+;; a panel. Read the action map here so rebinding also updates the hints.
+(define (shortcuts)
+  (define pad? (eq? (action-device inputs) 'gamepad))
+  (define confirm (if pad? 'south 'accept))
+  (row (key 'footer) (height 50) (padding 0 26) (align 'center) (gap 14)
+    (cond ((and panels (overlay-focus panels))
+           (list (action-prompt inputs confirm "Select") (action-prompt inputs 'quit "Back")))
+          ((and keyboard (screen-keyboard-open? keyboard)) #f)
+          ((control-editing search-group)
+           (list (action-prompt inputs (if pad? 'south 'down) "Results")
+                 (action-prompt inputs 'quit "Cancel")))
+          (else
+           (list (label (if pad? "Stick / D-pad   Move" "Arrows   Move") 13 muted)
+                 (action-prompt inputs 'accept "Actions")
+                 (action-prompt inputs 'inspect "Inspect")
+                 (action-prompt inputs 'info "Info")
+                 (action-prompt inputs (if pad? 'south 'filter) "Filter")
+                 (action-prompt inputs 'sort "Sort")
+                 (action-prompt inputs 'search "Search")
+                 (action-prompt inputs 'quit "Back"))))))
+
+;; The book lays out empty rectangles. Separate mounts fill them so
 ;; scrolling never rebuilds the frame or interrupts the animated meters.
 (define (book w h)
   (column (background "#101c2a")
@@ -247,39 +288,87 @@
         (and pinned
           (column (key 'bookmark) (width 210) (height 60) (radius 10) (padding 10 16)
                   (background "#102539") (border 1 gold) (justify 'center)
-            (label "PINNED    /    P TO RECALL" 12 gold)
+            (label (join "PINNED    /    " (action-label inputs 'bookmark) " TO RECALL") 12 gold)
             (label (item-name pinned) 18 paper)))
         (column (width 246) (gap 5) (padding 8 10) (background "#102539") (radius 10)
-          (label (if (control-editing search-group) "DOWN   RESULTS     ESC   CANCEL"
-                     "SEARCH    /    NAME OR ID") 12 gold)
+          (label (if (eq? (action-device inputs) 'gamepad)
+                     "SEARCH BY NAME OR ID" "SEARCH BY NAME OR ID    [ / ]") 12 gold)
           (control-view search-group search night-theme))))
-    (row (height 'fill) (padding 20 26 0 26) (gap 20) (catalog) (box (key 'notes) (width 306)))
-    (row (height 50) (padding 0 26) (align 'center)
-      (label "Arrows   Move      Enter   Actions      I   Info      Tab   Filter      S   Sort      Esc   Back" 13 muted))))
+    (row (height 'fill) (padding 20 26 0 26) (gap 20) (catalog) (notes-frame))
+    (shortcuts)))
 
-(define (pane id content)
-  (let ((r (placement-rect (find-placement (ui-layout frame) id))))
-    (stack (stack (offset (car r) (cadr r)) (width (caddr r)) (height (cadddr r)) content))))
-(define (card-version id) (cons needle (selected-item? id)))
+;; These layers all have the same logical canvas. Remember the rectangles
+;; after the frame commits, including on resize. The custom arranger can
+;; then place each changing child directly in its named slot.
+(define slots '())
+(define (remember-slots!)
+  (set! slots '())
+  (walk-layout (ui-layout frame)
+    (lambda (p)
+      (let ((id (property (placement-object p) 'key)))
+        (when id (set! slots (cons (cons id (placement-rect p)) slots)))))))
+(define (in-slots . parts)
+  ;; A bare label shares its row with a caption in the frame. Give it
+  ;; just its measured width at the right edge. Panels fill their slot.
+  (custom-layout
+    (lambda (kids w h measure)
+      (map (lambda (part child)
+             (let ((r (cdr (assq (car part) slots))))
+               (if (eq? 'text (flow-kind child))
+                   (let ((size (measure child (caddr r))))
+                     (list (+ (car r) (- (caddr r) (car size)))
+                           (+ (cadr r) (/ (- (cadddr r) (cadr size)) 2))
+                           (car size) (cadr size)))
+                   r))) parts kids))
+    (map cdr parts)))
+(define (at-end id value size tint)
+  (cons id (label value size tint)))
+(define (catalog-toolbar w h)
+  ;; Draw the highlight over the matching inactive tab.
+  (in-slots
+    (cons category (chip category (cdr (assq category tab-labels)) #t))
+    (cons 'sort-area (row (justify 'end)
+                       (chip 'sort (if ranked? "Sort   Power" "Sort   ID") #f)))))
+(define (card-version id)
+  (if (string=? needle "") (selected-item? id) (cons needle (selected-item? id))))
 (define (screen w h)
-  (pane 'window
-    (virtual-grid rows values card (key 'catalog) (item-version card-version)
-      (auto-tracks 172) (gap 10) (item-height card-height) (overscan 1))))
+  (in-slots
+    (cons 'window (virtual-grid rows values card (key 'catalog) (item-version card-version)
+                    (auto-tracks 172) (gap 10) (item-height card-height) (overscan 1)))))
+
+;; The fill has a stable key. If the player moves again during a spring,
+;; the bar changes direction from its current width and velocity.
+(define (meter id value tint)
+  (cons id (stack (box (key id) (width (percent value)) (radius 3)
+                        (background tint) (transition-layout (spring .36 .86))))))
 (define (field-notes w h)
-  (pane 'notes (if (index) (detail selected)
-                   (column (gap 10) (padding 16) (radius 12) (background "#1b2a3b")
-                     (label "No matching finds" 22 gold)
-                     (label "Try another name, ID or tab." 16 paper)))))
+  (if (not (index)) (stack)
+      (let ((p (power selected)) (c (rating selected 19)) (r (rating selected 7)))
+        (in-slots
+          (at-end 'serial (serial selected) 14 muted)
+          (cons 'illustration (box (texture (icon selected))))
+          (cons 'description (column (gap 8)
+                               (label (item-name selected) 27 paper)
+                               (label (vector-ref notes (kind selected)) 16 muted)))
+          (at-end 'power-value (num p) 16 mint) (meter 'power p mint)
+          (at-end 'craft-value (num c) 16 gold) (meter 'craft c gold)
+          (at-end 'rarity-value (num r) 16 "#baa4ff") (meter 'rarity r "#baa4ff")))))
 (define (grid-placement) (find-placement (ui-layout view) 'catalog))
 (define (mounted)
   (let ((obj (placement-object (grid-placement))))
     (- (property obj 'scroll-end) (property obj 'scroll-start))))
 (define (diagnostics w h)
   (define (nodes layer) (cdr (assq 'nodes (ui-stats layer))))
-  (column (space)
-    (row (height 50) (padding 0 26) (align 'center) (justify 'end)
-      (label (join (num (mounted)) " cards mounted     /     "
-                   (num (+ (nodes frame) (nodes view) (nodes notes-view))) " UI nodes") 14 mint))))
+  ;; Sorting can change the entry number even when selection is stable.
+  (let ((counts (cons 'footer
+                  (row (padding 0 26) (align 'center) (justify 'end)
+                    (label (join (num (mounted)) " cards mounted     /     "
+                             (num (+ (nodes frame) (nodes toolbar) (nodes view) (nodes notes-view)))
+                             " UI nodes") 14 mint)))))
+    (if (index)
+        (in-slots counts
+          (at-end 'entry (join (num (+ (index) 1)) "   /   " (num (vector-length rows))) 15 paper))
+        (in-slots counts))))
 
 ;; Navigation uses the number of columns in the last completed layout.
 ;; End can select an entry with no scene node. On the next frame reveal
@@ -314,8 +403,47 @@
 (define (hint id)
   (tooltip 'hint (anchor id) (placement 'right) (fallback '(left bottom top))
     (column panel-style (width 246) (heading id)
-      (label "Right-click for actions" 14 gold))))
+      (if (eq? (action-device inputs) 'gamepad)
+          (action-prompt inputs 'info "Close info")
+          (action-prompt inputs (if (eq? (action-device inputs) 'pointer) 'context 'accept) "Actions")))))
 (define (close-panel!) (pop-overlay! panels))
+;; The panel owns the controls, while the art travels independently.
+;; The source stays in the grid layout so closing can reverse the trip.
+(define (reduce-motion! reduced?)
+  (for-each (lambda (layer) (set-ui-motion! layer (not reduced?)))
+            (list frame toolbar view notes-view counters (overlay-view panels))))
+(define (inspection id)
+  (define back (button 'return "Back to catalog" close-panel!))
+  (define reduce
+    (toggle 'reduce "Reduce motion"
+      (value-binding (lambda () (not (ui-motion? view))) reduce-motion!)))
+  (dialog 'inspection (dismiss-on 'escape 'outside)
+    (focus-scope (navigation 'spatial) back reduce)
+    (lambda (g)
+      (stack (width 684) (height 372)
+        (row (key 'folio) (padding 20) (gap 24)
+             (radius 18) (background "#152638") (border 1 "#577186")
+             (transition-enter (tween .22 'ease-out) 0 18 .97)
+             (transition-exit (tween .16 'ease-in) 0 12 .98)
+          (column (width 310) (gap 10) (padding 8 4)
+            (row (align 'center) (justify 'between)
+              (label "I N S P E C T I O N" 13 gold)
+              (label (serial id) 14 muted))
+            (label (item-name id) 32 paper)
+            (label (vector-ref notes (kind id)) 16 muted)
+            (space)
+            (control-view g reduce night-theme)
+            (control-view g back night-theme))
+          (stack (width 'fill) (align 'center)
+            (box (width 'fill) (height 'fill) (texture night))
+            (box (width 260) (height 260) (radius 130)
+                 (background "#101c2b") (opacity .55))
+            (row (width 'fill) (height 'fill) (padding 14) (align 'end) (justify 'between)
+              (label (join (num (power id)) " PWR") 14 mint)
+              (label (join (num (rating id 7)) " RARITY") 14 gold))))
+        (box (key (list 'enlarged id)) (texture (icon id))
+             (offset 397 74) (width 224) (height 224)
+             (shared-element view (list 'art id) (spring .48 .8)))))))
 (define (confirm-pin! id)
   (let* ((remove? (equal? pinned id))
          (cancel (button 'cancel "Cancel" close-panel!))
@@ -332,21 +460,23 @@
                          (else "Pin to your journal?")) 22 gold)
             (heading id)
             (label (if remove? "This keeps the find in your catalog."
-                       "Press P to return to this find from any tab.") 14 muted)
+                       "Recall this find from any tab.") 14 muted)
             (control-view g cancel night-theme)
             (control-view g save night-theme)))))))
 (define (item-menu id)
   (let* ((tab (vector-ref types (kind id)))
          (pin (button 'pin (if (equal? pinned id) "Unpin find" "Pin to journal")
                       (lambda () (confirm-pin! id))))
+         (inspect (button 'inspect "Inspect"
+                    (lambda () (close-panel!) (push-overlay! panels (inspection id)))))
          (filter-tab (button 'similar (join "Show " (cadr (assq tab (map list tabs labels))))
                        (lambda () (close-panel!) (choose! tab))))
          (back (button 'done "Close" close-panel!)))
     (popover 'actions (anchor id) (placement 'right) (fallback '(left bottom top))
-      (focus-scope (navigation 'spatial) (wrap-focus 'vertical) pin filter-tab back)
+      (focus-scope (navigation 'spatial) (wrap-focus 'vertical) pin inspect filter-tab back)
       (lambda (g)
         (column panel-style (width 246) (heading id)
-          (map (lambda (c) (control-view g c night-theme)) (list pin filter-tab back)))))))
+          (map (lambda (c) (control-view g c night-theme)) (list pin inspect filter-tab back)))))))
 
 ;; The wheel can leave the selected card offscreen. Reveal it first and
 ;; wait for the grid to publish the new rectangle before opening a menu.
@@ -360,11 +490,37 @@
 (define (hide-hint!)
   (set! hover-delay #f)
   (when (eq? (overlay-top panels) 'hint) (close-panel!)))
-(define (start-search!)
+;; The controller and desktop both edit the same search field. Changing
+;; its binding filters the cards behind the keyboard as each key is typed.
+(define (keyboard-hints)
+  (if (eq? (action-device inputs) 'gamepad)
+      (row (align 'center) (justify 'center) (gap 12)
+        (action-prompt inputs 'south "Type")
+        (action-prompt inputs 'accept "Delete")
+        (and (screen-keyboard-shiftable? keyboard) (action-prompt inputs 'sort "Shift"))
+        (action-prompt inputs 'bookmark "Page")
+        (action-prompt inputs 'info "Space")
+        (action-prompt inputs 'quit "Cancel")
+        (action-prompt inputs 'search "Results"))
+      (row (align 'center) (justify 'center) (gap 18)
+        (action-prompt inputs 'accept "Results")
+        (action-prompt inputs 'quit "Cancel"))))
+;; These keys insert whole terms at the caret. They use exactly the same
+;; search binding as the letter keys, so even a serial can be edited.
+(define (finds-page)
+  (define (terms . words) (map (lambda (word) (keyboard-key word word)) words))
+  (keyboard-page "Finds"
+    (list (terms "Bow" "Blade" "Cape" "Cowl" "Jade")
+          (terms "Ash" "Reed" "Dusk" "Vale" "Dawn")
+          (terms "Reed Bow" "Ash Blade" "Dusk Cape")
+          (terms "#00001" "#00002" "#00003" "#10000"))))
+(define (start-search! gamepad?)
   (hide-hint!)
   (set! pending #f)
   (cancel-action-repeats! inputs directions)
-  (control-command! search-group 'accept))
+  (if gamepad?
+      (open-screen-keyboard! keyboard search-group)
+      (control-command! search-group 'accept)))
 ;; Only committed characters filter the catalog. An IME may send many
 ;; candidate strings before committing one. Down leaves the current match
 ;; selected, so the next arrow starts from the row the player can see.
@@ -375,15 +531,19 @@
                        (string=? (control-preedit search-group) ""))
                   (control-edit! search-group 'submit)
                   (desktop-text-event! search-group event data)))
-             ((and (eq? event 'text) (string=? data "/")) (start-search!) #t)
+             ((and (eq? event 'text) (string=? data "/")) (start-search! #f) #t)
              (else #f))))
 (define (command! id)
   (set! pending #f)
   (let ((hint? (eq? (overlay-top panels) 'hint)))
     (hide-hint!)
-    ;; Every shortcut goes to the top scope first. Tab cycles controls
-    ;; inside a panel and changes categories in the catalog.
-    (unless (or (overlay-command! panels
+    ;; While the keyboard is open these shortcuts belong to the editor.
+    ;; For instance X deletes a letter without opening the item menu.
+    (unless (or (screen-keyboard-command! keyboard
+                  (case id ((south) 'accept) ((accept) 'backspace) ((sort) 'shift)
+                    ((info) 'space) ((bookmark) 'page) ((quit) 'back) ((search) 'submit) (else id)))
+                (and (eq? id 'inspect) (eq? (overlay-top panels) 'inspection) (close-panel!))
+                (overlay-command! panels
                   (case id ((quit) 'back) ((filter) 'next) ((south) 'accept) (else id)))
                 (and (control-editing search-group)
                      (begin
@@ -393,9 +553,15 @@
                          ((left right) (control-edit! search-group id)))
                        #t)))
       (case id
-        ((search) (start-search!))
+        ((search) (start-search! (eq? (action-device inputs) 'gamepad)))
         ((quit) (unless hint? (if (string=? query "") (request-stop! app) (search! ""))))
         ((info) (unless hint? (show-at-selection! hint)))
+        ((inspect)
+         (when (index)
+           ;; Even a mounted card can be in overscan. Finish revealing it
+           ;; before reading the artwork's starting rectangle.
+           (set! pending inspection)
+           (ui-reveal! view 'catalog (index))))
         ((accept) (show-at-selection! item-menu))
         ((bookmark) (choose! 'bookmark))
         ((sort) (choose! 'sort))
@@ -412,14 +578,18 @@
        (let ((p (call-method (application-output app) 'get-pointer 0)))
          (and (call-method p 'get-in-window)
               (list (call-method p 'get-x) (call-method p 'get-y))))))
+(define (catalog-hit xy)
+  (let ((id (apply ui-hit view xy)))
+    (if (and (pair? id) (eq? (car id) 'art)) (cadr id) id)))
 (define (point! event xy)
-  (define (hit) (or (apply ui-hit view xy) (apply ui-hit frame xy)))
+  (define (hit) (or (catalog-hit xy) (apply ui-hit toolbar xy) (apply ui-hit frame xy)))
   (define (search-pointer!)
     (let ((pt (apply ui-point frame xy)))
       (when pt (control-pointer! search-group (ui-layout frame) event (car pt) (cadr pt)
                                  (ui-text-metrics frame)))))
   (unless (eq? event 'move) (hide-hint!) (set! pending #f))
-  (cond ((apply overlay-pointer! panels (if xy event 'cancel) (or xy '(-1 -1))) #t)
+  (cond ((apply screen-keyboard-pointer! keyboard (if xy event 'cancel) (or xy '(-1 -1))) #t)
+        ((apply overlay-pointer! panels (if xy event 'cancel) (or xy '(-1 -1))) #t)
         ((or (not xy) (eq? event 'cancel))
          (when (eq? held 'search) (control-pointer! search-group (ui-layout frame) 'cancel 0 0))
          (ui-scroll-pointer! view 'cancel 0 0)
@@ -442,8 +612,8 @@
         (else (apply ui-scroll-pointer! view event xy))))
 
 (define (context! xy)
-  (when (and xy (not (overlay-focus panels)))
-    (let ((id (apply ui-hit view xy)))
+  (when (and xy (not (screen-keyboard-open? keyboard)) (not (overlay-focus panels)))
+    (let ((id (catalog-hit xy)))
       (when (number? id) (choose! id) (command! 'accept)))))
 
 ;; Poll the desktop pointer once per frame. Only changes and a single
@@ -462,51 +632,50 @@
            (set! hover-delay (- hover-delay dt))
            (when (<= hover-delay 0)
              (set! hover-delay #f)
-             (let ((id (apply ui-hit view xy)))
+             (let ((id (catalog-hit xy)))
                (when (number? id) (push-overlay! panels (hint id)))))))))
 
 (define bindings
-  '((up (key arrow_up) (gamepad-button up)) (down (key arrow_down) (gamepad-button down))
-    (left (key arrow_left) (gamepad-button left)) (right (key arrow_right) (gamepad-button right))
+  '((up (key arrow_up) (gamepad-button up) (gamepad-button stick-up))
+    (down (key arrow_down) (gamepad-button down) (gamepad-button stick-down))
+    (left (key arrow_left) (gamepad-button left) (gamepad-button stick-left))
+    (right (key arrow_right) (gamepad-button right) (gamepad-button stick-right))
     (search (key f3) (gamepad-button start))
+    (inspect (key v))
     (home (key home)) (end (key end)) (page-up (key page_up)) (page-down (key page_down))
     (filter (key tab)) (south (gamepad-button south)) (sort (key s) (gamepad-button north))
     (accept (key enter) (key space) (gamepad-button west))
-    (info (key i) (gamepad-button shoulder)) (bookmark (key p) (gamepad-button recall))
+    (info (key i) (gamepad-button rshoulder)) (bookmark (key p) (gamepad-button lshoulder))
     (context (pointer-button mouse3))
     (quit (key escape) (gamepad-button east))))
 (define inputs (make-action-map (append bindings pointer-bindings)
                  (list (cons 'book (map car bindings)) pointer-context)))
 (define directions '(up down left right))
-;; Use the first gamepad connected at startup, if one is available.
-(define (controller)
-  (let ((pads (call-method (call-method InputDeviceManager 'get-global-ptr)
-                'get-devices (attribute-ref (attribute-ref InputDevice 'DeviceClass) 'gamepad))))
-    (and (positive? (len pads))
-         (panda-gamepad-reader (getitem pads 0)
-           (map (lambda (name handle) (list name (call-method GamepadButton handle)))
-                '(south east north west shoulder recall start up down left right)
-                '(face-a face-b face-y face-x rshoulder lshoulder start dpad-up dpad-down dpad-left dpad-right))
-           '() .15))))
 
 (define (setup!)
   (define (listen id proc)
     (on-dispose! (application-scene app) (on-action! inputs id proc)))
   (set! icons (list->vector (append (relic-art) (gear-art))))
+  (set! pictures (vector-map (lambda (image) (box icon-style (texture image))) icons))
   (set! banner (skyline))
   (set! night (camp))
   ;; All the art is ready and the builders never await a worker. The
   ;; synchronous mounts run directly in registration order.
   (set! frame (mount-ui-sync! app book 980 730))
+  (on-ui-paint! frame remember-slots!)
+  (set! toolbar (mount-ui-sync! app catalog-toolbar 980 730 51))
   (set! notes-view (mount-ui-sync! app field-notes 980 730 51))
   (set! view (mount-ui-sync! app screen 980 730 52))
   (set! counters (mount-ui-sync! app diagnostics 980 730 53))
   (set! panels (overlay-root app view 980 730 54))
+  (set! keyboard (make-screen-keyboard app inputs keyboard-hints))
+  (set-keyboard-pages! keyboard (append (default-keyboard-pages) (list (finds-page))))
   ;; A held arrow belongs to the scope where the press began. Opening
   ;; or closing a panel requires a fresh press before movement resumes.
   (on-overlay-scope! panels
     (lambda (event)
       (cancel-action-repeats! inputs directions)
+      (invalidate-ui! frame)
       (when (eq? event 'open)
         (cancel-controls! search-group)
         (set! held #f) (set! dragging? #f))))
@@ -532,7 +701,7 @@
   ;; cadence, then shorten the interval to 40 ms over the next 1.5 seconds.
   (on-dispose! (application-scene app)
     (action-repeat! inputs directions (accelerate-to .04 1.5)))
-  (attach-action-input! app inputs (and (not checking?) (controller)))
+  (attach-action-input! app inputs (and (not (or checking? smoke?)) (navigation-gamepad)))
   (for-each (lambda (id)
               (listen id (lambda (phase value)
                            (when (memq phase '(press repeat))
@@ -551,6 +720,8 @@
   (define (tap source)
     (send-input! inputs source #t) (send-input! inputs source #f)
     (advance! app .3))
+  (define (pad sequence)
+    (for-each (lambda (button) (tap (list 'gamepad-button button))) sequence))
   (define (check-selection id)
     (unless (and (= selected id) (ui-node view id) (< 0 (mounted) 100))
       (error "selection missing or too many mounted entries" selected (mounted))))
@@ -567,6 +738,42 @@
   (step! app) (step! app)
   (check-selection 0)
   (capture "compendium")
+  ;; Feed the same paired samples as a native pad, including a held repeat.
+  (send-stick! inputs 0 0)
+  (send-stick! inputs .85 0)
+  (advance! app .1)
+  (check-selection 1)
+  (capture "compendium-gamepad")
+  (advance! app .26)
+  (send-stick! inputs 0 0)
+  (advance! app .1)
+  (check-selection 2)
+  (tap '(key home))
+  ;; LB changes pages only within the keyboard. Type a slash, erase it,
+  ;; then insert a whole item name with a single key and cancel the edit.
+  (pad '(start lshoulder down right right right south))
+  (unless (string=? query "/") (error "missing slash" query))
+  (capture "compendium-symbols")
+  (pad '(west lshoulder down down south))
+  (unless (string=? query "Reed Bow") (error "whole name key" query))
+  (check-selection 1)
+  (capture "compendium-finds")
+  (pad '(lshoulder east))
+  (unless (string=? query "") (error "cancel across pages" query))
+  (tap '(key home))
+  ;; Type "bow" through the actual spatial focus and controller commands.
+  (pad '(start down down right right right right south
+         up up right right right right south left left left left left left left south))
+  (unless (and (screen-keyboard-open? keyboard) (string=? "bow" query))
+    (error "controller spelling" query (screen-keyboard-focus keyboard)))
+  (check-selection 1)
+  (capture "compendium-keyboard")
+  (pad '(start))
+  (when (control-editing search-group) (error "Menu should submit"))
+  (pad '(start west east))
+  (unless (string=? "bow" query) (error "Back should restore the search"))
+  (tap '(key escape))
+  (tap '(key home))
   (send-text! inputs 'text "/")
   (send-text! inputs 'preedit "Bow")
   (unless (= total (vector-length rows)) (error "composition filtered too early"))
@@ -608,9 +815,32 @@
     (advance! app .016)
     (check-selection 1)
     (unless (positive? (cdr (assq 'moving (ui-stats notes-view)))) (error "meters did not move"))
+    ;; The first frame starts at the source. Sample the flight before
+    ;; settling, then reverse it and verify that the original reappears.
+    (tap '(key v))
+    (check-panel 'inspection 'return)
+    (let ((art (ui-node view '(art 1))) (layer (overlay-view panels)))
+      (unless (and art (call-method art 'is-hidden) (ui-node layer '(enlarged 1)))
+        (error "missing shared artwork"))
+      (advance! app .085)
+      (capture "compendium-flight")
+      (advance! app .45)
+      (capture "compendium-inspect")
+      (tap '(key escape))
+      (check-panel #f #f)
+      (unless (= 2 (cdr (assq 'exiting (ui-stats layer)))) (error "exit missing"))
+      (advance! app .5)
+      (when (call-method art 'is-hidden) (error "art did not return")))
     (tap '(key i))
     (check-panel 'hint #f)
     (capture "compendium-hint")
+    ;; The right bumper toggles the same card as I, without moving focus.
+    (tap '(key i))
+    (tap '(gamepad-button rshoulder))
+    (check-panel 'hint #f)
+    (tap '(gamepad-button rshoulder))
+    (check-panel #f #f)
+    (tap '(key i))
     (context! xy)
     (advance! app .3)
     (check-panel 'actions 'pin)
@@ -649,6 +879,15 @@
   (advance! app .3)
   (tap '(gamepad-button west))
   (check-panel 'actions 'pin)
+  (pad '(down south))
+  (check-panel 'inspection 'return)
+  (pad '(up south east))
+  (when (or (ui-motion? view) (positive? (cdr (assq 'exiting (ui-stats (overlay-view panels))))))
+    (error "reduced motion still animates"))
+  (reduce-motion! #f)
+  (tap '(gamepad-button west))
+  (check-panel 'actions 'pin)
+  (tap '(key tab))
   (tap '(key tab))
   (check-panel 'actions 'similar)
   (tap '(key enter))

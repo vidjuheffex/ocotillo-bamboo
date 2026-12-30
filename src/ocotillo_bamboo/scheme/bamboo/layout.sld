@@ -10,9 +10,10 @@
           item-height item-version overscan grid-next-index hit-path scroll-within-layout
           opacity gradient border shadow nine-slice transition-color
           layout preferred-size relayout transition-layout map-layout-rects
+          tween spring transition-enter transition-exit shared-element
           placement-object placement-rect placement-children hit-test
           layout-keys find-placement walk-layout next-key direction-key)
-  (import (scheme base) (scheme cxr) (scheme inexact)
+  (import (scheme base) (scheme cxr) (scheme inexact) (bamboo motion)
           (only (scheme hash-table) make-hash-table hash-table-set! hash-table-ref/default hash-table-clear!)
           (only (srfi 1) fold filter iota append-map take drop delete-duplicates list-index every))
   (begin
@@ -39,7 +40,23 @@
         ((_ check name ...)
          (begin (define (name v) (prop 'name (check v))) ...))))
     (declarations length-value width height)
-    (declarations distance min-width min-height max-width max-height gap radius transition-layout transition-color)
+    (declarations distance min-width min-height max-width max-height gap radius)
+    (declarations motion-profile transition-layout transition-color)
+    ;; The hidden pose is relative to the settled center of a keyed group.
+    (define (presence name timing args)
+      (unless (memv (length args) '(0 2 3 4)) (error "expected dx dy [scale [opacity]]"))
+      (let ((v (append args (list-tail '(0 0 1 0) (length args)))))
+        (unless (<= (distance (cadddr v)) 1) (error "invalid transition opacity"))
+        (prop name (list (motion-profile timing) (signed (car v)) (signed (cadr v))
+                         (positive (caddr v)) (cadddr v)))))
+    ;;> Animate from an offset and scale into the new layout.
+    (define (transition-enter timing . args) (presence 'transition-enter timing args))
+    ;;> Animate a departing copy without retaining the input target.
+    (define (transition-exit timing . args) (presence 'transition-exit timing args))
+    ;;> Borrow the rectangle of a keyed object on a different mounted view.
+    (define (shared-element source id timing)
+      (unless id (error "expected a source key"))
+      (prop 'shared-element (list (motion-profile timing) source id)))
     (declarations positive font-size aspect-ratio)
     (define (identity x) x)
     (declarations identity color background texture key clip)
@@ -255,7 +272,7 @@
             (else (equal? a b))))
     (define paint-properties
       '(background color texture key clip transition-layout gradient border shadow opacity slice
-        transition-color card-version card-leaves))
+        transition-color transition-enter transition-exit shared-element card-version card-leaves))
     ;; Skip paint entries in place. Building two geometry lists for every
     ;; comparison was especially costly when the first child changed.
     (define (same-geometry? a b)

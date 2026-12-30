@@ -27,15 +27,30 @@ Gentle scrolling adds 12 logical units per frame. Wheel stress sends a
 mounted range changed. Compare both the number of window changes and
 their duration. Smaller, more frequent updates can reduce the worst
 hitches while increasing p95. Jump alternates End and Home. Select moves
-one entry right. Sort and Filter exercise changes to the index.
+one entry right. Sort switches between serial and power order. Filter
+cycles through the five category tabs with an empty search field.
+Neither trial measures typing a search query.
 
-The last two trials isolate full window replacement. **Large offsets**
+**Large offsets** and **Return visits** isolate full window replacement.
+**Large offsets**
 visits 16 distant windows in order. **Return visits** alternates between
 the last two. Both hold the selection and field notes steady and move
 in whole rows. The final grid statistics show how many objects needed
 arrangement and how many native paths were created or removed. On a
 return, watch for fewer arrangements while the previous keys still
 retire. Compare the same window size and display over several runs.
+
+**Mixed catalog** alternates sorting and switching tabs for 40 frames.
+For all three index trials, the main row includes input and the step.
+The indented **input only** row times the handler before the step.
+When selection changes on some frames, separate rows report the full
+times for each group. Even an unchanged range can contain entirely
+different items after an index swap.
+
+The benchmark checks that each swap keeps the selected item mounted
+and in the right index, leaves the static frame untouched, and repaints
+field notes once per change of selection. These checks are independent
+of the machine's speed.
 
 ## Packed meshes
 
