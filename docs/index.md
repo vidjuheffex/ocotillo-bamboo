@@ -15,6 +15,7 @@ render state and explicit cleanup. Open a window or reuse an existing Panda host
 - [Embertrail](layout.md#embertrail) combines a responsive character sheet with live equipment comparisons.
 - [Controls and styling](controls.md) demonstrates a live settings menu and theme changes.
 - [Actions and rebinding](actions.md) covers contexts, controller input and saved controls.
+- [Audio mixer](audio.md) connects reactive volume, fades and spatial sounds to scene-owned voices.
 - [Geometry and scenes](geometry.md) walks through a triangle, shared placements and disposal.
 - [Materials, textures and shaders](rendering.md) shows how to shade a model and replace a program safely.
 - [Riverbank showcase](showcase.md) runs a private copy of Walk West terrain with a live Scheme prompt.

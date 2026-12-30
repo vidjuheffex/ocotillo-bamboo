@@ -28,6 +28,7 @@ nav:
       - Layout and presentation: layout.md
       - Controls and styling: controls.md
       - Actions and rebinding: actions.md
+      - Audio mixer: audio.md
       - Geometry and scenes: geometry.md
       - Materials, shaders, lights and targets: rendering.md
       - Riverbank showcase: showcase.md
@@ -36,7 +37,6 @@ nav:
   - Reference:
       - API reference: api-reference.md
   - Design:
-      - Audio mixer investigation: audio.md
       - Walk West audit: audit.md
       - Architecture and API: architecture.md
       - Walk West integration checks: migration.md

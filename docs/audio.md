@@ -1,10 +1,127 @@
-# Audio mixer investigation
+# Audio mixer
 
-**Recommendation.** Keep Panda3D for desktop decoding, streaming,
-playback and spatial rendering. Add a Scheme mixer above Bamboo's existing
-[scene-owned voices](application.md#native-audio-voices). Give each
-application explicit control over which native manager it borrows.
-The mixer and API below are proposals. The probe runs today.
+Use `(bamboo audio)` for the desktop mixer and scene-owned voices.
+Try `make island` to hear the waves, walk to the chest and ring the bell.
+Press **P** to lower the world sounds, then choose **Settings → Play test
+sound**. The preview stays at the player's chosen volume.
+
+## Connect a mixer
+
+```scheme
+(import (scheme base) (reactive) (bamboo application)
+        (bamboo audio) (bamboo bindings))
+
+;; Start with an open application.
+(define scene (application-scene app))
+(define master (make-mixer app))
+(define world (audio-bus master 'world))
+(define effects (audio-bus world 'effects))
+(define ui (audio-bus master 'ui))
+
+(define-reactive volume 55)
+(bind! scene volume (lambda (v) (set-bus-gain! master (/ v 100.))))
+(define click (make-voice scene ui "audio/sfx/GUI_click.wav"))
+(set-bus-gain! effects .6)
+(play! click)
+```
+
+The mixer is the master bus. `(make-mixer app)` borrows the first effects
+manager from ShowBase. `(make-mixer app manager)` uses a specific manager.
+Bamboo leaves its settings, listener, cache, updates and shutdown to the
+host. The same manager can serve more than one mixer. A manager-wide
+effects toggle still affects everything on that manager.
+
+`audio-bus` creates a child on first use. The same symbol under the same
+parent always returns the same bus. Buses live until the application
+scene closes. A voice can belong to a shorter-lived scene. Closing it
+detaches that voice immediately. Application shutdown closes any remaining
+voices before the host goes away. Direct [manager-backed voices](application.md#native-audio-voices)
+continue to work without a mixer.
+
+## Levels, mute and pause
+
+Gains are finite linear values from 0 to 1. Each voice multiplies its own
+gain by its bus and all ancestors, including their fade factors. A muted
+ancestor contributes zero while playback continues. The original values
+survive muting, so sliders can move while muted. A change only visits that
+subtree and skips native writes for unchanged levels.
+
+```scheme
+(set-bus-muted! effects #t)
+(set-bus-gain! effects .8)
+(set-bus-muted! effects #f)   ; local gain is now .8
+(fade! world .22 .2)          ; duck the world over 200 ms
+(play! click)                 ; UI is a sibling of world
+(fade! world 1. .3)           ; restore over 300 ms when play resumes
+```
+
+`bus-gain` and `bus-muted?` report local settings. `bus-output-gain` and
+`voice-output-gain` report the combined mix before host gain and spatial
+attenuation. The regular [Settings demo](controls.md) binds master,
+effects and mute separately and checks the mix against its output meter.
+
+## Fades and streaming
+
+`(fade! target factor seconds)` adjusts a temporary multiplier on a bus
+or a voice connected to a bus. A new fade takes over from the current
+value. Zero seconds applies immediately. Fade callbacks run even when
+simulation is paused and unregister on completion or disposal.
+`stop!` clears a voice's own fade and leaves the voice reusable.
+
+```scheme
+(define wind (make-voice scene world "demos/audio/wind.wav" (streaming #t)))
+(define sea (make-voice scene world "demos/audio/waves.wav" (streaming #t)))
+(set-voice-loop! wind #t)
+(set-voice-loop! sea #t)
+(play! wind)
+(crossfade! wind sea .8)
+```
+
+Crossfades need two distinct mixed voices in the same application and
+an output that can play them together. The incoming voice starts at zero
+if stopped. An already playing voice continues from its current level.
+The outgoing voice stops at the end. Reverse the arguments to head back
+during a transition. ShowBase's music manager normally permits one voice,
+so the demo uses the effects manager for both ambience streams.
+
+## Overlapping sounds
+
+```scheme
+(define steps (make-voice-pool scene effects "demos/audio/step.wav" 3))
+(play-one-shot! steps)
+```
+
+The pool preloads a fixed number of reusable voices. Each play checks
+native `voice-playing?` status on demand, uses a free slot or restarts
+the oldest busy one. The returned voice belongs to the pool and can be
+reused on the next call. Closing a slot retires it permanently. Closing
+the scene retires all slots. Repeated footsteps add no cleanup callbacks
+or per-frame polling.
+
+## Spatial sound
+
+```scheme
+(define bell (make-voice scene effects "demos/audio/bell.wav" (positional #t)))
+(place-voice! bell tower listener)
+(play! bell)
+```
+
+Use a [mono source](https://docs.panda3d.org/1.10/python/programming/audio/3d-audio).
+`place-voice!` samples two live NodePaths and converts the source's
+position relative to the listener into right, forward and up coordinates.
+The listener's transform defines the local frame, including scale. Both
+Z-up and Y-up-left hosts are covered by transform tests. Alternatively,
+pass three coordinates to `set-voice-position!` directly. Velocity is zero.
+
+Call again when either path moves. Bell Island positions the listener at
+the keeper's head, aligned with the screen axes. Its two props update
+when the keeper moves. This approach assumes a native listener at the
+default origin and orientation. A host already moving the native listener
+should submit source coordinates in its own manager space instead.
+
+The [browser audio backend](application.md#owned-browser-web-audio-backend)
+still has its own activation and playback lifecycle. The mixer described
+here targets Panda's desktop audio manager.
 
 ## What worked on desktop
 
@@ -33,66 +150,6 @@ Hardware resources are still finite. Replaying one
 [AudioSound](https://docs.panda3d.org/1.10/python/reference/panda3d.core.AudioSound)
 restarts it. A host driving only Bamboo's `advance!` must still arrange
 for manager updates and event delivery.
-
-## Proposed ownership and API
-
-Keep existing calls to `(make-voice scene manager path)` and `(play! voice)`
-working. Add a mixer library and let a voice take a bus in the manager
-position. A bus groups voices by gain independently of physical output.
-A persistent mixer can serve multiple short-lived scenes.
-
-```scheme
-;; Proposed only. The host owns the manager and its update task.
-(define mixer (make-mixer app manager))
-(define world (audio-bus mixer 'world))
-(define effects (audio-bus world 'effects))
-(define ui (audio-bus mixer 'ui))
-(define bell (make-voice island-scene effects bell-path))
-(define click (make-voice menu-scene ui click-path))
-
-;; Keep the player's slider value independent of temporary pause fades.
-(bind! settings-scene effects-volume
-  (lambda (percent) (set-bus-gain! effects (/ percent 100.))))
-(play! bell)
-```
-
-- **Mixing.** Compute final gain from voice gain × ancestor bus gains ×
-  fade × temporary mix modifiers. Keep the original values so unmuting
-  works at zero and slider edits survive a pause. A changed bus touches
-  only its live descendants. Static gain needs no frame work.
-- **Playback.** Use a small bounded pool for overlapping one-shots.
-  Keep explicit loop ownership. Give each play a generation so an old
-  finish event cannot release a reused voice. A stop, a stolen voice and
-  scene disposal each need an explicit cleanup path. The current
-  `on-dispose!` retains cleanup closures for the scene lifetime, so
-  creating a fresh scene-owned voice on every footstep would accumulate
-  callbacks. Register a pool once, or register each bounded slot once.
-- **Pause and fades.** Advance active envelopes with `on-frame-sync!`
-  while gameplay is paused. Duck the world subtree, leave menu sounds
-  available, then remove the modifier on resume. Crossfade two stream
-  voices on an overlap-capable manager. Never alter a borrowed manager's
-  volume, active flag, concurrency, cache or shutdown state. Using the
-  effects manager for music also subjects it to the host's effects toggle.
-- **Spatial sound.** Require explicit listener ownership. Use the native
-  source and listener setters in a scene-owned update. Panda's
-  [Audio3DManager](https://docs.panda3d.org/1.10/python/_modules/direct/showbase/Audio3DManager)
-  registers and removes a shared task name, which complicates independent
-  scene cleanup. Start with a [mono source](https://docs.panda3d.org/1.10/python/programming/audio/3d-audio).
-  Bell Island's elevated camera sits far from the keeper. Try listening at
-  the keeper with camera-relative orientation. Verify both Z-up and
-  Y-up-left coordinates before moving spatial behavior into a public API.
-- **Browser.** Share mix policy where possible. Keep the existing
-  [Web Audio backend](application.md#owned-browser-web-audio-backend)
-  responsible for context activation, decoded buffers, playback and
-  cleanup. Its current gain, loop, play and stop operations can support
-  a first adapter. Streaming, positional playback and timing parity
-  remain open.
-
-Walk West already preserves per-voice levels, applies master and channel
-gain, and isolates menu previews from world audio in `src/world_audio.sld`
-and `src/mixer.scm`. Preserve that separation. Terrain, weather, footsteps
-and music selection belong to the game. No game changes are required to
-try the design in Bamboo.
 
 ## Cost of native calls
 
@@ -127,11 +184,3 @@ The probe reports observations for comparison across platforms.
 `make check-audio` separately asserts Bamboo's ownership and cleanup
 contract with generated PCM silence. The regular `make check` stays
 device-independent.
-
-## First implementation to test
-
-Start with bus gain, mute, scene cleanup and a reactive Settings preview.
-Test two scenes sharing a mixer and two mixers borrowing the same manager.
-Check that zero gain, repeated disposal and changing a slider during a
-fade preserve the correct levels. Then add overlapping one-shots and
-crossfades, followed by a listening test on Bell Island.

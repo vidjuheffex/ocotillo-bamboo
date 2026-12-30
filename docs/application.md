@@ -504,10 +504,10 @@ See the [Fullscreen standard](https://fullscreen.spec.whatwg.org/) and
 
 ## Native audio voices
 
-See the [audio mixer investigation](audio.md) for native overlap,
-streaming, spatial playback and the proposed mixer design.
+See the [audio mixer](audio.md) for bus gain, fades, overlapping voices,
+streaming and spatial playback.
 
-`(bamboo audio)` supplies a small scene-owned, non-positional voice wrapper.
+`(bamboo audio)` supplies scene-owned voices and a desktop mixer.
 Importing it leaves Panda and ShowBase unloaded, including in headless worker
 interpreters. Load and control voices on the scene thread with an explicit
 borrowed native audio manager; no global host is discovered or created.
@@ -528,10 +528,11 @@ borrowed native audio manager; no global host is discovered or created.
 
 | Procedure | Contract |
 | --- | --- |
-| `(make-voice scene manager path)` | Load through the borrowed manager with positional audio disabled; return a stopped voice with loop `#f` and gain `1.0`. Path is a nonempty OS-path string without NUL. |
+| `(make-voice scene output path [options ...])` | Load through a borrowed manager or mixer bus. The stopped voice starts with loop `#f` and local gain `1.0`. Pass a nonempty OS path without NUL. Optional `(positional #t)` enables spatial sound and `(streaming #t)` requests streaming. |
 | `(voice? value)` | Recognize a voice record. |
 | `(voice-closed? voice)` | Observe whether its control lifetime has ended, not whether playback has finished. |
-| `(play! voice)` / `(stop! voice)` | Delegate playback/stop to the native sound; stop leaves it reusable. Native playback/restart behavior applies. |
+| `(play! voice)` / `(stop! voice)` | Delegate playback and stop to the native sound. Stop clears any voice fade and leaves the voice reusable. Native playback and restart behavior applies. |
+| `(voice-playing? voice)` | Read native playback status. Null sounds return false. |
 | `(set-voice-loop! voice boolean)` | Set native looping; non-booleans raise before changing the sound. |
 | `(set-voice-gain! voice gain)` | Set native per-voice gain, including during playback. Require a finite real from zero through one, inclusive; invalid values do not mutate the sound. |
 | `(close-voice! voice)` | Invalidate, release Bamboo's sound reference and stop once; repeated close is harmless. All other controls reject closed voices. |
@@ -546,9 +547,8 @@ failure still invalidates the wrapper and is reported; it cannot guarantee
 that a failing native backend actually stopped playback.
 
 Bamboo never shuts down, clears, mutes or changes gain on the manager, so
-host and sibling voices remain independent. Mixing, mute/group policy,
-automatic pause, spatial audio, streaming controls, browser audio activation
-and asset caching stay outside this API. Native loading errors propagate;
+host and sibling voices remain independent. The game chooses pause policy
+and the host controls asset caching. Native loading errors propagate.
 Panda may instead supply a silent fallback, which is not proof of successful
 decoding. No synthetic playing flag is maintained. The null-audio regression
 suite verifies native integration without a device; recording protocol doubles

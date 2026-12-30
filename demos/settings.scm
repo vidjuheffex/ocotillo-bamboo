@@ -5,7 +5,7 @@
         (only (srfi 1) iota) (reactive) (ocotillo python)
         (only panda3d.core loadPrcFileData PNMImage Texture SamplerState Filename
               WindowProperties)
-        (bamboo application) (bamboo scene) (bamboo layout) (bamboo ui) (bamboo bindings)
+        (bamboo application) (bamboo scene) (bamboo layout) (bamboo ui) (bamboo bindings) (bamboo audio)
         (bamboo actions) (bamboo action-input) (bamboo controls)
         (bamboo control-style) (bamboo control-input) (bamboo prompts))
 (include "ridge-art.scm")
@@ -59,7 +59,7 @@
 (define (preview!)
   (cond ((zero? gain) (set! message "Silent. Raise the levels and turn off mute."))
         (else
-         (when (and click-sound (not checking?) (not smoke?)) (call-method click-sound 'play))
+         (when (and click-sound (not checking?) (not smoke?)) (play! click-sound))
          (set! message (string-append "Preview requested at "
                          (number->string (exact (round (* gain 100)))) "% gain.")))))
 (define (close-dialog!)
@@ -185,7 +185,8 @@
                      (upload small))) '(64 128)) (list full))))
 (define (setup!)
   (define scene (application-scene app))
-  (define host (application-host app))
+  (define mixer (make-mixer app))
+  (define effects-bus (audio-bus mixer 'effects))
   (define out (application-output app))
   (set! skies (landscapes))
   (set! view (mount-ui! app settings-screen 1070 860))
@@ -197,12 +198,15 @@
   (on-dispose! scene (on-action! commands 'preview
     (lambda (phase value) (when (eq? phase 'press) (preview!)))))
   (on-dispose! scene (lambda () (when cancel-capture (cancel-capture))))
-  (set! click-sound (call-method (attribute-ref host 'loader) 'load-sfx "audio/sfx/GUI_click.wav"))
-  (on-dispose! scene (lambda () (call-method click-sound 'stop)))
+  ;; Feed raw preferences to separate buses. The meter still computes
+  ;; the expected output independently, even with null audio in tests.
+  (set! click-sound (make-voice scene effects-bus "audio/sfx/GUI_click.wav"))
+  (bind! scene master (lambda (v) (set-bus-gain! mixer (/ v 100.))))
+  (bind! scene effects (lambda (v) (set-bus-gain! effects-bus (/ v 100.))))
+  (bind! scene muted? (lambda (v) (set-bus-muted! mixer v)))
   (bind! scene gain
     (lambda (v)
-      (call-method click-sound 'set-volume v)
-      (when (zero? v) (call-method click-sound 'stop))
+      (when (zero? v) (stop! click-sound))
       (set-control-enabled! main 'test (> v 0))))
   (bind! scene contrast? (lambda (v) (set-control-enabled! main 'palette (not v))))
   (bind! scene resolution
@@ -246,6 +250,12 @@
   (focus-control! main 'master)
   (tap! '(gamepad-button right))
   (unless (= master 61) (error "controller volume"))
+  (unless (< (abs (- (voice-output-gain click-sound) .4575)) .00001)
+    (error "master and effects did not compose"))
+  (set! muted? #t)
+  (unless (zero? (voice-output-gain click-sound)) (error "master mute failed"))
+  (set! muted? #f)
+  (unless (< (abs (- (voice-output-gain click-sound) gain)) .00001) (error "lost levels on unmute"))
   (focus-control! main 'resolution)
   (key! 'enter) (key! 'arrow_down) (key! 'enter)
   (unless (= resolution 2) (error "resolution selection"))
