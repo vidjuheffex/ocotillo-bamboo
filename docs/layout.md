@@ -293,7 +293,9 @@ rows as needed. Only mounted items participate in `find-placement`,
 `page-up` and `page-down`. It returns a zero-based index or `#f` for an
 empty vector. The indexed form of `ui-reveal!` keeps that index visible
 through resizes until the user scrolls. After sorting, pass the selected
-item's new index. The two-argument form, `(ui-reveal! view 'map)`, reveals
+item's new index. When you replace a plain Scheme vector in the builder,
+call `(invalidate-ui! view)` too. Scrolling and revealing can reuse the
+existing flow. The two-argument form, `(ui-reveal! view 'map)`, reveals
 an existing keyed placement inside its enclosing scroll views.
 
 ### Retaining cards between updates
@@ -321,12 +323,62 @@ Use the same renderer procedure between builds. A change to the key,
 version, renderer, inherited typography or card size rebuilds that card.
 Without a version, the renderer runs for every mounted card on each
 grid layout. Both modes can slide within the buffer without a layout.
+With a version and positive overscan, Bamboo starts replenishing the
+window when less than half a row remains ahead of the viewport. A large
+jump goes directly to the destination window.
 
-The cache covers only the current window. A retained card moves as a
-group. When it leaves, the keyed parent retires and another card can
-reuse its anonymous surfaces and text nodes. Keep application state on
-the item. Cards with nested keys, clips, custom or responsive layouts,
-or color transitions use ordinary rendering.
+Only the current window has mounted cards. When a card leaves, its
+keyed parent retires immediately. Another card can reuse its anonymous
+surfaces and text nodes, even when the icon changes. A return to the
+same item creates a fresh keyed parent. Keep application state on the
+item.
+
+For versioned grids, Bamboo also keeps the simple card layouts from
+the preceding layout pass. Jumping back can reuse those rectangles
+after checking the current key, version, renderer, typography and size.
+The saved layouts can reference the card's textures. They have no
+scene nodes, hit targets or reactive subscriptions of their own.
+Scrolling within the buffer leaves this history alone. Once a card
+has left both windows, the grid releases its saved layout and version.
+If you keep a snapshot from `ui-layout`, that snapshot still owns
+its placements and history.
+Cards with nested keys, clips, custom or responsive layouts, or color
+transitions use ordinary rendering.
+
+### Building new cards
+
+For a grid of labels and icons, declare the shared styles outside the
+renderer. Pass the style to `text`, or put it before the changing
+`texture` in a `box`. This lets Bamboo reuse sizing and alignment work
+even when the next row contains items it has never seen.
+
+```scheme
+(define-style portrait (width 48) (height 48) (offset 0 -12))
+(define-style caption (font-size 16) (color "#fff2d4") (offset 0 28))
+
+(define (relic-card item)
+  (stack (align 'center) (background "#1b2a3b") (radius 8)
+    (box portrait (texture (relic-icon item)))
+    (text (relic-name item) caption)))
+```
+
+This optimization applies to versioned stacks of plain text and
+textured boxes. Children can set width, height, offset, alignment,
+font size and color. A different structure or more involved styling
+uses the ordinary layout procedures. The shared sizing work lasts one
+grid layout. Consecutive labels in the same child position can share a
+measurement when the text, style and available width match, even if an
+adjacent icon changes size. Keep custom text measurers consistent within
+a layout pass.
+
+When a new card takes the same rectangle and draw order, Bamboo can
+reuse the old decoration and update just the labels and icons. Share
+the stack style as well as the child styles to enable this. The new
+item still gets its own keyed parent. If a left-aligned label has a
+known height, giving it `(width 'fill)` lets layout skip measuring it.
+See the serial numbers in `demos/compendium.scm`.
+
+### Routing scroll input
 
 `attach-controls!` handles scrolling for [control groups](controls.md).
 For custom input, pass `down`, `move`, `up`, `cancel`, `wheel-up` or
@@ -340,7 +392,9 @@ takes what it can and passes any remaining distance to its ancestors.
 In `demos/compendium.scm`, `diagnostics` reads the grid's `scroll-start`
 and exclusive `scroll-end` indices. It sums the `nodes` counts from
 `ui-stats` across the book, field notes and grid. These mounts update
-independently, so scrolling leaves the field notes alone. Run
+independently, so scrolling leaves the field notes alone. The demo
+prepares both sort orders for each tab at startup. This trades some
+memory for quick switching in a collection that never changes. Run
 `make check-compendium` for the scripted tour or
 [`make benchmark-compendium`](benchmarks.md#compendium) to time it.
 
@@ -399,12 +453,32 @@ uniformly when necessary. An optional final display order defaults to 50.
 Use the builder's logical dimensions to select a presentation. Colors are
 `#rrggbb`. The `texture` property borrows a Panda texture.
 
-`mount-ui!` automatically tracks reactive values read while building and
-laying out the view, including reads in templates and computed values.
-When a branch changes, the next build picks up its dependencies and drops
-the old ones. Assign reactive state on the application thread. Use
-`invalidate-ui!` for changes to ordinary variables and mutable controls.
-Closing the view stops tracking.
+`mount-ui!` tracks reactive reads in the builder separately from reads
+during layout. Changing a value read only by a responsive selector or
+item version runs layout again using the existing flow. A builder input
+or a resize runs both passes. Each pass refreshes its own dependencies.
+Assign reactive state on the application thread. Use `invalidate-ui!`
+for changes to ordinary variables and mutable controls. Closing the
+view stops tracking.
+
+`mount-ui-sync!` takes the same arguments and uses
+[`on-frame-sync!`](application.md#waiting-for-work-on-desktop) to avoid
+scheduler overhead. Use it when every builder, renderer, layout procedure
+and observer completes synchronously. Keep `mount-ui!` if any of them
+can call `await`.
+
+Use `on-ui-paint!` to update a second view after the first commits its
+layout and native paths. Mount the second view later in registration
+order to refresh it in the same frame.
+
+```scheme
+(define disconnect
+  (on-ui-paint! catalog-view (lambda () (invalidate-ui! counters))))
+```
+
+The observer receives no arguments. Idle frames, translations within
+the buffer, animation steps and failed paints skip it. Call `(disconnect)`
+to stop early. Closing the source view disconnects all observers.
 
 An invalidated view calls its builder once on the next frame. The builder
 still describes the whole view. Bamboo compares the description with the
@@ -412,9 +486,15 @@ previous tree, reuses matching rectangles and updates individual native
 paths. Changing a color alone skips measurement and arrangement in the
 built-in layouts without responsive branches. Responsive selectors and
 custom arrangers run on each invalidation because they
-can read external state. A per-view cache holds up to 512 text measurements
-by string, font size and available width. Treat descriptions, keys and
-their strings as immutable between builds.
+can read external state. Each view caches up to 512 text measurements
+in font units. A string that fits on one line can reuse its measurement
+at another size or width. Wrapped text also depends on the line width
+in font units. Changing a label updates its text, scale and wrapping in
+place. Treat descriptions, keys and their strings as immutable between builds.
+
+A view also keeps up to 32 untextured surface prototypes. Equal corner
+cuts and dimensions share geometry. Each path keeps its own transform,
+texture and tint.
 
 On a failed build or paint, the last successful tree stays available and
 the view retries on the next advance. Closing the scene releases the view.

@@ -34,6 +34,21 @@
   (call-method (call-method (call-method (ui-node labels key) 'get-child 0) 'node) 'get-num-rows))
 (test-equal "fitted text keeps its measured line" 1 (rows 'fit))
 (test-equal "constrained text still wraps" 2 (rows 'narrow))
+(define em 16)
+(define sizes
+  (mount-ui-sync! app
+    (lambda (w h)
+      (stack (text "Oak" (key 'oak) (font-size em) (width 'fit) (height 'fit))))))
+(advance! app 0.)
+(define (oak-width) (list-ref (placement-rect (find-placement (ui-layout sizes) 'oak)) 2))
+(define small (oak-width))
+(set! em 32)
+(invalidate-ui! sizes)
+(advance! app 0.)
+(test-equal "reuse unwrapped metrics across sizes" 0 (cdr (assq 'measured (ui-stats sizes))))
+(test-approximate "scale the cached width" (* 2 small) (oak-width) .001)
+(test-approximate "scale the live text" 32
+  (call-method (call-method (ui-node sizes 'oak) 'get-child 0) 'get-sx) .001)
 (test-error "invalid text rendering choice" #t (ui-text-mode 'unknown))
 (define classic
   (parameterize ((ui-text-mode 'classic))

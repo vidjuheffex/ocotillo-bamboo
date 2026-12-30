@@ -37,7 +37,7 @@ check-embertrail:
 	mkdir -p dist
 	uv run --locked --group native ocotillo demos/embertrail.scm --check
 
-.PHONY: compendium check-compendium benchmark-compendium
+.PHONY: compendium check-compendium benchmark-compendium benchmark-compendium-updates
 compendium:
 	uv run --locked --group native ocotillo demos/compendium.scm
 
@@ -47,6 +47,9 @@ check-compendium:
 
 benchmark-compendium:
 	uv run --locked --group native ocotillo demos/compendium.scm --benchmark
+
+benchmark-compendium-updates:
+	uv run --locked --group native ocotillo demos/compendium.scm --benchmark-updates
 
 .PHONY: typography check-typography
 typography:

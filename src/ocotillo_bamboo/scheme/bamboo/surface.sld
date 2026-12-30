@@ -1,7 +1,7 @@
 ;; Decorative textures and nine-slice geometry. Imports stay headless until
 ;; the first painted surface. Each mounted view owns its small texture cache.
 (define-library (bamboo surface)
-  (export rgb surface-art surface-path)
+  (export rgb surface-art surface-path make-surface-builder)
   (import (scheme base) (scheme cxr) (scheme inexact) (ocotillo python)
           (only importlib import-module))
   (begin
@@ -46,7 +46,7 @@
 
     ;; Build into a unit square so ordinary rectangle transforms still apply.
     ;; Only a change of size or slice margins requires new corner geometry.
-    (define (surface-path tex slice w h)
+    (define (surface-mesh slice w h)
       (define maker ((core 'CardMaker) "Surface"))
       (define path-type (core 'NodePath))
       (define (sliced)
@@ -70,10 +70,27 @@
                 (call-method root 'attach-new-node (call-method maker 'generate))))))
         (call-method root 'flatten-strong)
         root)
-      (let ((path (if slice (sliced)
-                      (begin (call-method maker 'set-frame 0 1 -1 0)
-                             (path-type (call-method maker 'generate))))))
-        (when tex
-          (call-method path 'set-texture tex)
-          (call-method path 'set-transparency #t))
-        path))))
+      (if slice (sliced)
+          (begin (call-method maker 'set-frame 0 1 -1 0)
+                 (path-type (call-method maker 'generate)))))
+    (define (finish path tex)
+      (when tex
+        (call-method path 'set-texture tex)
+        (call-method path 'set-transparency #t))
+      path)
+    (define (surface-path tex slice w h)
+      (finish (surface-mesh slice w h) tex))
+
+    ;;> Return a procedure with the arguments of surface-path. Keep one
+    ;;> builder per view to share geometry between matching surfaces.
+    ;; Prototypes stay detached and untextured. Copies own their transforms
+    ;; and state. All unsliced surfaces scale from the same unit quad.
+    (define (make-surface-builder)
+      (let ((cache '()) (path-type (core 'NodePath)))
+        (lambda (tex slice w h)
+          (let* ((key (and slice (list slice w h))) (prior (assoc key cache))
+                 (node (if prior (cdr prior) (call-method (surface-mesh slice w h) 'node))))
+            (unless prior
+              (when (>= (length cache) 32) (set! cache '()))
+              (set! cache (cons (cons key node) cache)))
+            (finish (path-type (call-method node 'copy-subgraph)) tex)))))))

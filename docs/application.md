@@ -110,6 +110,11 @@ destroying the host.
   `App:Bamboo:Callbacks:Movement` when [profiling](profiling.md) is enabled.
   `(set-paused! app #t)` suspends updates while frame callbacks and keyboard
   events continue. Pass `#f` to resume. The app chooses its own time cap.
+- `(on-frame-sync! app proc [name])` runs a frame callback directly,
+  without installing a cooperative scheduler. Use it when the entire
+  call chain completes synchronously. It follows the same pause,
+  profiling and cancellation rules as `on-frame!`. Keep `on-frame!` for
+  callbacks that can call `await`, including through helpers.
 - Canceling twice is harmless. Cancellation takes effect before the next
   invocation, including during dispatch. New callbacks start next frame.
   An exception ends the dispatch and reaches the caller. In an owned step,

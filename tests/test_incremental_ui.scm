@@ -41,6 +41,8 @@
 (set! name "another line")
 (update!)
 (test-equal "only new text measured" 1 (stat 'measured))
+(test-equal "reuse the text path outside a grid" 0 (stat 'created))
+(test-equal "rebind the run in place" 1 (stat 'updated))
 (test-assert "static branch retained" (eq? still (cadr (placement-children (ui-layout view)))))
 (test-assert "partial layout" (and (> (stat 'arranged) 0) (< (stat 'arranged) 6)))
 (set! x 200)
@@ -96,6 +98,26 @@
 (test-equal "hit matches reordered paint" 'b (ui-hit copies 20 20))
 (test-assert "reorder painted" (> (sample 'get-green 20) .9))
 (close-ui! copies)
+;; A replacement run is a live edit to the text node. Reject the next
+;; sibling and check the actual node, including wrapping on the retry.
+(define caption "short")
+(define ink "#ffccaa")
+(define status
+  (mount-ui! app (lambda (w h)
+    (row (text caption (key 'caption) (width 60))
+         (box (width 20) (background ink))))))
+(advance! app 0.)
+(define run (call-method (call-method (ui-node status 'caption) 'get-child 0) 'node))
+(set! caption "a much longer line")
+(set! ink "invalid")
+(invalidate-ui! status)
+(test-error "reject sibling after editing label" #t (advance! app 0.))
+(test-equal "restore original run" "short" (call-method run 'get-text))
+(set! ink "#ffccaa")
+(advance! app 0.)
+(test-equal "retry on same node" caption (call-method run 'get-text))
+(test-assert "new run wraps" (> (call-method run 'get-num-rows) 1))
+(close-ui! status)
 ;; A moving leaf can cross a later sibling. Its pixels and hit target
 ;; must stay together until the final frame restores normal draw order.
 (define landing? #f)

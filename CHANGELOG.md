@@ -9,6 +9,23 @@
 - Add `item-version` to retain unchanged grid cards and recycle anonymous
   surfaces and text as rows leave the viewport. Measure frame times and
   buffer updates with `make benchmark-compendium`.
+- Track builder and layout dependencies separately, prepare incoming
+  rows during overscan and reuse text paths when labels change. Use
+  `on-ui-paint!` to observe committed paints. Add `mount-ui-sync!` and
+  `on-frame-sync!` for callbacks that always complete synchronously.
+- Report frame percentiles and 60 Hz budget overruns in the compendium.
+  Run `make benchmark-compendium-updates` to isolate update costs offscreen.
+- Reuse simple versioned card layouts on immediate return visits, rebind
+  compatible textures in place and share surface geometry within a view.
+  Reuse unwrapped text measurements across sizes and during painting.
+- Speed up first visits to versioned grid cards built from stacks of
+  labels and icons. The compendium shows how to share styles across items.
+  Release temporary paint data sooner to reduce garbage collection pauses.
+- Release evicted card layouts and versions promptly. Clear temporary
+  indexes after layout and painting to reduce stalls during scrolling.
+- Reuse decoration and draw order when a new grid card occupies the
+  same cell with shared styles. Keep label measurements across sibling
+  style changes.
 
 ## 0.6.0 - 2026-12-30
 

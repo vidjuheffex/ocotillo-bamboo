@@ -41,7 +41,7 @@
   (set-goal! state dest)
   (set-smooth! state smooth)
   (set-reveal-index! state index)
-  (if index (invalidate-ui! ui) (set-gliding! ui #t))
+  (set-gliding! ui #t)
   #t)
 
 ;;> Jump to a logical offset on the next layout. Return #f for an absent view.
@@ -160,10 +160,12 @@
     (queue 'thumb delta))
   (let ((tree (scroll-within-layout (baseline ui)
                 (scroll-resolver ui next dt (lambda () (set! moving? #t))) move)))
-    (and tree
-         (begin
-           (for-each (lambda (edit!) (edit!)) edits)
-           (set-tree! ui tree)
-           (set-scrolls! ui next)
-           (set-gliding! ui moving?)
-           #t))))
+    (if (not tree)
+        (begin (hash-table-clear! next) #f)
+        (begin
+          (for-each (lambda (edit!) (edit!)) edits)
+          (set-tree! ui tree)
+          (hash-table-clear! (scrolls ui))
+          (set-scrolls! ui next)
+          (set-gliding! ui moving?)
+          #t))))

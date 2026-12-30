@@ -11,16 +11,31 @@ UI frames. These targets run from a Bamboo checkout.
 in a desktop window. Leave it in the foreground without interacting.
 After 40 warmup frames the script measures input handling and one full
 `step!` per sample. It reports the framebuffer size, mean throughput,
-median, p95 and maximum frame time. Display synchronization and the
-desktop compositor affect the result.
+median, p95, p99, maximum frame time and the count over the 60 Hz
+budget (16.67 ms). Display synchronization and the desktop compositor
+affect the result. For short trials the upper percentiles can both be
+the slowest sample.
+
+`make benchmark-compendium-updates` runs the same script offscreen
+with `advance!` at a fixed 1/60 second per update. This times input,
+callbacks, layout and native scene edits without drawing or waiting for
+the display. The throughput column reports updates per second. Use it
+to isolate CPU costs. Use the native window to judge visible hitches.
 
 Gentle scrolling adds 12 logical units per frame. Wheel stress sends a
-64-unit pulse every frame. The indented rows isolate samples where the
-mounted range changed. Use those frame times to identify a hitch that
-the overall median can hide. Jump alternates End and Home. Select moves
-one entry right. Sort and Filter exercise changes to the index. Large
-offsets simulate dragging the scrollbar across distant rows. Compare
-the same window size and display over several runs.
+64-unit pulse every frame. The indented rows split samples by whether the
+mounted range changed. Compare both the number of window changes and
+their duration. Smaller, more frequent updates can reduce the worst
+hitches while increasing p95. Jump alternates End and Home. Select moves
+one entry right. Sort and Filter exercise changes to the index.
+
+The last two trials isolate full window replacement. **Large offsets**
+visits 16 distant windows in order. **Return visits** alternates between
+the last two. Both hold the selection and field notes steady and move
+in whole rows. The final grid statistics show how many objects needed
+arrangement and how many native paths were created or removed. On a
+return, watch for fewer arrangements while the previous keys still
+retire. Compare the same window size and display over several runs.
 
 ## Packed meshes
 

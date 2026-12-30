@@ -1,4 +1,4 @@
-(import (scheme base) (scheme process-context) (srfi 64)
+(import (scheme base) (scheme process-context) (srfi 64) (only operator eq)
         (ocotillo python) (only panda3d.core loadPrcFileData PNMImage Texture SamplerState)
         (bamboo application) (bamboo layout) (bamboo ui))
 (test-begin "control styling")
@@ -59,6 +59,22 @@
 (test-assert "nine slice edge" (< (r 17 5) .1))
 (test-assert "standalone border" (> (r 211 50) .9))
 (test-assert "transparent border interior" (< (r 250 50) .1))
+(close-ui! test-view)
+;; Separate paths may share the geometry for equal corner cuts. Color,
+;; location and texture belong to the individual path.
+(define tiles
+  (mount-ui-sync! app (lambda (w h)
+    (row (box (key 'first) (width 100) (height 80) (radius 10) (background "#ff0000"))
+         (box (key 'second) (width 100) (height 80) (radius 10) (background "#0000ff"))
+         (box (key 'third) (width 100) (height 80) (radius 5) (background "#ff0000"))))))
+(advance! app 0.)
+(define (geometry id)
+  (let ((path (call-method (ui-node tiles id) 'find "**/+GeomNode")))
+    (call-method (call-method path 'node) 'get-geom 0)))
+(test-assert "identical cuts share geometry" (eq (geometry 'first) (geometry 'second)))
+(test-assert "different cuts have different meshes" (not (eq (geometry 'first) (geometry 'third))))
+(draw)
+(test-assert "sharing preserves each tint" (and (> (r 50 20) .9) (< (r 150 20) .1)))
 (close-application! app)
 (test-end "control styling")
 (exit (zero? (test-runner-fail-count results)))

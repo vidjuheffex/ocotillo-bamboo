@@ -41,22 +41,19 @@
 (define (with-properties obj pairs)
   (make-flow (flow-kind obj) (append pairs (properties obj)) (flow-children obj)))
 
-;; Index only the last window. This keeps lookup independent of vector
-;; size and lets a sort preserve cards whose row or column changes.
+;; Keep one more window of simple placements for immediate returns.
+;; Only the placements belong to the snapshot. A hash table's wrapped
+;; keys can keep the entire table alive until the next cyclic collection.
+(define card-history (list 'card-history))
 (define (previous-cards obj old)
   (let ((prior (and old (placement-object old))))
-    (and prior (eq? 'virtual-grid (flow-kind prior))
+    (and prior (property obj 'item-version) (eq? 'virtual-grid (flow-kind prior))
          (equal? (property obj 'key) (property prior 'key))
          (eq? (property obj 'render) (property prior 'render))
          (equal? (type-style obj) (type-style prior))
-         (let ((index (make-hash-table equal?)))
-           (for-each
-             (lambda (p)
-               (let ((card (placement-object p)))
-                 (when (property card 'card-version)
-                   (hash-table-set! index (property card 'key) p))))
-             (placement-children (car (placement-children old))))
-           index))))
+         (cons (filter (lambda (p) (property (placement-object p) 'card-version))
+                       (placement-children (car (placement-children old))))
+               (property prior card-history '())))))
 
 (define (move-card p x y)
   (let* ((r (placement-rect p)) (dx (- x (car r))) (dy (- y (cadr r))))
@@ -74,34 +71,118 @@
          (not (memq (flow-kind obj) '(custom responsive)))
          (every visit (flow-children obj)))))
 
-(define (place-cards obj place x y w columns first end old)
+;; Consecutive tiles often differ only in their label strings and icons.
+;; Resolve the shared declarations once, then bind each new value to its
+;; own child. Keep just the last plan for this grid layout. No closure or
+;; measurement survives into the next frame.
+(define (stack-placer w h measure-text on-arrange)
+  (define previous #f)
+  (define (compile-child child)
+    (let* ((props (properties child)) (kind (flow-kind child))
+           (label? (eq? kind 'text)))
+      (and (null? (flow-children child)) (pair? props)
+           (or (and label? (eq? (caar props) 'string))
+               (and (eq? kind 'box) (eq? (caar props) 'texture) (cdar props)))
+           (every (lambda (p) (memq (car p) '(align-self width height offset font-size color)))
+                  (cdr props))
+           (let ((style (cdr props)) (align (property child 'align-self))
+                 (ws (property child 'width)) (hs (property child 'height))
+                 (offset (property child 'offset '(0 0))) (em (property child 'font-size 16))
+                 (last #f) (size #f) (last-width #f))
+             (define (matches? next)
+               (and (eq? kind (flow-kind next)) (null? (flow-children next))
+                    (let ((ps (properties next)))
+                      (and (pair? ps) (eq? style (cdr ps)) (eq? (caar props) (caar ps)) (cdar ps)))))
+             (define (place next left top width height parent-align)
+               (let* ((how (or align parent-align))
+                      (stretch? (eq? how 'stretch))
+                      (sx (or ws (if stretch? width 'fit)))
+                      (sy (or hs (if stretch? height 'fit)))
+                      (text (and label? (cdar (properties next))))
+                      (pref
+                        (if (and text (or (eq? sx 'fit) (eq? sy 'fit)))
+                            (let ((available (resolve sx width width)))
+                              (unless (and (equal? last text) (= last-width available))
+                                (set! size (measure-text text em available))
+                                (set! last text)
+                                (set! last-width available))
+                              size)
+                            '(0 0)))
+                      (cw (distance (max 0 (resolve sx width (car pref)))))
+                      (ch (distance (max 0 (resolve sy height (cadr pref))))))
+                 (on-arrange next)
+                 (placed next (list (+ left (signed (+ (car offset) (axis-start how (- width cw)))))
+                                    (+ top (signed (+ (cadr offset) (axis-start how (- height ch)))))
+                                    cw ch) '())))
+             (cons matches? place)))))
+  (define (reuse-child part child)
+    (if ((car part) child) part (compile-child child)))
+  (lambda (flow x y stamp)
+    (and (eq? 'stack (flow-kind flow)) (not (property flow 'clip))
+         (zero? (property flow 'transition-color 0))
+         (let* ((kids (flow-children flow))
+                (plan (if (and previous (= (length kids) (length previous)))
+                          (map reuse-child previous kids)
+                          (map compile-child kids))))
+           (and (pair? plan) (every identity plan)
+                (let* ((pad (inset flow)) (scroll (property flow 'scroll '(0 0)))
+                       (left (- (+ x (cadddr pad)) (car scroll)))
+                       (top (- (+ y (car pad)) (cadr scroll)))
+                       (width (max 0 (- w (hpad pad)))) (height (max 0 (- h (vpad pad))))
+                       (how (property flow 'align 'stretch)))
+                  (set! previous plan)
+                  (on-arrange flow)
+                  ;; The grid prepended the key. Each leaf starts with
+                  ;; its content. Only the immutable style tails are
+                  ;; shared between cards with different IDs and values.
+                  (placed (with-properties flow
+                            (list (cons 'card-version stamp)
+                                  (cons 'card-leaves
+                                    (cons (cdr (properties flow))
+                                          (map (lambda (k) (cdr (properties k))) kids)))))
+                          (list x y w h)
+                          (map (lambda (part k) ((cdr part) k left top width height how)) plan kids))))))))
+
+(define (place-cards obj place x y w columns first end prior measure-text on-arrange)
   (let* ((g (property obj 'gap 0)) (ch (property obj 'item-height))
          (cw (/ (- w (* (- columns 1) g)) columns))
          (data (property obj 'data)) (identify (property obj 'identify))
          (render (property obj 'render)) (defaults (type-style obj))
          (version (property obj 'item-version))
-         (prior (and version (previous-cards obj old))))
-    (map (lambda (i)
-           (let* ((item (vector-ref data i)) (id (identify item))
-                  (left (+ x (* (modulo i columns) (+ cw g))))
-                  (top (+ y (* (quotient i columns) (+ ch g))))
-                  ;; Wrap the version so #f is a valid value.
-                  (stamp (and version (list (version item))))
-                  (last (and prior (hash-table-ref/default prior id #f))))
-             (if (and last (equal? stamp (property (placement-object last) 'card-version))
-                      (= cw (caddr (placement-rect last))) (= ch (cadddr (placement-rect last))))
-                 (move-card last left top)
-                 (let ((card (render item)))
-                   (unless (and id (flow-object? card)) (error "invalid virtual item" i))
-                   (let* ((flow (cascade (with-properties card (list (cons 'key id))) defaults))
-                          (p (place flow left top cw ch #f)))
-                     (if (and stamp (simple-card? flow))
-                         (placed (with-properties (placement-object p) (list (cons 'card-version stamp)))
-                                 (placement-rect p) (placement-children p))
-                         p))))))
-         (iota (- end first) first))))
+         (stack-place (and version (stack-placer cw ch measure-text on-arrange)))
+         (index (and prior (make-hash-table equal?))))
+    (define (remember p)
+      (hash-table-set! index (property (placement-object p) 'key) p))
+    (define (place-item i)
+      (let* ((item (vector-ref data i)) (id (identify item))
+             (left (+ x (* (modulo i columns) (+ cw g))))
+             (top (+ y (* (quotient i columns) (+ ch g))))
+             ;; Wrap the version so #f is a valid value.
+             (stamp (and version (list (version item))))
+             (last (and index (hash-table-ref/default index id #f))))
+        (if (and last (equal? stamp (property (placement-object last) 'card-version))
+                 (= cw (caddr (placement-rect last))) (= ch (cadddr (placement-rect last))))
+            (move-card last left top)
+            (let ((card (render item)))
+              (unless (and id (flow-object? card)) (error "invalid virtual item" i))
+              (let ((flow (cascade (with-properties card (list (cons 'key id))) defaults)))
+                (or (and stamp (not last) (stack-place flow left top stamp))
+                    ;; A new version may only change paint. Let the
+                    ;; ordinary geometry comparison reuse its children.
+                    (let ((p (place flow left top cw ch last)))
+                      (if (and stamp (simple-card? flow))
+                          (placed (with-properties (placement-object p) (list (cons 'card-version stamp)))
+                                  (placement-rect p) (placement-children p))
+                          p))))))))
+    ;; Newer versions take precedence when both windows contain a key.
+    (when prior
+      (when (cdr prior) (for-each remember (cdr prior)))
+      (for-each remember (car prior)))
+    (let ((result (map place-item (iota (- end first) first))))
+      (when index (hash-table-clear! index))
+      result)))
 
-(define (place-scroll obj x y width height measure place resolver old)
+(define (place-scroll obj x y width height measure place resolver old measure-text on-arrange)
   (let* ((virtual? (eq? 'virtual-grid (flow-kind obj)))
          (across? (eq? 'horizontal (property obj 'scroll-direction)))
          (pad (inset obj)) (left (+ x (cadddr pad))) (top (+ y (car pad)))
@@ -129,8 +210,9 @@
          (first (and virtual? (min count (* columns (max 0 (- (exact (floor (/ pos stride))) buffer))))))
          (end (and virtual? (if (or (zero? w) (zero? h)) first
                                 (min count (* columns (+ (exact (ceiling (/ (+ pos h) stride))) buffer))))))
+         (prior (and virtual? (previous-cards obj old)))
          (kids (if virtual?
-                   (place-cards obj place left (- top pos) w columns first end old)
+                   (place-cards obj place left (- top pos) w columns first end prior measure-text on-arrange)
                    (list (if across?
                              (place child (- left pos) top (+ page limit) h #f)
                              (place child left (- top pos) w (+ page limit) #f)))))
@@ -143,7 +225,8 @@
                                (list (car track) (+ top start) 8 size)))))
     (placed (with-properties info
               (list (cons 'scroll-position pos) (cons 'scroll-track track)
-                    (cons 'scroll-thumb thumb) (cons 'scroll-start first) (cons 'scroll-end end)))
+                    (cons 'scroll-thumb thumb) (cons 'scroll-start first) (cons 'scroll-end end)
+                    (cons card-history (and prior (car prior)))))
             (list x y width height)
             (cons (placed (box (clip #t)) (list left top w h) kids)
                   (if show?
@@ -176,6 +259,11 @@
            (pane (car kids)) (thumb (property obj 'scroll-thumb))
            (page (property obj 'scroll-page)) (cols (property obj 'scroll-columns))
            (step (property obj 'scroll-stride))
+           ;; Replenish in the direction of travel while half a row is
+           ;; still buffered. A reversal can use the opposite edge at once.
+           (lead (if (and step (property obj 'item-version)
+                          (positive? (property obj 'overscan 1)))
+                     (/ step 2) 0))
            (travel (if thumb (- page ((if across? caddr cadddr) thumb)) 0))
            (delta (if thumb (* travel (/ (- shift) (property obj 'scroll-limit))) 0)))
       (define (translate r offset)
@@ -189,9 +277,10 @@
             (when (property (placement-object p) 'clip) (set! valid? #f))
             move)))
       (cond
-        ((and step (or (< pos (* (quotient (property obj 'scroll-start) cols) step))
-                       (and (< (property obj 'scroll-end) (property obj 'scroll-count))
-                            (> (+ pos page) (* (quotient (property obj 'scroll-end) cols) step)))))
+        ((and step (or (and (> shift 0) (positive? (property obj 'scroll-start))
+                            (< (- pos lead) (* (quotient (property obj 'scroll-start) cols) step)))
+                       (and (< shift 0) (< (property obj 'scroll-end) (property obj 'scroll-count))
+                            (> (+ pos page lead) (* (quotient (property obj 'scroll-end) cols) step)))))
          (set! valid? #f) p)
         (else
           (let* ((rect (and thumb (translate thumb delta)))
@@ -203,13 +292,16 @@
                     (if thumb
                         (list content (cadr kids) (placed (placement-object (caddr kids)) rect '()))
                         (list content))))))))
-  (define (visit p)
+  ;; A named walk lets pending moves and their card snapshots go as
+  ;; soon as the caller commits or abandons this translation.
+  (let visit ((p tree))
     (let* ((obj (placement-object p)) (kids (placement-children p))
            (pos (and (property obj 'scroll-limit) (resolve obj))))
-      (cond ((or (not valid?) (null? kids)) p)
-            ((and pos (not (= pos (property obj 'scroll-position)))) (slide p obj kids pos))
-            (else
-              (when pos (moved obj 0 0))
-              (let ((next (map visit kids)))
-                (if (every eq? kids next) p (placed obj (placement-rect p) next)))))))
-  (let ((result (visit tree))) (and valid? result)))
+      (and valid?
+           (cond ((null? kids) p)
+                 ((and pos (not (= pos (property obj 'scroll-position))))
+                  (let ((result (slide p obj kids pos))) (and valid? result)))
+                 (else
+                   (when pos (moved obj 0 0))
+                   (let ((next (map visit kids)))
+                     (and valid? (if (every eq? kids next) p (placed obj (placement-rect p) next))))))))))

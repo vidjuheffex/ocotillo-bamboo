@@ -2,7 +2,7 @@
   (export make-application title size output-mode coordinate-system borrow-host
           open-application! close-application! application-host application-scene
           application-output application-camera application-lens application-display-scale
-          on-update! on-frame! set-paused! advance! request-stop! step! run!
+          on-update! on-frame! on-frame-sync! set-paused! advance! request-stop! step! run!
           reset-elapsed-time!)
   (import (scheme base) (scheme inexact) (only (srfi 1) filter)
           (srfi 177) (ocotillo python) (only importlib import-module)
@@ -127,10 +127,10 @@
              (let ((timer (make-timer (string-append "App:Bamboo:Callbacks:" (car name)))))
                (lambda (dt) (with-timer timer (proc dt)))))
             (else (error "expected one nonempty callback name" name))))
-    (define (register! app always proc name)
+    (define (register! app always proc name synchronous?)
       (require-open app)
       (unless (procedure? proc) (error "expected a frame procedure"))
-      (let ((entry (if (or (string=? platform "emscripten") (not (scheduler-required? proc)))
+      (let ((entry (if (or synchronous? (string=? platform "emscripten") (not (scheduler-required? proc)))
                        (subscribe always (frame-callback proc name) #f)
                        (scheduled-entry always proc name))))
         (set-subscriptions! app (append (subscriptions app) (list entry)))
@@ -139,8 +139,11 @@
             (set-subscriptions! app (filter (lambda (item) (not (eq? entry item)))
                                             (subscriptions app)))
             (cancel-entry! entry)))))
-    (define (on-frame! app proc . name) (register! app #t proc name))
-    (define (on-update! app proc . name) (register! app #f proc name))
+    (define (on-frame! app proc . name) (register! app #t proc name #f))
+    (define (on-update! app proc . name) (register! app #f proc name #f))
+    ;;> Register a frame callback that always completes synchronously.
+    ;;> No scheduler is installed. Use on-frame! for code that can await.
+    (define (on-frame-sync! app proc . name) (register! app #t proc name #t))
 
     (define (advance! app seconds)
       (require-open app)

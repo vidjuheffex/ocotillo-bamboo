@@ -13,7 +13,7 @@
           placement-object placement-rect placement-children hit-test
           layout-keys find-placement walk-layout next-key direction-key)
   (import (scheme base) (scheme cxr) (scheme inexact)
-          (only (scheme hash-table) make-hash-table hash-table-set! hash-table-ref/default)
+          (only (scheme hash-table) make-hash-table hash-table-set! hash-table-ref/default hash-table-clear!)
           (only (srfi 1) fold filter iota append-map take drop delete-duplicates list-index every))
   (begin
     (define-record-type <flow>
@@ -103,7 +103,8 @@
       (filter identity (map (lambda (name) (assq name (properties obj)))
                             '(font-size color font-weight))))
     (define (cascade obj inherited)
-      (let* ((extra (filter (lambda (p) (not (assq (car p) (properties obj)))) inherited))
+      (let* ((extra (if (null? inherited) '()
+                        (filter (lambda (p) (not (assq (car p) (properties obj)))) inherited)))
              (styled (if (null? extra) obj
                          (make-flow (flow-kind obj) (append (properties obj) extra) (flow-children obj))))
              (kids (flow-children obj)))
@@ -118,13 +119,14 @@
          (build 'responsive (list (width 'fill) (prop 'choose (lambda (available) (cond clause ...))))))))
     (define (build kind args)
       (let ((ps '()) (kids '()))
-        (define (add x)
-          (cond ((style? x) (set! ps (append (entries x) ps)))
+        ;; Keep the recursive walk local to the call. A self-referencing
+        ;; closure over ps and kids would retain the entire finished flow.
+        (let add ((x args))
+          (cond ((style? x) (set! ps (if (null? ps) (entries x) (append (entries x) ps))))
                 ((flow-object? x) (set! kids (cons x kids)))
                 ((list? x) (for-each add x))
                 ((not x) #f)
                 (else (error "expected style or flow object" x))))
-        (for-each add args)
         (make-flow kind ps (reverse kids))))
     (define-syntax containers
       (syntax-rules ()
@@ -133,7 +135,10 @@
     (define (space) (box (width 'fill) (height 'fill)))
     (define (text string . args)
       (unless (string? string) (error "expected text string"))
-      (build 'text (cons (prop 'string string) args)))
+      ;; A single reusable style can supply the immutable tail directly.
+      (if (and (pair? args) (null? (cdr args)) (style? (car args)))
+          (make-flow 'text (cons (cons 'string string) (entries (car args))) '())
+          (build 'text (cons (prop 'string string) args))))
     (include "paragraph.scm")
     ;;> Break styled runs at ASCII spaces. Inline objects are atomic.
     (define (flow . args)
@@ -242,15 +247,23 @@
     ;; A fresh builder usually allocates new length records. Compare their
     ;; values, including the lengths inside grid tracks, rather than identity.
     (define (same-value? a b)
-      (cond ((dimension? a)
+      (cond ((eq? a b) #t)
+            ((dimension? a)
              (and (dimension? b) (eq? (unit a) (unit b)) (= (amount a) (amount b))))
             ((pair? a) (and (pair? b) (same-value? (car a) (car b))
                             (same-value? (cdr a) (cdr b))))
             (else (equal? a b))))
-    (define (geometry obj)
-      (filter (lambda (p) (not (memq (car p) '(background color texture key clip transition-layout
-                                                gradient border shadow opacity slice transition-color))))
-              (properties obj)))
+    (define paint-properties
+      '(background color texture key clip transition-layout gradient border shadow opacity slice
+        transition-color card-version card-leaves))
+    ;; Skip paint entries in place. Building two geometry lists for every
+    ;; comparison was especially costly when the first child changed.
+    (define (same-geometry? a b)
+      (cond ((and (pair? a) (memq (caar a) paint-properties)) (same-geometry? (cdr a) b))
+            ((and (pair? b) (memq (caar b) paint-properties)) (same-geometry? a (cdr b)))
+            ((null? a) (null? b))
+            (else (and (pair? b) (same-value? (car a) (car b))
+                       (same-geometry? (cdr a) (cdr b))))))
     ;; Rebind paint to existing rectangles. Custom arrangers may depend on
     ;; external state, so always ask them again on an explicit invalidation.
     (define (reuse obj old)
@@ -258,14 +271,22 @@
             (before (placement-children old)))
         (and (eq? (flow-kind obj) (flow-kind prior))
              (not (memq (flow-kind obj) '(custom scroll-view virtual-grid)))
-             (= (length kids) (length before))
-             (same-value? (geometry obj) (geometry prior))
-             (let ((next (map reuse kids before)))
-               (and (every identity next)
-                    (if (and (every eq? next before)
-                             (same-value? (properties obj) (properties prior)))
-                        old
-                        (placed obj (placement-rect old) next)))))))
+             (let ((same? (same-value? (properties obj) (properties prior))))
+               (and (or same? (same-geometry? (properties obj) (properties prior)))
+                    ;; Stop at the first miss. Fresh placement will visit
+                    ;; remaining siblings with their actual new rectangles.
+                    (let loop ((ks kids) (ps before) (next '()) (unchanged? same?))
+                      (cond
+                        ((null? ks)
+                         (and (null? ps)
+                              (if unchanged? old
+                                  (placed obj (placement-rect old) (reverse next)))))
+                        ((null? ps) #f)
+                        (else
+                          (let ((child (reuse (car ks) (car ps))))
+                            (and child
+                                 (loop (cdr ks) (cdr ps) (cons child next)
+                                       (and unchanged? (eq? child (car ps))))))))))))))
 
     ;;> Reuse matching branches of a previous layout with the same metrics.
     ;;> Call on-arrange for each object whose child positions are recomputed.
@@ -285,58 +306,61 @@
                                  (list (cascade child (type-style obj))))))
                     (set! choices (cons (cons key node) choices))
                     node)))))
-      (define (measure obj available)
-        (let* ((obj (expand obj available))
-               (ws (property obj 'width 'fit)) (hs (property obj 'height 'fit))
-               (ratio (property obj 'aspect-ratio))
-               (pad (inset obj)) (kind (flow-kind obj))
-               (w (max 0 (- (limit obj 'width (resolve ws available available)) (hpad pad))))
-               (kids (flow-children obj)) (g (property obj 'gap 0))
-               (natural
-                (cond
-                  ((and (number? ws) (number? hs)) '(0 0))
-                  ((memq kind '(scroll-view virtual-grid)) '(0 0))
-                  (ratio (list 0 0))
-                  ((eq? kind 'paragraph) (compose-lines obj w measure-text))
-                  ((eq? kind 'text)
-                   (measure-text (property obj 'string) (property obj 'font-size 16) w))
-                  ((eq? kind 'grid)
-                   (let* ((ts (grid-tracks obj w)) (lines (groups kids (length ts)))
-                          (columns (column-sizes ts lines w g))
-                          (rows (row-heights obj lines columns #f g)))
-                     (list (+ (sum columns) (gutters columns g)) (+ (sum rows) (gutters rows g)))))
-                  ((eq? kind 'row)
-                   ;; Allocate fill children before measuring their height.
-                   ;; A paragraph beside a fixed icon only gets the remainder.
-                   (let* ((specs (map (lambda (k) (property k 'width 'fit)) kids))
-                          (fit (map (lambda (k s) (and (eq? s 'fit) (measure k w))) kids specs))
-                          (widths (allocate specs (map (lambda (d) (if d (car d) 0)) fit)
-                                    (map (lambda (k) (lambda (v) (limit k 'width v))) kids)
-                                    w (gutters kids g))))
-                     (list (+ (sum widths) (gutters kids g))
-                       (largest (map (lambda (k s d cw)
-                                       (cadr (or d (measure k (if (weighted? s) cw w)))))
-                                     kids specs fit widths)))))
-                  (else
-                   (let* ((sizes (map (lambda (k) (measure k w)) kids))
-                          (ww (map car sizes)) (hh (map cadr sizes))
-                          (spaces (gutters kids g)))
-                     (case kind
-                       ((column) (list (largest ww) (+ (sum hh) spaces)))
-                       ((wrap)
-                        (let* ((lines (line-groups kids w g measure))
-                               (dims (map (lambda (line)
-                                           (map (lambda (k) (measure k w)) line)) lines)))
-                          (list (largest (map (lambda (ds) (+ (sum (map car ds)) (gutters ds g))) dims))
-                                (+ (gutters lines g)
-                                   (sum (map (lambda (ds) (largest (map cadr ds))) dims))))))
-                       (else (list (largest ww) (largest hh)))))))))
-          (let ((actual (limit obj 'width
-                          (resolve ws available
-                            (if ratio (if (number? hs) (* ratio hs) available)
-                                (+ (car natural) (hpad pad)))))))
-            (list actual (limit obj 'height (cond ((number? hs) hs) (ratio (/ actual ratio))
-                                               (else (+ (cadr natural) (vpad pad)))))))))
+      ;; Named walks pass recursion into the grid helpers explicitly.
+      ;; This keeps a finished pass from retaining the view's callbacks.
+      (define (measure root extent)
+        (let measure ((obj root) (available extent))
+          (let* ((obj (expand obj available))
+                 (ws (property obj 'width 'fit)) (hs (property obj 'height 'fit))
+                 (ratio (property obj 'aspect-ratio))
+                 (pad (inset obj)) (kind (flow-kind obj))
+                 (w (max 0 (- (limit obj 'width (resolve ws available available)) (hpad pad))))
+                 (kids (flow-children obj)) (g (property obj 'gap 0))
+                 (natural
+                  (cond
+                    ((and (number? ws) (number? hs)) '(0 0))
+                    ((memq kind '(scroll-view virtual-grid)) '(0 0))
+                    (ratio (list 0 0))
+                    ((eq? kind 'paragraph) (compose-lines obj w measure-text))
+                    ((eq? kind 'text)
+                     (measure-text (property obj 'string) (property obj 'font-size 16) w))
+                    ((eq? kind 'grid)
+                     (let* ((ts (grid-tracks obj w)) (lines (groups kids (length ts)))
+                            (columns (column-sizes ts lines w g measure))
+                            (rows (row-heights obj lines columns #f g measure)))
+                       (list (+ (sum columns) (gutters columns g)) (+ (sum rows) (gutters rows g)))))
+                    ((eq? kind 'row)
+                     ;; Allocate fill children before measuring their height.
+                     ;; A paragraph beside a fixed icon only gets the remainder.
+                     (let* ((specs (map (lambda (k) (property k 'width 'fit)) kids))
+                            (fit (map (lambda (k s) (and (eq? s 'fit) (measure k w))) kids specs))
+                            (widths (allocate specs (map (lambda (d) (if d (car d) 0)) fit)
+                                      (map (lambda (k) (lambda (v) (limit k 'width v))) kids)
+                                      w (gutters kids g))))
+                       (list (+ (sum widths) (gutters kids g))
+                         (largest (map (lambda (k s d cw)
+                                         (cadr (or d (measure k (if (weighted? s) cw w)))))
+                                       kids specs fit widths)))))
+                    (else
+                     (let* ((sizes (map (lambda (k) (measure k w)) kids))
+                            (ww (map car sizes)) (hh (map cadr sizes))
+                            (spaces (gutters kids g)))
+                       (case kind
+                         ((column) (list (largest ww) (+ (sum hh) spaces)))
+                         ((wrap)
+                          (let* ((lines (line-groups kids w g measure))
+                                 (dims (map (lambda (line)
+                                             (map (lambda (k) (measure k w)) line)) lines)))
+                            (list (largest (map (lambda (ds) (+ (sum (map car ds)) (gutters ds g))) dims))
+                                  (+ (gutters lines g)
+                                     (sum (map (lambda (ds) (largest (map cadr ds))) dims))))))
+                         (else (list (largest ww) (largest hh)))))))))
+            (let ((actual (limit obj 'width
+                            (resolve ws available
+                              (if ratio (if (number? hs) (* ratio hs) available)
+                                  (+ (car natural) (hpad pad)))))))
+              (list actual (limit obj 'height (cond ((number? hs) hs) (ratio (/ actual ratio))
+                                                 (else (+ (cadr natural) (vpad pad))))))))))
       (define (alignment-of obj k) (property k 'align-self (property obj 'align 'stretch)))
       (define (cross k axis size pref how)
         (limit k axis (resolve (property k axis (if (eq? how 'stretch) (fill 1) 'fit)) size pref)))
@@ -376,12 +400,12 @@
         (allocate (map spec ts)
           (map (lambda (i t) (if (eq? t 'fit) (preferred i) 0)) (iota (length ts)) ts)
           (map bound ts) extent (gutters ts gap)))
-      (define (column-sizes ts lines w g)
+      (define (column-sizes ts lines w g measure)
         (track-sizes ts w g
           (lambda (i)
             (largest (map (lambda (line) (if (< i (length line))
                                              (car (measure (list-ref line i) w)) 0)) lines)))))
-      (define (row-heights obj lines sizes h g)
+      (define (row-heights obj lines sizes h g measure)
         (define (preferred i)
           (let ((line (list-ref lines i)))
             (largest (map (lambda (k cw) (cadr (measure k cw))) line (take sizes (length line))))))
@@ -397,9 +421,9 @@
       (define (table obj kids w h)
         (let* ((ts (grid-tracks obj w)) (g (property obj 'gap 0))
                (lines (groups kids (length ts)))
-               (sizes (column-sizes ts lines w g))
+               (sizes (column-sizes ts lines w g measure))
                (starts (positions sizes g w 'start))
-               (heights (row-heights obj lines sizes h g))
+               (heights (row-heights obj lines sizes h g measure))
                (tops (positions heights g h 'start)))
           (map (lambda (i)
                  (let ((j (modulo i (length ts))) (r (quotient i (length ts))))
@@ -423,7 +447,13 @@
             (else
              (map (lambda (k i)
                     (let* ((how (alignment-of obj k)) (d (property k 'offset '(0 0)))
-                           (pref (measure k w))
+                           ;; Stretch, fixed and proportional lengths are
+                           ;; already resolved by cross. Only fit needs the
+                           ;; preferred size of the child's entire subtree.
+                           (fallback (if (eq? how 'stretch) #f 'fit))
+                           (pref (if (or (eq? 'fit (property k 'width fallback))
+                                         (eq? 'fit (property k 'height fallback)))
+                                     (measure k w) '(0 0)))
                            (ratio (property k 'aspect-ratio))
                            (derive-w? (and ratio (eq? (property k 'width 'fit) 'fit)
                                            (not (eq? (property k 'height 'fit) 'fit))))
@@ -441,18 +471,7 @@
                           (list (+ (car d) (axis-start how (- w cw)))
                                 (+ (cadr d) (axis-start how (- h ch))) cw ch))))
                   kids (iota (length kids)))))))
-      (define (place obj x y w h old)
-        (let ((resolved (expand obj w)))
-          (or (and old (equal? (placement-rect old) (list x y w h)) (reuse resolved old))
-              (begin (on-arrange resolved)
-                     (cond
-                       ((memq (flow-kind resolved) '(scroll-view virtual-grid))
-                        (place-scroll resolved x y w h measure place resolve-scroll old))
-                       ((and (memq (flow-kind resolved) '(text box))
-                             (null? (flow-children resolved)))
-                        (placed resolved (list x y w h) '()))
-                       (else (fresh resolved x y w h old)))))))
-      (define (fresh obj x y w h old)
+      (define (fresh obj x y w h old place)
         (let* ((pad (inset obj)) (scroll (property obj 'scroll '(0 0)))
                (left (- (+ x (cadddr pad)) (car scroll)))
                (top (- (+ y (car pad)) (cadr scroll)))
@@ -469,9 +488,21 @@
                  (cond ((zero? delta) prior)
                        ((positive? delta) (append prior (make-list delta #f)))
                        (else (take prior (length kids))))))))
+      (define (place-root styled)
+        (let place ((obj styled) (x 0) (y 0) (w (distance width)) (h height) (old previous))
+          (let ((resolved (expand obj w)))
+            (or (and old (equal? (placement-rect old) (list x y w h)) (reuse resolved old))
+                (begin (on-arrange resolved)
+                       (cond
+                         ((memq (flow-kind resolved) '(scroll-view virtual-grid))
+                          (place-scroll resolved x y w h measure place resolve-scroll old measure-text on-arrange))
+                         ((and (memq (flow-kind resolved) '(text box))
+                               (null? (flow-children resolved)))
+                          (placed resolved (list x y w h) '()))
+                         (else (fresh resolved x y w h old place))))))))
       (let ((styled (cascade root '())))
         (if height
-            (let ((result (place styled 0 0 (distance width) height previous)))
+            (let ((result (place-root styled)))
               (placed (placement-object result) (placement-rect result) (placement-children result)))
             (measure styled (distance width)))))
 

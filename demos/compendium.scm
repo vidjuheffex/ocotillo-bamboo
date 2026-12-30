@@ -5,7 +5,7 @@
 ;; becomes a picture, or move! to see how to navigate an unmounted item.
 ;; The two art files are shared with Ridgepack and Embertrail.
 (import (scheme base) (scheme cxr) (scheme write) (scheme process-context)
-        (only (srfi 1) iota) (reactive) (ocotillo python)
+        (only (srfi 1) iota count) (reactive) (ocotillo python)
         (only (srfi 132) list-sort) (only time perf-counter)
         (only builtins len) (only operator getitem)
         (only panda3d.core loadPrcFileData PNMImage Texture SamplerState Filename
@@ -15,7 +15,8 @@
 (include "ridge-art.scm")
 (include "ember-art.scm")
 
-(define checking? (member "--check" (command-line)))
+(define updates-only? (member "--benchmark-updates" (command-line)))
+(define checking? (or updates-only? (member "--check" (command-line))))
 (define smoke? (member "--smoke" (command-line)))
 (when checking? (loadPrcFileData "" "load-display p3tinydisplay\naudio-library-name null"))
 (define app (make-application (title "Frostline   /   Adventurer's Compendium") (size 1180 784)
@@ -63,8 +64,7 @@
 (define (rating id salt) (+ 1 (modulo (+ (* 13 salt) (* id salt)) 100)))
 
 ;; Index the catalog once by power. Walk the buckets from high to low,
-;; preserving serial order within each bucket. Filtering happens only on
-;; a tab or sort change. Scrolling never traverses the full collection.
+;; preserving serial order within each bucket.
 (define by-number (make-vector total))
 (define by-power (make-vector total))
 (let ((buckets (make-vector 101 '())) (slot 0))
@@ -75,30 +75,42 @@
     (for-each (lambda (id) (vector-set! by-power slot id) (set! slot (+ 1 slot)))
               (vector-ref buckets level))))
 
-;; rows maps positions to IDs. locations gives the reverse lookup needed
-;; when clicking a card or reordering the collection around a selection.
+;; This collection never changes. Split each order into tabs at startup,
+;; so switching tabs or sorting only swaps two vector references. Each
+;; tab stores the visible IDs and a reverse lookup from ID to position.
+(define (tab-index source)
+  (let ((groups (map (lambda (tab) (cons tab '())) (cdr tabs))))
+    (do ((i (- total 1) (- i 1))) ((negative? i))
+      (let* ((id (vector-ref source i))
+             (group (assq (vector-ref types (kind id)) groups)))
+        (set-cdr! group (cons id (cdr group)))))
+    (map (lambda (group)
+           (let* ((tab (car group))
+                  (ids (if (eq? tab 'all) source (list->vector (cdr group))))
+                  (positions (make-vector total #f)))
+             (do ((i 0 (+ i 1))) ((= i (vector-length ids)))
+               (vector-set! positions (vector-ref ids i) i))
+             (list tab ids positions)))
+         (cons '(all) groups))))
+(define numbered (tab-index by-number))
+(define ranked (tab-index by-power))
 (define rows by-number)
-(define locations (vector-copy by-number))
+(define locations (caddr (assq 'all numbered)))
 (define category 'all)
 (define ranked? #f)
 (define-reactive selected 0)
 (define (index) (vector-ref locations selected))
 (define (reindex! tab sort?)
-  (let ((source (if sort? by-power by-number)) (filtered (make-vector total)) (n 0))
+  (let ((order (assq tab (if sort? ranked numbered))))
     (set! category tab)
     (set! ranked? sort?)
-    (vector-fill! locations #f)
-    (do ((i 0 (+ i 1))) ((= i total))
-      (let ((id (vector-ref source i)))
-        (when (or (eq? tab 'all) (eq? tab (vector-ref types (kind id))))
-          (vector-set! locations id n)
-          (vector-set! filtered n id)
-          (set! n (+ n 1)))))
-    (set! rows (vector-copy filtered 0 n))
+    (set! rows (cadr order))
+    (set! locations (caddr order))
     (unless (index) (set! selected (vector-ref rows 0)))
     ;; Sorting can change the entry number without changing selected.
     (invalidate-ui! frame)
     (invalidate-ui! notes-view)
+    (invalidate-ui! view)
     (ui-reveal! view 'catalog (index))))
 
 ;; Keys on the cards come from virtual-grid. A card only describes its
@@ -108,25 +120,36 @@
 (define gold "#ffbf69")
 (define mint "#78e1c2")
 (define (label s size ink) (text s (font-size size) (color ink)))
-(define (picture id size) (box (width size) (height size) (texture (icon id))))
 ;; Each ID has permanent art and stats. Selection is the one value that
 ;; can change its appearance. Bamboo checks this even for a retained card.
 (define (selected-item? id) (= id selected))
 (define card-height 130)
+(define card-inset 12)
+(define label-height 17)
+;; Reuse the same styles across the entire grid. The title, serial, power
+;; and icon vary per item, but their alignment and sizing stay the same.
+(define-style tile (padding card-inset 13) (radius 10) (align 'center))
+(define-style ordinary-tile tile (border 1 "#314458") (background "#1b2a3b"))
+(define-style chosen-tile tile (border 2 gold) (background "#403538"))
+;; The serial always starts at the left edge. Give it the whole line so
+;; layout can skip measuring a unique string for every incoming item.
+;; The power label still needs its natural width to align to the right.
+(define-style serial-style (font-size 12) (color muted) (align-self 'start)
+  (width 'fill) (height label-height))
+(define-style chosen-serial serial-style (color gold))
+(define-style power-style (font-size 12) (color mint) (align-self 'end) (height label-height)
+  (offset 0 (- (+ label-height (* 2 card-inset)) card-height)))
+(define-style icon-style (width 64) (height 64) (offset 0 -3))
+(define-style title-style (font-size 17) (color paper) (offset 0 43))
 (define (card id)
   ;; A fixed-height tile only needs one stack. Anchor the serial at the
   ;; upper left, then lift the right-aligned power label onto the same line.
-  (let ((chosen? (selected-item? id)) (label-height 17) (inset 12))
-    (stack (padding inset 13) (radius 10) (align 'center)
-      (border (if chosen? 2 1) (if chosen? gold "#314458"))
-      (background (if chosen? "#403538" "#1b2a3b"))
-      (text (serial id) (font-size 12) (color (if chosen? gold muted))
-            (align-self 'start) (height label-height))
-      (text (join (num (power id)) " PWR") (font-size 12) (color mint)
-            (align-self 'end) (height label-height)
-            (offset 0 (- (+ label-height (* 2 inset)) card-height)))
-      (box (width 64) (height 64) (texture (icon id)) (offset 0 -3))
-      (text (item-name id) (font-size 17) (color paper) (offset 0 43)))))
+  (let ((chosen? (selected-item? id)))
+    (stack (if chosen? chosen-tile ordinary-tile)
+      (text (serial id) (if chosen? chosen-serial serial-style))
+      (text (join (num (power id)) " PWR") power-style)
+      (box icon-style (texture (icon id)))
+      (text (item-name id) title-style))))
 
 (define (chip id caption active?)
   (column (key id) (radius 7) (padding 0 13) (justify 'center)
@@ -143,18 +166,18 @@
 ;; its width from the current value, even if a previous move is in flight.
 (define (meter id caption value tint)
   (column (height 36) (gap 6)
-    (row (height 21) (align 'center)
-      (label caption 15 muted) (space) (label (num value) 16 tint))
+    (row (height 21) (align 'center) (justify 'between)
+      (label caption 15 muted) (label (num value) 16 tint))
     (stack (height 7) (background "#0f1b29") (radius 3)
       (box (key id) (width (percent value)) (radius 3) (background tint)
            (transition-layout .23)))))
 (define (detail id)
   (column (width 306) (radius 12) (background "#1b2a3b") (padding 16) (gap 12)
-    (row (height 20) (align 'center)
-      (label "F I E L D   N O T E S" 13 gold) (space) (label (serial id) 14 muted))
+    (row (height 20) (align 'center) (justify 'between)
+      (label "F I E L D   N O T E S" 13 gold) (label (serial id) 14 muted))
     (stack (height 164)
       (box (texture night))
-      (stack (align 'center) (picture id 128)))
+      (box (align-self 'center) (width 128) (height 128) (texture (icon id))))
     (column (gap 8)
       (label (item-name id) 27 paper)
       (label (vector-ref notes (kind id)) 16 muted))
@@ -162,8 +185,8 @@
     (meter 'power "Power" (power id) mint)
     (meter 'craft "Craft" (rating id 19) gold)
     (meter 'rarity "Rarity" (rating id 7) "#baa4ff")
-    (row (height 22) (align 'center)
-      (label "Entry" 14 muted) (space)
+    (row (height 22) (align 'center) (justify 'between)
+      (label "Entry" 14 muted)
       (label (join (num (+ (index) 1)) "   /   " (num (vector-length rows))) 15 paper))))
 
 ;; The book lays out two empty rectangles. Separate mounts fill them so
@@ -183,8 +206,6 @@
   (let ((r (placement-rect (find-placement (ui-layout frame) id))))
     (stack (stack (offset (car r) (cadr r)) (width (caddr r)) (height (cadddr r)) content))))
 (define (screen w h)
-  ;; The counters mount last and see the finished grid on this same frame.
-  (invalidate-ui! counters)
   (pane 'window
     (virtual-grid rows values card (key 'catalog) (item-version selected-item?)
       (auto-tracks 172) (gap 10) (item-height card-height) (overscan 1))))
@@ -266,10 +287,21 @@
   (set! icons (list->vector (append (relic-art) (gear-art))))
   (set! banner (skyline))
   (set! night (camp))
-  (set! frame (mount-ui! app book 980 730))
-  (set! notes-view (mount-ui! app field-notes 980 730 51))
-  (set! view (mount-ui! app screen 980 730 52))
-  (set! counters (mount-ui! app diagnostics 980 730 53))
+  ;; All the art is ready and the builders never await a worker. The
+  ;; synchronous mounts run directly in registration order.
+  (set! frame (mount-ui-sync! app book 980 730))
+  (set! notes-view (mount-ui-sync! app field-notes 980 730 51))
+  (set! view (mount-ui-sync! app screen 980 730 52))
+  (set! counters (mount-ui-sync! app diagnostics 980 730 53))
+  ;; Row changes can repaint the grid without calling screen again.
+  ;; A highlight alone doesn't change the counts in the footer.
+  (let ((last-count #f))
+    (on-ui-paint! view
+      (lambda ()
+        (let ((count (mounted)))
+          (unless (equal? count last-count)
+            (set! last-count count)
+            (invalidate-ui! counters))))))
   (set-active-contexts! inputs '(book pointer))
   (attach-action-input! app inputs (and (not checking?) (controller)))
   (for-each (lambda (id)
@@ -328,7 +360,7 @@
   (lambda () (open-application! app))
   (lambda ()
     (setup!)
-    (cond ((or checking? smoke?) (check!))
-          ((member "--benchmark" (command-line)) (benchmark-compendium!))
+    (cond ((or updates-only? (member "--benchmark" (command-line))) (benchmark-compendium!))
+          ((or checking? smoke?) (check!))
           (else (run! app))))
   (lambda () (close-application! app)))

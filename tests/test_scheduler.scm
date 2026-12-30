@@ -16,6 +16,18 @@
 (advance! app 0.25)
 (test-equal "direct callback still honors cancellation" 0.25 total)
 
+(define synchronous '())
+(define stop-sync
+  (on-frame-sync! app
+    (lambda (dt) (set! synchronous (cons (list dt (current-scheduler)) synchronous)))))
+(set-paused! app #t)
+(advance! app 0.125)
+(stop-sync)
+(stop-sync)
+(advance! app 0.125)
+(set-paused! app #f)
+(test-equal "synchronous frame runs while paused until canceled" '((0.125 #f)) synchronous)
+
 (define owner (get-ident))
 (define gate (Event))
 (define starts 0)
