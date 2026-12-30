@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.7.0 - 2026-12-30
+
 - Add `(bamboo transitions)` for asynchronous scene preparation, preloading,
   progress, cancellation and optional fades. Use `scene-jobs` with a
   game-owned worker pool. Bell Island now builds on
