@@ -1,0 +1,76 @@
+(import (scheme base) (scheme process-context) (srfi 64)
+        (bamboo layout) (bamboo stylesheet))
+
+(test-begin "layout")
+(define results (test-runner-current))
+(define (rects root w h) (map placement-rect (placement-children (layout root w h))))
+(test-equal "shares redistribute after a maximum"
+  '((0 0 240 100) (256 0 500 100) (772 0 300 100))
+  (rects (row (gap 16) (box (width 240))
+              (box (width (fill 3)) (max-width 500)) (box (width 'fill))) 1072 100))
+(test-equal "minimums reserve space"
+  '((0 0 80 10) (80 0 20 10))
+  (rects (row (box (width 'fill) (min-width 80)) (space)) 100 10))
+(test-equal "fit wraps nested content and padding"
+  '((4 4 92 24) (4 30 92 16))
+  (rects (column (padding 4) (gap 2) (row (padding 2) (box (height 20))) (space)) 100 50))
+(test-equal "start end and center"
+  '((0 5 20 10) (80 5 20 10))
+  (rects (row (justify 'between) (align 'center)
+              (box (width 20) (height 10)) (box (width 20) (height 10))) 100 20))
+(test-equal "percent resolves inside padding"
+  '((8 4 50 20)) (rects (stack (padding 4 8) (box (width (percent 50)))) 116 28))
+(test-equal "grid tracks"
+  '((0 0 20 20) (24 0 76 20) (0 24 20 20))
+  (rects (grid (tracks 20 'fill) (gap 4) (box) (box) (box)) 100 44))
+(test-equal "wrap runs"
+  '((0 0 35 10) (0 12 35 10))
+  (rects (wrap (gap 2) (box (width 35) (height 10)) (box (width 35) (height 10))) 60 50))
+(test-equal "last style wins" 20
+  (property (box (style (height 8) (width 4)) (height 20)) 'height))
+(test-error "invalid weight" #t (fill 0))
+(test-error "unknown dimension" #t (width 'typo))
+(define doc '(pack (item (@ (id a)) "A") (item (@ (id b)) "B")))
+(define-stylesheet sheet
+  (element (pack n) (row (process-children n)))
+  (element (item n) (box (key (attr n 'id)) (width 15)))
+  (mode list-view
+    (element (pack n) (column (process-children n)))
+    (element (item n) (text (content n) (key (attr n 'id)) (height 10)))))
+(define tree (layout (present doc sheet) 30 40))
+(test-equal "half open hit" 'b (hit-test tree 15 0))
+(test-equal "outside" #f (hit-test tree 30 0))
+(test-equal "mode and attributes" 'b (hit-test (layout (present doc sheet 'list-view) 30 40) 2 10))
+(test-equal "source order" '(a b) (layout-keys tree))
+(test-equal "topmost wins" 'top (hit-test (layout (stack (box (key 'bottom)) (box (key 'top))) 20 20) 5 5))
+(test-equal "cycle unique targets" 'a (next-key tree 'b 1))
+(test-equal "reverse cycle" 'b (next-key tree #f -1))
+(test-equal "direction from center" 'b (direction-key tree 'a 'right))
+(test-equal "retain at edge" 'b (direction-key tree 'b 'right))
+(test-equal "style and mode inheritance" 'a
+  (hit-test (layout (present doc sheet 'unrecognized) 30 20) 0 0))
+(test-equal "scroll clips visible hits"
+  #f (hit-test (layout (column (scroll-offset 0 20) (box (height 60) (key 'k))) 40 20) 0 25))
+(test-equal "custom layout protocol"
+  '((5 2 10 10)) (rects (custom-layout (lambda (kids w h measure) '((5 2 10 10))) (box)) 15 15))
+(test-error "bad custom output" #t
+  (layout (custom-layout (lambda args '()) (box)) 5 5))
+(test-equal "resolving caps can release a minimum"
+  '((0 0 10 5) (10 0 45 5) (55 0 45 5))
+  (rects (row (box (width 'fill) (max-width 10)) (box (width 'fill) (min-width 40)) (space)) 100 5))
+(test-equal "percent and gap share the same content width"
+  '((0 0 50 5) (60 0 40 5))
+  (rects (row (gap 10) (box (width (percent 50))) (space)) 100 5))
+(test-equal "adaptive tracks"
+  '((0 0 50 10) (60 0 50 10) (0 20 50 10))
+  (rects (grid (auto-tracks 40) (gap 10) (box) (box) (box)) 110 30))
+(test-equal "height from constrained text width"
+  '((0 0 25 40))
+  (map placement-rect (placement-children
+    (layout (column (text "abcdefgh" (max-width 25))) 100 200
+      (lambda (s fs w) (list 25 (if (<= w 25) 40 10)))))))
+(test-equal "inline fragments share a line and break at the next word"
+  '((0 0 18 12) (18 0 6 12) (0 12 24 12))
+  (rects (flow (text "one four" (font-size 10))) 38 100))
+(test-end "layout")
+(exit (zero? (test-runner-fail-count results)))

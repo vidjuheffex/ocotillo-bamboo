@@ -9,6 +9,14 @@ demo:
 	mkdir -p dist
 	uv run --locked --extra desktop ocotillo demos/bamboo.scm
 
+.PHONY: ridgepack check-ridgepack
+ridgepack:
+	uv run --locked --extra desktop ocotillo demos/ridgepack.scm
+
+check-ridgepack:
+	mkdir -p dist
+	uv run --locked --extra desktop ocotillo demos/ridgepack.scm --check
+
 glaze:
 	mkdir -p dist
 	uv run --locked --extra desktop ocotillo demos/bamboo.scm --glaze

@@ -1,0 +1,47 @@
+;;> Present S-expression documents with Scheme procedures.
+(define-library (bamboo stylesheet)
+  (export define-stylesheet stylesheet present process-children attr content children)
+  (import (scheme base) (bamboo layout))
+  (begin
+    (define (attributes node)
+      (and (pair? (cdr node)) (pair? (cadr node))
+           (eq? '@ (car (cadr node))) (cdr (cadr node))))
+    (define (attr node name . fallback)
+      (let* ((attrs (attributes node)) (entry (and attrs (assq name attrs))))
+        (if entry (cadr entry) (and (pair? fallback) (car fallback)))))
+    (define (children node)
+      (if (attributes node) (cddr node) (cdr node)))
+    (define (content node)
+      (if (string? node) node (apply string-append (map content (children node)))))
+    (define current-sheet (make-parameter #f))
+    (define current-mode (make-parameter 'default))
+
+    (define-syntax rules
+      (syntax-rules (element mode)
+        ((_ context) '())
+        ((_ context (element (tag node) body ...) rest ...)
+         (cons (cons (cons context 'tag) (lambda (node) body ...)) (rules context rest ...)))
+        ((_ context (mode name clauses ...) rest ...)
+         (append (rules 'name clauses ...) (rules context rest ...)))))
+    (define-syntax stylesheet
+      (syntax-rules () ((_ clause ...) (rules 'default clause ...))))
+    (define-syntax define-stylesheet
+      (syntax-rules () ((_ name clause ...) (define name (stylesheet clause ...)))))
+    (define (process node)
+      (cond ((string? node) (text node))
+            ((and (list? node) (pair? node) (symbol? (car node)))
+             (let* ((name (car node)) (sheet (current-sheet))
+                    (rule (or (assoc (cons (current-mode) name) sheet)
+                              (assoc (cons 'default name) sheet))))
+               (unless rule (error "no presentation rule" name (current-mode)))
+               ((cdr rule) node)))
+            (else (error "invalid semantic element" node))))
+    ;;> Process children in source order. An optional mode applies to this subtree.
+    (define (process-children node . mode)
+      (parameterize ((current-mode (if (null? mode) (current-mode) (car mode))))
+        (map process (children node))))
+    ;;> Translate a document into flow objects. Named modes inherit default rules.
+    (define (present node sheet . mode)
+      (parameterize ((current-sheet sheet)
+                     (current-mode (if (null? mode) 'default (car mode))))
+        (process node)))))

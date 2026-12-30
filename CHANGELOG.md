@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Add Scheme flow objects, S-expression stylesheets with presentation modes,
+  and scene-owned screen views with hit testing and layout outlines.
+  Play the Ridgepack demo with `make ridgepack`.
+
 - Require Ocotillo 0.16.1 or later and use native equality for Panda objects.
 - Include Ocotillo Reactive 0.6.10 or later and add scene-owned `bind!`
   in `(bamboo bindings)` for immediate and change-driven property updates.
