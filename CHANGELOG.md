@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.6.0 - 2026-12-30
+
 - Use pinned Panda3D 1.11 development builds for the checkout and CI on
   macOS, Linux x86_64 and ARM64, and Windows x64. Drop 32-bit Windows
   support. The published desktop extra continues to use PyPI's 1.10.16.
