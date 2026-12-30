@@ -18,6 +18,9 @@ The bare import check needs no graphics libraries.
 | `make check-settings` | Check settings interactions offscreen without sound playback or window changes |
 | `make embertrail` | Play the character sheet and equipment challenge |
 | `make check-embertrail` | Verify spatial focus, drag and drop, theme switching, victory and restart offscreen |
+| `make compendium` | Browse the [10,000-item compendium](layout.md#scrolling-and-virtual-grids) with the mouse, keyboard or gamepad |
+| `make check-compendium` | Check selection, sorting, filtering and paging offscreen and capture `dist/compendium.png` |
+| `make benchmark-compendium` | [Time scrolling, selection and sorting](benchmarks.md#compendium) in a native window |
 | `make typography` | [Compare four text renderers](layout.md#text-rendering) on desktop OpenGL 3.2 or later |
 | `make check-typography` | Check glyph edges and empty bands with offscreen OpenGL and capture both themes in `dist/` |
 | `make check-retina` | Verify native macOS window sizes, UI hit testing and the DPI opt-out |

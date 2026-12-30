@@ -6,11 +6,14 @@
           gap padding align justify align-self tracks row-tracks minmax auto-tracks radius start-angle offset
           responsive aspect-ratio paragraph span strong inline-image
           background color font-size key texture clip scroll-offset
+          scroll-view scroll-position scrollbar scroll-direction virtual-grid
+          item-height item-version overscan grid-next-index hit-path scroll-within-layout
           opacity gradient border shadow nine-slice transition-color
           layout preferred-size relayout transition-layout map-layout-rects
           placement-object placement-rect placement-children hit-test
           layout-keys find-placement walk-layout next-key direction-key)
   (import (scheme base) (scheme cxr) (scheme inexact)
+          (only (scheme hash-table) make-hash-table hash-table-set! hash-table-ref/default)
           (only (srfi 1) fold filter iota append-map take drop delete-duplicates list-index every))
   (begin
     (define-record-type <flow>
@@ -161,6 +164,7 @@
     (define (inset obj) (property obj 'padding '(0 0 0 0)))
     (define (hpad p) (+ (cadr p) (cadddr p)))
     (define (vpad p) (+ (car p) (caddr p)))
+    (include "scroll-layout.scm")
     (define (gutters xs g) (* g (max 0 (- (length xs) 1))))
     (define (weighted? v) (and (dimension? v) (eq? 'fill (unit v))))
     (define (resolve spec available preferred)
@@ -233,7 +237,7 @@
                 #f (lambda (obj) #f)))
     ;;> Measure content at an available width without allocating a viewport.
     (define (preferred-size root width . metrics)
-      (compute root width #f (if (null? metrics) default-measure (car metrics)) #f #f))
+      (compute root width #f (if (null? metrics) default-measure (car metrics)) #f #f #f))
 
     ;; A fresh builder usually allocates new length records. Compare their
     ;; values, including the lengths inside grid tracks, rather than identity.
@@ -253,7 +257,7 @@
       (let ((prior (placement-object old)) (kids (flow-children obj))
             (before (placement-children old)))
         (and (eq? (flow-kind obj) (flow-kind prior))
-             (not (eq? (flow-kind obj) 'custom))
+             (not (memq (flow-kind obj) '(custom scroll-view virtual-grid)))
              (= (length kids) (length before))
              (same-value? (geometry obj) (geometry prior))
              (let ((next (map reuse kids before)))
@@ -265,9 +269,10 @@
 
     ;;> Reuse matching branches of a previous layout with the same metrics.
     ;;> Call on-arrange for each object whose child positions are recomputed.
-    (define (relayout root width height measure-text previous on-arrange)
-      (compute root width (distance height) measure-text previous on-arrange))
-    (define (compute root width height measure-text previous on-arrange)
+    (define (relayout root width height measure-text previous on-arrange . resolver)
+      (compute root width (distance height) measure-text previous on-arrange
+               (and (pair? resolver) (car resolver))))
+    (define (compute root width height measure-text previous on-arrange resolve-scroll)
       ;; Measurement and placement can request the same branch. Share that
       ;; work for this layout only, since the branch can read reactive state.
       (define choices '())
@@ -290,6 +295,7 @@
                (natural
                 (cond
                   ((and (number? ws) (number? hs)) '(0 0))
+                  ((memq kind '(scroll-view virtual-grid)) '(0 0))
                   (ratio (list 0 0))
                   ((eq? kind 'paragraph) (compose-lines obj w measure-text))
                   ((eq? kind 'text)
@@ -438,7 +444,14 @@
       (define (place obj x y w h old)
         (let ((resolved (expand obj w)))
           (or (and old (equal? (placement-rect old) (list x y w h)) (reuse resolved old))
-              (begin (on-arrange resolved) (fresh resolved x y w h old)))))
+              (begin (on-arrange resolved)
+                     (cond
+                       ((memq (flow-kind resolved) '(scroll-view virtual-grid))
+                        (place-scroll resolved x y w h measure place resolve-scroll old))
+                       ((and (memq (flow-kind resolved) '(text box))
+                             (null? (flow-children resolved)))
+                        (placed resolved (list x y w h) '()))
+                       (else (fresh resolved x y w h old)))))))
       (define (fresh obj x y w h old)
         (let* ((pad (inset obj)) (scroll (property obj 'scroll '(0 0)))
                (left (- (+ x (cadddr pad)) (car scroll)))
@@ -514,10 +527,15 @@
               best))))
     ;;> Return the foremost keyed object at a point, respecting clipping.
     (define (hit-test tree x y)
+      (let ((path (hit-path tree x y)))
+        (and path (property (placement-object (car path)) 'key))))
+    ;;> Return the hit placement followed by its ancestors, or #f.
+    (define (hit-path tree x y)
       (let* ((obj (placement-object tree)) (r (placement-rect tree))
              (inside (and (<= (car r) x) (< x (+ (car r) (caddr r)))
                           (<= (cadr r) y) (< y (+ (cadr r) (cadddr r))))))
         (and (or inside (not (property obj 'clip)))
              (let next ((xs (reverse (placement-children tree))))
-               (if (null? xs) (and inside (property obj 'key))
-                   (or (hit-test (car xs) x y) (next (cdr xs))))))))))
+               (if (null? xs) (and inside (property obj 'key) (list tree))
+                   (let ((path (hit-path (car xs) x y)))
+                     (if path (append path (list tree)) (next (cdr xs)))))))))))

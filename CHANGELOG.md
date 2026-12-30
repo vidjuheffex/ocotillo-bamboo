@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Add keyed scroll views with draggable scrollbars, nested wheel handling
+  and focus reveal. Virtual grids mount a window of fixed-height cards
+  and support keyboard and controller navigation across the full vector.
+  Run `make compendium` to explore 10,000 items and watch the live counts.
+- Add `item-version` to retain unchanged grid cards and recycle anonymous
+  surfaces and text as rows leave the viewport. Measure frame times and
+  buffer updates with `make benchmark-compendium`.
+
 ## 0.6.0 - 2026-12-30
 
 - Use pinned Panda3D 1.11 development builds for the checkout and CI on

@@ -1,16 +1,21 @@
 ;;> Scene-owned screen presentation. Create native resources only on mount.
 (define-library (bamboo ui)
   (export mount-ui! close-ui! invalidate-ui! ui-layout ui-hit ui-point ui-outlines!
+          ui-scroll! ui-scroll-by! ui-scroll-pointer! ui-reveal!
           ui-stats ui-changes ui-node ui-text-mode ui-text-method)
   (import (scheme base) (scheme cxr) (scheme inexact)
           (only (scheme hash-table) make-hash-table hash-table-ref/default hash-table-set!
-                hash-table-size hash-table-clear! hash-table->alist)
+                hash-table-size hash-table-contains? hash-table-clear! hash-table->alist)
           (only (srfi 1) filter find) (only (reactive) watch)
           (ocotillo python) (only importlib import-module) (only sys platform)
           (bamboo layout) (bamboo surface) (bamboo application) (bamboo screen) (bamboo scene))
   (begin
     (define-record-type <ui>
-      (view layer cancel root dirty tree scale debug outlines nodes motions counts changes fades method) ui?
+      (view layer cancel root dirty tree scale debug outlines nodes motions counts changes fades
+            scrolls gliding grab baseline cards method) ui?
+      (cards cards set-cards!)
+      (baseline baseline set-baseline!)
+      (scrolls scrolls set-scrolls!) (gliding gliding? set-gliding!) (grab grab set-grab!)
       (method ui-text-method)
       (layer layer-of) (cancel cancel-of set-cancel!)
       (root root-of set-root!) (dirty dirty? set-dirty!)
@@ -40,16 +45,18 @@
                   (apply call-method (fade-path f) 'set-color (fade-value f))
                   (< (fade-time f) (fade-duration f)))
                 (fades ui))))
+    (define (set-run! node value size w)
+      (call-method node 'set-text (str value))
+      ;; Panda 1.11 can wrap using advances wider than the shaped text.
+      ;; Only ask it to break lines when the actual run exceeds the box.
+      (when (> w 0)
+        (let ((limit (+ .001 (/ w (* 1.0 size)))))
+          (when (> (call-method node 'get-width) limit)
+            (call-method node 'set-wordwrap limit)))))
     (define (make-text type face value size w)
       (let ((node (type "Text")))
         (call-method node 'set-font face)
-        (call-method node 'set-text (str value))
-        ;; Panda 1.11 can wrap using advances wider than the shaped text.
-        ;; Only ask it to break lines when the actual run exceeds the box.
-        (when (> w 0)
-          (let ((limit (+ .001 (/ w (* 1.0 size)))))
-            (when (> (call-method node 'get-width) limit)
-              (call-method node 'set-wordwrap limit))))
+        (set-run! node value size w)
         node))
     ;; A key names a persistent Panda parent. Unkeyed draws use their position
     ;; under the nearest key. Repeated keys get separate occurrence numbers so
@@ -57,6 +64,7 @@
     (define-record-type <entry>
       (entry path parent model paint) entry?
       (path path-of) (parent parent-of) (model model-of) (paint paint-of))
+    (include "card-paint.scm")
     (define (table) (make-hash-table equal?))
     (define (lookup t k) (hash-table-ref/default t k #f))
     ;;> Borrow the native parent for a key and optional zero-based occurrence.
@@ -112,7 +120,9 @@
 
     ;;> Return counts for the last successful update and the live motion count.
     (define (ui-stats ui)
-      (cons (cons 'moving (length (motions ui))) (counts ui)))
+      (cons (cons 'nodes (if (target ui)
+                             (+ (cdr (assq 'created (counts ui))) (cdr (assq 'reused (counts ui)))) 0))
+            (cons (cons 'moving (length (motions ui))) (counts ui))))
 
     ;; Build a replacement index and stage new paths detached. Live edits
     ;; are deferred until every color, texture and text node has been checked.
@@ -135,28 +145,54 @@
       (define undo '())
       (define fresh '())
       (define moving '())
+      (define next-cards '())
+      (define buffers (card-buffers (cards ui) tree))
+      (define unused (cdr buffers))
+      ;; #f selects ordinary address lookup. Inside an eligible card even
+      ;; the empty list means its remaining draws belong to the new buffer.
+      (define available #f)
+      (define collected '())
+      (define discarded '())
       (define (stage! proc) (set! edits (cons proc edits)))
+      (define (save! proc) (set! undo (cons proc undo)))
       (define (record! event id) (set! changes (cons (cons event id) changes)))
       (define (remember! path)
         (let ((parent (call-method path 'get-parent)) (state (call-method path 'get-state))
               (pose (call-method path 'get-transform)))
-          (set! undo (cons (lambda ()
-                             (call-method path 'reparent-to parent)
-                             (call-method path 'set-state state)
-                             (call-method path 'set-transform pose)) undo))))
-      (define (retain! id parent model paint make configure)
-        (let* ((prior (lookup old id))
-               (same (and prior (equal? (model-of prior) model)))
+          (save! (lambda ()
+                   (call-method path 'reparent-to parent)
+                   (call-method path 'set-state state)
+                   (call-method path 'set-transform pose)))))
+      ;; Text lives on the Panda node, outside the render state saved by
+      ;; remember!. Restore its wrapping and content on a rejected update.
+      (define (replace-label! path before after)
+        (define node (call-method path 'node))
+        (define (install model)
+          (call-method node 'clear-wordwrap)
+          (set-run! node (cadr model) (caddr model) (cadddr model)))
+        (save! (lambda () (install before)))
+        (install after))
+      (define (retain! id parent model paint make configure prior)
+        (let* ((label? (and available prior (eq? (car model) 'text)
+                            (eq? (car (model-of prior)) 'text)))
+               (same (and prior (or label? (equal? (model-of prior) model)
+                                    (and (eq? 'group model) (eq? 'card (model-of prior)))
+                                    (and (eq? 'card model) (eq? 'group (model-of prior))))))
                (path (if same (path-of prior) (make))))
+          (when (pair? available)
+            (unless same (set! discarded (cons (car available) discarded)))
+            (set! available (cdr available)))
           (cond
             (same
              (set! reused (+ reused 1))
-             (unless (and (eq? parent (parent-of prior)) (equal? paint (paint-of prior)))
+             (unless (and (not available) (eq? parent (parent-of prior)) (equal? paint (paint-of prior)))
                (set! updated (+ updated 1))
                (record! 'updated id)
                (stage! (lambda ()
                          (remember! path)
                          (unless (eq? parent (parent-of prior)) (call-method path 'reparent-to parent))
+                         (when (and label? (not (equal? model (model-of prior))))
+                           (replace-label! path (model-of prior) model))
                          (configure path (paint-of prior))))))
             (else
              (set! created (+ created 1))
@@ -164,13 +200,22 @@
              (set! fresh (cons path fresh))
              (configure path #f)
              (stage! (lambda () (call-method path 'reparent-to parent)))))
-          (hash-table-set! next id (entry path parent model paint))
+          (let ((item (entry path parent model paint)))
+            (if available
+                (set! collected (cons (cons id item) collected))
+                (hash-table-set! next id item)))
           path))
       (define (group! id parent p seconds)
         (let* ((r (placement-rect p)) (prior (lookup old id))
-               (path (retain! id parent 'group r (lambda () (path-type "UI key")) (lambda (path before) #f)))
+               (kind (if (property (placement-object p) 'card-version) 'card 'group))
+               (path (retain! id parent kind r (lambda () (path-type "UI key"))
+                              (lambda (path before) #f) prior))
                (live (find (lambda (m) (eq? path (moving-path m))) (motions ui)))
                (start (if live (current-rect live) (and prior (paint-of prior)))))
+          ;; Ordinary keyed groups paint in absolute coordinates, including
+          ;; when a former grid item is now presented outside the grid.
+          (when (and (eq? kind 'group) prior (eq? (model-of prior) 'card))
+            (stage! (lambda () (remember! path) (call-method path 'clear-transform))))
           (cond
             ((and start (not resized?) (> seconds 0) (not (equal? r start))
                   (positive? (caddr r)) (positive? (cadddr r))
@@ -201,7 +246,8 @@
                                (cons (snap (+ (cadr bounds) (* size .92)) pixels-y h) (cddr bounds)))
                          bounds))
                (x (car rect)) (y (cadr rect)) (cw (caddr rect)) (ch (cadddr rect))
-               (order index) (model (if string (list 'text string size cw) (list 'surface tex slice (and slice (list cw ch)))))
+               (order index) (recycled? available)
+               (model (if string (list 'text string size cw) (list 'surface tex slice (and slice (list cw ch)))))
                (paint (list rect scissor tint order alpha seconds)))
           (set! index (+ index 1))
           (retain! id parent model paint
@@ -212,12 +258,12 @@
                     path)
                   (surface-path tex slice cw ch)))
             (lambda (path before)
-              (unless (and before (equal? rect (car before)))
+              (unless (and before (not recycled?) (equal? rect (car before)))
                 (call-method path 'set-pos
                   (screen-position layer (inexact x) (inexact (- y))))
                 (if string (call-method path 'set-scale (inexact size))
                     (call-method path 'set-scale (inexact cw) (inexact ch) (inexact ch))))
-              (unless (and before (= order (cadddr before)))
+              (unless (and before (not recycled?) (= order (cadddr before)))
                 (call-method path 'set-bin "fixed" order))
               (unless (and before (equal? tint (caddr before))
                            (= alpha (list-ref before 4)) (= seconds (list-ref before 5)))
@@ -234,8 +280,60 @@
                   (apply call-method path 'set-color (or start end))))
               (unless (and before (equal? scissor (cadr before)))
                 (if scissor (apply call-method path 'set-scissor scissor)
-                    (call-method path 'clear-scissor)))))))
+                    (call-method path 'clear-scissor))))
+            (if available (and (pair? available) (cdar available)) (lookup old id)))))
+      ;; One translation moves a whole content pane or thumb. Reset to
+      ;; freshly arranged coordinates only when paint commits.
+      (define (scroll-parent kind id parent)
+        (let* ((address (list kind id))
+               (path (retain! address parent 'group #f
+                      (lambda () (path-type "Scroll layer")) (lambda (path before) #f)
+                      (lookup old address))))
+          (stage! (lambda () (remember! path) (call-method path 'clear-transform)))
+          path))
+      (define (paint-card p bounds parent address animated? alpha)
+        (let* ((obj (placement-object p)) (k (property obj 'key))
+               (ordinal (or (lookup seen k) 0)) (id (list 'key k ordinal))
+               (group (group! id parent p 0)) (rect (placement-rect p))
+               (cached (hash-table-ref/default (car buffers) obj #f))
+               (start index))
+          (hash-table-set! seen k (+ ordinal 1))
+          (cond
+            ((and cached (not resized?) (eq? (card-parent cached) group)
+                  (equal? bounds (card-clip cached)) (= alpha (card-alpha cached)))
+             (let* ((items (draws cached)) (n (length items))
+                    (before (card-base cached)) (offset (- index (card-order cached))))
+               (set! index (+ index n))
+               (set! reused (+ reused n))
+               (unless (zero? offset)
+                 (set! updated (+ updated n))
+                 (for-each (lambda (item) (record! 'updated (car item))) items)
+                 (stage! (lambda () (reorder-card! items start save!))))
+               (unless (equal? rect (card-rect cached))
+                 (stage! (lambda ()
+                           (remember! group)
+                           (call-method group 'set-pos
+                             (screen-position layer (inexact (- (car rect) (car before)))
+                                                    (inexact (- (cadr before) (cadr rect))))))))
+               (set! next-cards
+                 (cons (card-buffer obj group before rect bounds alpha start items) next-cards))))
+            (else
+             (set! available
+               (cond (cached (draws cached))
+                     ((null? unused) '())
+                     (else (let ((slot (car unused))) (set! unused (cdr unused)) (draws slot)))))
+             (set! collected '())
+             (stage! (lambda () (remember! group) (call-method group 'clear-transform)))
+             (paint-body p bounds group id animated? alpha #t)
+             (set! discarded (append available discarded))
+             (set! available #f)
+             (set! next-cards
+               (cons (card-buffer obj group rect rect bounds alpha start (reverse collected)) next-cards))))))
       (define (paint-one p bounds parent address animated? opacity-in)
+        (if (property (placement-object p) 'card-version)
+            (paint-card p bounds parent address animated? opacity-in)
+            (paint-body p bounds parent address animated? opacity-in #f)))
+      (define (paint-body p bounds parent address animated? opacity-in card?)
         (let* ((obj (placement-object p)) (rect (placement-rect p))
                (x (car rect)) (y (cadr rect)) (cw (caddr rect)) (ch (cadddr rect))
                (bg (property obj 'background)) (tex (property obj 'texture))
@@ -244,7 +342,7 @@
                (edge (property obj 'border)) (shade (property obj 'shadow))
                (r (if (eq? 'radial (flow-kind obj)) 0 (property obj 'radius 0)))
                (tones (property obj 'gradient))
-               (k (property obj 'key))
+               (k (and (not card?) (property obj 'key)))
                (ordinal (and k (or (lookup seen k) 0)))
                (id (if k (list 'key k ordinal) address))
                (clip (if (property obj 'clip)
@@ -287,7 +385,12 @@
                        #f (property obj 'string) (property obj 'font-size 16) #f alpha fade-seconds)))
             (let loop ((kids (placement-children p)) (i 0))
               (when (pair? kids)
-                (paint-one (car kids) clip group (cons i id) (or animated? (> seconds 0)) alpha)
+                (let ((container
+                       (cond ((not (property obj 'scroll-limit)) group)
+                             ((= i 0) (scroll-parent 'content k group))
+                             ((= i 2) (scroll-parent 'thumb k group))
+                             (else group))))
+                  (paint-one (car kids) clip container (cons i id) (or animated? (> seconds 0)) alpha))
                 (loop (cdr kids) (+ i 1)))))))
       (guard (reason (else (for-each (lambda (restore!) (restore!)) undo)
                            (for-each remove-node! fresh)
@@ -302,6 +405,12 @@
               (record! 'removed (car pair))
               (set! removed (+ removed 1)))))
         (hash-table->alist old))
+      (for-each (lambda (slot) (set! discarded (append (draws slot) discarded))) unused)
+      (for-each (lambda (item)
+                  (remove-node! (path-of (cdr item)))
+                  (record! 'removed (car item))
+                  (set! removed (+ removed 1))) discarded)
+      (set-cards! ui next-cards)
       (when resized? (call-method root 'set-scale (/ 1. h)))
       (set-nodes! ui next)
       (set-motions! ui moving)
@@ -365,6 +474,7 @@
                          (/ (- u (car a)) (caddr a)) (/ (- v (cadr a)) (cadddr a)))
                        (loop (cdr ms)))))
                 (else (loop (cdr ms)))))))
+    (include "scroll-ui.scm")
     (define (close-ui! ui)
       (when (cancel-of ui)
         ((cancel-of ui))
@@ -373,10 +483,15 @@
         (set-motions! ui '())
         (set-fades! ui '())
         (set-changes! ui '())
+        (hash-table-clear! (scrolls ui))
+        (set-grab! ui #f)
+        (set-gliding! ui #f)
+        (set-cards! ui '())
         (for-each (lambda (item) (remove-node! (path-of (cdr item)))) (hash-table->alist (nodes ui)))
         (hash-table-clear! (nodes ui))
         (when (root-of ui) (remove-node! (root-of ui)) (set-root! ui #f))
         (set-tree! ui #f)
+        (set-baseline! ui #f)
         (close-screen-layer! (layer-of ui))))
 
     ;;> Build receives logical width and height. Optional arguments are a
@@ -395,7 +510,7 @@
              (face (text-face app shader))
              (type (core 'TextNode)) (layer (make-screen-layer app order))
              (root (attach-node! (screen-anchor layer 'top-left) "Layout"))
-             (ui (view layer #f root #t #f 1. #f #f (table) '() '() '() '()
+             (ui (view layer #f root #t #f 1. #f #f (table) '() '() '() '() (table) #f #f #f '()
                        (cond (shader 'coverage) ((eq? (ui-text-mode) 'classic) 'classic) (else 'bitmap))))
              (art (surface-art)) (stop-watch #f)
              (cache (table)) (measured 0) (arranged 0) (last-w 0) (last-h 0))
@@ -413,7 +528,7 @@
         ;; Read dependencies once during the frame. When any source changes,
         ;; the next evaluation just clears the dependencies and marks the
         ;; view dirty. No building or native work runs inside an assignment.
-        (define (tracked-layout w h)
+        (define (tracked-layout w h resolver)
           (when stop-watch (stop-watch) (set! stop-watch #f))
           (let ((result #f))
             (set! stop-watch
@@ -421,17 +536,19 @@
                 (and (not result)
                      (begin
                        (set! result (relayout (build w h) w h metrics (target ui)
-                                      (lambda (obj) (set! arranged (+ arranged 1)))))
+                                      (lambda (obj) (set! arranged (+ arranged 1))) resolver))
                        #t))
                 (lambda (initial?) (unless initial? (invalidate-ui! ui)))))
             result))
         (define (refresh dt)
           (let* ((pw (call-method output 'get-x-size)) (ph (call-method output 'get-y-size))
                  (resize? (or (not (= pw last-w)) (not (= ph last-h))))
-                 (rebuild? (or (dirty? ui) resize?))
+                 (slide? (and (gliding? ui) (not (dirty? ui)) (not resize?)
+                              (slide-scroll! ui dt)))
+                 (rebuild? (and (not slide?) (or (dirty? ui) resize? (gliding? ui))))
                  (active? (pair? (motions ui))))
             (when (pair? (fades ui)) (advance-fades! ui dt))
-            (when (and (> pw 0) (> ph 0) (or rebuild? active?))
+            (when (and (> pw 0) (> ph 0) (or rebuild? active? slide?))
               (when active? (advance-motion! ui dt))
               (when rebuild?
                 (let* ((s (min zoom (if (> min-w 0) (/ pw (inexact min-w)) zoom)
@@ -441,11 +558,18 @@
                   (set! measured 0)
                   (set! arranged 0)
                   (guard (reason (else (set-dirty! ui #t) (raise reason)))
-                    (let ((tree (tracked-layout w h)))
+                    (let* ((next (table)) (moving? #f)
+                           (resolver (scroll-resolver ui next dt (lambda () (set! moving? #t))))
+                           (tree (tracked-layout w h resolver)))
                       (paint! ui tree face shader art w h
                               (call-method output 'get-fb-x-size) (call-method output 'get-fb-y-size)
                               resize? measured arranged)
                       (set-tree! ui tree)
+                      (set-baseline! ui tree)
+                      (set-scrolls! ui next)
+                      (set-gliding! ui moving?)
+                      (when (and (grab ui) (not (lookup next (car (grab ui)))))
+                        (set-grab! ui #f))
                       (set-scale! ui s)
                       (set! last-w pw)
                       (set! last-h ph)))))

@@ -230,6 +230,120 @@ child in source order. The parent handles padding and scrolling.
   (text "Top right"))
 ```
 
+## Scrolling and virtual grids
+
+Run **`make compendium`** and watch the mounted card count as you drag
+the thumb. Press **End** to jump to entry 10,000, then **S** to sort by
+power while keeping that item selected. **Tab** cycles categories.
+Use the arrows or D-pad to move, **Page Up** and **Page Down** to move a
+page, and **Esc** to close. On a gamepad the south button changes category,
+the north button sorts and the east button closes the demo.
+
+![The compendium shows four columns of gear and field notes for the Ash Blade](assets/compendium.png)
+
+For a short list with varying heights, put a single child inside a keyed
+viewport. A scroll view fills its assigned rectangle by default and
+measures the child at the available width.
+
+```scheme
+(scroll-view (key 'journal) (height 150) (padding 8)
+  (column (gap 12)
+    (text "Day one")
+    (paragraph "We found the old ford beneath the glacier.")
+    (box (height 120) (key 'map) (background "#344558"))))
+```
+
+Use `(scroll-direction 'horizontal)` for a wide child. The default
+`(scrollbar 'auto)` reserves 14 logical units so the content width stays
+stable when the thumb disappears. Use `(scrollbar 'hidden)` to reclaim
+that space. `(scroll-position 80)` sets the initial offset. A mounted UI
+remembers it by viewport key, clamps it to the content and drops the
+state when the viewport leaves the layout. Give each viewport a distinct
+key. Use `(ui-scroll! view 'journal 0)` to return to the start.
+
+For large collections, supply a vector and two procedures that take one
+item each. The first returns a stable key, the second builds its card.
+The grid assigns that key to the card root. Give each item a unique key
+independent of its position in the vector.
+
+```scheme
+(define gear '#("Ash Blade" "Reed Bow" "Sun Cowl" "Mist Jade"))
+(define (gear-grid)
+  (virtual-grid gear values
+    (lambda (name) (column (padding 12) (text name)))
+    (key 'gear) (auto-tracks 172) (item-height 130) (gap 10) (overscan 1)))
+```
+
+Virtual grids scroll vertically. Each row has the same positive
+`item-height`. With no `auto-tracks` the grid is a single-column list.
+The default buffer is one extra row on each side. Bamboo moves the
+buffered content together while it covers the viewport. It arranges new
+rows as needed. Only mounted items participate in `find-placement`,
+`ui-node` and hit testing. Store selection and edits in the application.
+
+```scheme
+(define (move-selection! view current-index direction)
+  (let* ((grid (find-placement (ui-layout view) 'gear))
+         (next (grid-next-index grid current-index direction)))
+    (when next (ui-reveal! view 'gear next))
+    next))
+```
+
+`grid-next-index` accepts `left`, `right`, `up`, `down`, `home`, `end`,
+`page-up` and `page-down`. It returns a zero-based index or `#f` for an
+empty vector. The indexed form of `ui-reveal!` keeps that index visible
+through resizes until the user scrolls. After sorting, pass the selected
+item's new index. The two-argument form, `(ui-reveal! view 'map)`, reveals
+an existing keyed placement inside its enclosing scroll views.
+
+### Retaining cards between updates
+
+When a card is expensive to build, add `item-version`. Bamboo checks the
+version of each mounted item whenever it lays out the grid. For example,
+the compendium derives everything except the highlight from the item ID.
+Its version can be a boolean.
+
+```scheme
+(define-reactive selected 0)
+(define (selected-item? id) (= id selected))
+(define (card id)
+  (column (padding 8) (background (if (selected-item? id) "#403538" "#1b2a3b"))
+    (text (number->string id))))
+(define (catalog rows)
+  (virtual-grid rows values card (key 'catalog)
+    (item-version selected-item?) (auto-tracks 172) (item-height 130)))
+```
+
+Read **every changing input** that affects the card in the version
+procedure. Return an immutable value comparable with `equal?`, such as
+`(list (item-revision item) theme (selected-item? (item-id item)))`.
+Use the same renderer procedure between builds. A change to the key,
+version, renderer, inherited typography or card size rebuilds that card.
+Without a version, the renderer runs for every mounted card on each
+grid layout. Both modes can slide within the buffer without a layout.
+
+The cache covers only the current window. A retained card moves as a
+group. When it leaves, the keyed parent retires and another card can
+reuse its anonymous surfaces and text nodes. Keep application state on
+the item. Cards with nested keys, clips, custom or responsive layouts,
+or color transitions use ordinary rendering.
+
+`attach-controls!` handles scrolling for [control groups](controls.md).
+For custom input, pass `down`, `move`, `up`, `cancel`, `wheel-up` or
+`wheel-down` to `(ui-scroll-pointer! view event x y)` before handling a
+click yourself. It returns true when consumed. Panda wheel pulses move
+64 logical units each. Hosts with continuous input can use
+`(ui-scroll-by! view x y delta)` for signed fractional distances. Both
+calls take pointer coordinates in output pixels. The innermost viewport
+takes what it can and passes any remaining distance to its ancestors.
+
+In `demos/compendium.scm`, `diagnostics` reads the grid's `scroll-start`
+and exclusive `scroll-end` indices. It sums the `nodes` counts from
+`ui-stats` across the book, field notes and grid. These mounts update
+independently, so scrolling leaves the field notes alone. Run
+`make check-compendium` for the scripted tour or
+[`make benchmark-compendium`](benchmarks.md#compendium) to time it.
+
 ## Responsive content and rich text
 
 `responsive` binds the width assigned to the container. Its clauses work

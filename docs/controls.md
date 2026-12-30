@@ -77,6 +77,12 @@ it. See [action maps](actions.md) for gamepad readers and rebinding.
 the previous group when done. Switch application shortcuts separately.
 `detach-controls!` removes the channel's handlers early.
 
+With a [scroll view](layout.md#scrolling-and-virtual-grids), the channel
+routes wheel input and scrollbar drags to the viewport. Keyboard and
+controller focus changes bring the focused control into view. For a
+programmatic focus change, call `(ui-reveal! view (control-focus group))`
+after `focus-control!`.
+
 For a custom host, send commands through `control-command!` and logical
 coordinates through `(control-pointer! group tree event x y)`. Events are
 `move`, `down`, `up`, `cancel`, `wheel-up` and `wheel-down`. A slider

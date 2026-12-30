@@ -8,7 +8,8 @@
       '((click (pointer-button mouse1)) (wheel-up (wheel up)) (wheel-down (wheel down))))
     (define pointer-context (cons 'pointer (map car pointer-bindings)))
     (define-record-type <input>
-      (input actions back current keys stops) input?
+      (input actions back current keys stops view) input?
+      (view input-view)
       (actions actions) (back back) (current current set-current!)
       (keys keys set-keys!) (stops stops set-stops!))
     ;;> Cancel holds in the old group while preserving its focus for return.
@@ -16,16 +17,20 @@
       (unless (stops channel) (error "control input closed"))
       (when (keys channel) ((keys channel)))
       (set-current! channel group)
-      (set-keys! channel (connect-controls! group (actions channel) (back channel))))
+      (ui-scroll-pointer! (input-view channel) 'cancel 0 0)
+      (set-keys! channel
+        (connect-controls! group (actions channel) (back channel)
+          (lambda (id) (ui-reveal! (input-view channel) id)))))
     (define (detach-controls! channel)
       (when (stops channel)
+        (ui-scroll-pointer! (input-view channel) 'cancel 0 0)
         (for-each (lambda (stop) (stop)) (stops channel))
         (set-stops! channel #f)
         (when (keys channel) ((keys channel)) (set-keys! channel #f))))
     ;;> The optional reader returns output pixels (x y) or #f outside.
     (define (attach-controls! app view group map1 back . reader)
       (define out (application-output app))
-      (define channel (input map1 back group #f '()))
+      (define channel (input map1 back group #f '() view))
       (define previous #f)
       (define (subscribe! cancel) (set-stops! channel (cons cancel (stops channel))))
       (define (point)
@@ -36,8 +41,11 @@
                         (list (call-method p 'get-x) (call-method p 'get-y)))))))
       (define (deliver! event xy)
         (let ((logical (and xy (apply ui-point view xy))))
-          (control-pointer! (current channel) (ui-layout view) event
-                            (if logical (car logical) -1) (if logical (cadr logical) -1))))
+          (unless (and (not (control-popup (current channel)))
+                       (or logical (eq? event 'cancel))
+                       (apply ui-scroll-pointer! view event (or xy '(0 0))))
+            (control-pointer! (current channel) (ui-layout view) event
+                              (if logical (car logical) -1) (if logical (cadr logical) -1)))))
       (define (motion! dt)
         (let ((xy (point)))
           (unless (equal? previous xy)

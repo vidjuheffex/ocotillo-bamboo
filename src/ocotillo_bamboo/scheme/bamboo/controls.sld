@@ -194,7 +194,8 @@
         (accept (key enter) (key space) (gamepad-button south))
         (back (key escape) (gamepad-button east))))
     (define control-context (cons 'ui (map car control-bindings)))
-    ;;> Subscribe to a caller-owned action map. Return an early disconnect.
+    ;;> Subscribe to a caller-owned action map. Optional procedures handle
+    ;;> back and focus changes. Return an early disconnect.
     (define (connect-controls! g actions . back)
       ;; Validate the whole context before subscribing to its first action.
       (for-each (lambda (id) (action-bindings actions id 'keyboard)) (cdr control-context))
@@ -206,6 +207,11 @@
                           ((cancel) (cancel-controls! g))
                           ((press)
                            (if (and (eq? id 'back) (not (control-popup g)) (pair? back))
-                               ((car back)) (control-command! g id)))))))
+                               ((car back))
+                               (let ((before (control-focus g)))
+                                 (control-command! g id)
+                                 (when (and (pair? back) (pair? (cdr back))
+                                            (not (eq? before (control-focus g))))
+                                   ((cadr back) (control-focus g))))))))))
                   (cdr control-context))))
         (lambda () (for-each (lambda (stop) (stop)) stops) (cancel-controls! g))))))

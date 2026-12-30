@@ -2,7 +2,25 @@
 
 Use `make benchmark` for packed grids, `make benchmark-terrain` for game
 packets and [`make benchmark-frame`](#whole-frame-benchmark) for complete
-offscreen steps. All three run from a Bamboo checkout.
+offscreen steps. Run `make benchmark-compendium` to measure interactive
+UI frames. These targets run from a Bamboo checkout.
+
+## Compendium
+
+`make benchmark-compendium` opens the [compendium](layout.md#scrolling-and-virtual-grids)
+in a desktop window. Leave it in the foreground without interacting.
+After 40 warmup frames the script measures input handling and one full
+`step!` per sample. It reports the framebuffer size, mean throughput,
+median, p95 and maximum frame time. Display synchronization and the
+desktop compositor affect the result.
+
+Gentle scrolling adds 12 logical units per frame. Wheel stress sends a
+64-unit pulse every frame. The indented rows isolate samples where the
+mounted range changed. Use those frame times to identify a hitch that
+the overall median can hide. Jump alternates End and Home. Select moves
+one entry right. Sort and Filter exercise changes to the index. Large
+offsets simulate dragging the scrollbar across distant rows. Compare
+the same window size and display over several runs.
 
 ## Packed meshes
 
