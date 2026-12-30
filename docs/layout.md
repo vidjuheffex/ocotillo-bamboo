@@ -237,7 +237,16 @@ the thumb. Press **End** to jump to entry 10,000, then **S** to sort by
 power while keeping that item selected. **Tab** cycles categories.
 Use the arrows or D-pad to move, **Page Up** and **Page Down** to move a
 page, and **Esc** to close. On a gamepad the south button changes category,
-the north button sorts and the east button closes the demo.
+the north button sorts and the east button steps back or closes the demo.
+
+Hover over a card or press **I** for a tooltip. Right-click or press
+**Enter** for [item actions](controls.md#overlays-and-focus-scopes).
+Choose **Pin to journal**, move down from **Cancel** to **Pin find**
+and confirm. Press **P** or click the bookmark to recall the item
+from any category. The pin lasts until you close the demo.
+On a controller, use the right shoulder for info, west for actions
+and the left shoulder to recall. Inside a panel, the D-pad moves focus,
+south or west activates and east steps back.
 
 ![The compendium shows four columns of gear and field notes for the Ash Blade](assets/compendium.png)
 
@@ -479,6 +488,12 @@ order to refresh it in the same frame.
 The observer receives no arguments. Idle frames, translations within
 the buffer, animation steps and failed paints skip it. Call `(disconnect)`
 to stop early. Closing the source view disconnects all observers.
+
+Use `(on-ui-layout! view proc)` to follow a moving anchor. The callback
+receives one symbol, `paint`, `scroll` for a buffered translation,
+`motion` for a layout animation step, or `close` after the layout is
+released. A paint takes precedence when events coincide. Idle frames
+and failed paints stay silent. The result is an early disconnect.
 
 An invalidated view calls its builder once on the next frame. The builder
 still describes the whole view. Bamboo compares the description with the

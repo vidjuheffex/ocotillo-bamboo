@@ -92,6 +92,97 @@ to receive source and destination keys on such a drop. The application
 decides what to move. Use `set-control-enabled!` to exclude a control
 from input. `focus-control!` selects an enabled control by ID.
 
+## Overlays and focus scopes
+
+Run `make compendium`, select a card and press **Enter** twice. The
+confirmation starts on **Cancel**. Press **Esc** to get back to the
+same menu button, then **Esc** again to return to the grid.
+
+![The Compendium item menu opens beside the selected Reed Bow](assets/compendium-actions.png)
+
+Create one overlay root for an open source view. Panels render on a
+separate screen layer, so a popover anchored to a card can extend past
+the grid's scissor rectangle. The example uses the same `app`, `view`,
+`group` and action map as the volume example above. Pass the root as
+the second argument to the **one** `attach-controls!` call.
+
+```scheme
+(import (bamboo overlays))
+
+(define panels (overlay-root app view))
+(define (close-panel!) (pop-overlay! panels))
+
+(define (show-confirmation!)
+  (let ((cancel (button 'cancel "Cancel" close-panel!))
+        (reset (button 'reset "Reset volume"
+                 (lambda () (set! level 60) (close-panel!) (close-panel!)))))
+    (push-overlay! panels
+      (dialog 'confirm (dismiss-on 'escape 'outside)
+        (focus-scope cancel reset)
+        (lambda (g)
+          (column (width 300) (padding 16) (gap 10) (background "#182b3e")
+            (text "Reset volume to 60?" (color "#fff2d7"))
+            (control-view g cancel night-theme)
+            (control-view g reset night-theme)))))))
+
+(define (show-menu!)
+  (let ((defaults (button 'defaults "Restore defaults" show-confirmation!)))
+    (push-overlay! panels
+      (popover 'volume-menu (anchor 'volume)
+        (placement 'right) (fallback '(left bottom top))
+        (focus-scope defaults)
+        (lambda (g)
+          (column (width 216) (padding 8) (background "#182b3e")
+            (control-view g defaults night-theme)))))))
+
+(attach-controls! app panels group inputs (lambda () (request-stop! app)))
+```
+
+Call `show-menu!` from an action or a button. Pass each panel a unique
+key, its options and either a flow object or a synchronous procedure
+returning one. A procedure receives the panel's control group, or
+`#f` for a tooltip. Reactive reads in the procedure refresh the layer.
+
+| Panel | Placement | Input |
+| --- | --- | --- |
+| `(tooltip 'hint (anchor 'volume) (text "Master volume"))` | Beside the visible part of the anchor | Passes through to the source |
+| `popover` | Beside a required source key | Takes focus. Escape and an outside press dismiss by default |
+| `dialog` | Centered over a dimmed backdrop | Takes focus. Only Escape dismisses by default |
+
+The preferred side defaults to `right`. Bamboo tries the fallback sides
+in order, slides along the edge and clamps oversized panels inside a
+10-unit canvas margin. It follows scrolling and animated anchors. A
+fully clipped or retired anchor closes its panel and any scopes above
+it. `push-overlay!` returns the panel key or `#f` for an unavailable
+anchor after layout. For offscreen items, reveal the item and retry
+after the source publishes its layout.
+
+Opening a panel replaces a tooltip. Keep tooltips outside interactive
+scopes. A new focus scope cancels held controls underneath and keeps
+their focus for return. Tab and up/down cycle enabled controls in
+`focus-scope` order.
+`dismiss-on` accepts `'escape`, `'outside`, both
+or neither. Back closes a pending dropdown first. An outside press that
+closes a panel also consumes the matching release.
+
+For a custom action map, send commands to `(overlay-command! panels command)`
+and pointer events to `(overlay-pointer! panels event x y)` in output pixels
+before dispatching to the source. Both return true for consumed input.
+Send unrelated shortcuts through the same gate. Use `on-overlay-open!`
+to cancel application-specific drags. To track focus changes when
+entering or leaving a panel, register `(on-overlay-scope! panels handler)`.
+The handler receives `'open` or `'close` for interactive panels. Both
+subscriptions return a disconnect procedure.
+See `command!` and `point!` in `demos/compendium.scm`.
+
+`overlay-top` and `overlay-focus` return the top panel and focused control
+keys, or `#f`. `overlay-source` and `overlay-view` expose the source and
+portal views. For multiple screen layers, pass minimum canvas dimensions
+and a display order above the other views, as in
+`(overlay-root app view 980 730 54)`. The default order is 100.
+Closing the scene or source releases the entire stack. Use
+`close-overlay-root!` to release it earlier.
+
 ## Presentation
 
 Use `night-theme`, `paper-theme` or pass eight colors to `control-theme`

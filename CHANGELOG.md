@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Add `(bamboo overlays)` with anchored tooltips, popovers, modal dialogs
+  and stacked focus scopes. Pass an overlay root to `attach-controls!`
+  or route custom input through the overlay command and pointer handlers.
+  Use `on-ui-layout!` to follow scroll translations and animated anchors.
+- Try item actions in `make compendium` with **Enter** or right-click.
+  Pin a find and recall it with **P** after sorting or filtering.
+
 - Add keyed scroll views with draggable scrollbars, nested wheel handling
   and focus reveal. Virtual grids mount a window of fixed-height cards
   and support keyboard and controller navigation across the full vector.

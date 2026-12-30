@@ -2,13 +2,15 @@
 (define-library (bamboo control-input)
   (export pointer-bindings pointer-context attach-controls! set-control-group! detach-controls!)
   (import (scheme base) (ocotillo python) (only builtins hasattr)
-          (bamboo application) (bamboo scene) (bamboo controls) (bamboo ui) (bamboo actions))
+          (bamboo application) (bamboo scene) (bamboo controls) (bamboo ui) (bamboo actions)
+          (bamboo overlays))
   (begin
     (define pointer-bindings
       '((click (pointer-button mouse1)) (wheel-up (wheel up)) (wheel-down (wheel down))))
     (define pointer-context (cons 'pointer (map car pointer-bindings)))
     (define-record-type <input>
-      (input actions back current keys stops view) input?
+      (input actions back current keys stops view root) input?
+      (root input-root)
       (view input-view)
       (actions actions) (back back) (current current set-current!)
       (keys keys set-keys!) (stops stops set-stops!))
@@ -20,7 +22,8 @@
       (ui-scroll-pointer! (input-view channel) 'cancel 0 0)
       (set-keys! channel
         (connect-controls! group (actions channel) (back channel)
-          (lambda (id) (ui-reveal! (input-view channel) id)))))
+          (lambda (id) (ui-reveal! (input-view channel) id))
+          (and (input-root channel) (lambda (id) (overlay-command! (input-root channel) id))))))
     (define (detach-controls! channel)
       (when (stops channel)
         (ui-scroll-pointer! (input-view channel) 'cancel 0 0)
@@ -28,9 +31,11 @@
         (set-stops! channel #f)
         (when (keys channel) ((keys channel)) (set-keys! channel #f))))
     ;;> The optional reader returns output pixels (x y) or #f outside.
-    (define (attach-controls! app view group map1 back . reader)
+    (define (attach-controls! app target group map1 back . reader)
       (define out (application-output app))
-      (define channel (input map1 back group #f '() view))
+      (define root (and (overlay-root? target) target))
+      (define view (if root (overlay-source root) target))
+      (define channel (input map1 back group #f '() view root))
       (define previous #f)
       (define (subscribe! cancel) (set-stops! channel (cons cancel (stops channel))))
       (define (point)
@@ -41,9 +46,10 @@
                         (list (call-method p 'get-x) (call-method p 'get-y)))))))
       (define (deliver! event xy)
         (let ((logical (and xy (apply ui-point view xy))))
-          (unless (and (not (control-popup (current channel)))
-                       (or logical (eq? event 'cancel))
-                       (apply ui-scroll-pointer! view event (or xy '(0 0))))
+          (unless (or (and root (apply overlay-pointer! root event (or xy '(-1 -1))))
+                      (and (not (control-popup (current channel)))
+                           (or logical (eq? event 'cancel))
+                           (apply ui-scroll-pointer! view event (or xy '(0 0)))))
             (control-pointer! (current channel) (ui-layout view) event
                               (if logical (car logical) -1) (if logical (cadr logical) -1)))))
       (define (motion! dt)
@@ -53,6 +59,8 @@
             (deliver! (if xy 'move 'cancel) xy))))
       (guard (reason (else (detach-controls! channel) (raise reason)))
         (set-control-group! channel group)
+        (when root
+          (subscribe! (on-overlay-open! root (lambda () (cancel-controls! (current channel))))))
         (subscribe! (on-action! map1 'click
           (lambda (phase value)
             (case phase

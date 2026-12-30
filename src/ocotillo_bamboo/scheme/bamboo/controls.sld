@@ -195,8 +195,10 @@
         (back (key escape) (gamepad-button east))))
     (define control-context (cons 'ui (map car control-bindings)))
     ;;> Subscribe to a caller-owned action map. Optional procedures handle
-    ;;> back and focus changes. Return an early disconnect.
+    ;;> back and focus changes. A third callback can consume a command
+    ;;> before it reaches the group. Return an early disconnect.
     (define (connect-controls! g actions . back)
+      (define intercept (and (>= (length back) 3) (caddr back)))
       ;; Validate the whole context before subscribing to its first action.
       (for-each (lambda (id) (action-bindings actions id 'keyboard)) (cdr control-context))
       (let ((stops
@@ -206,12 +208,13 @@
                         (case phase
                           ((cancel) (cancel-controls! g))
                           ((press)
-                           (if (and (eq? id 'back) (not (control-popup g)) (pair? back))
-                               ((car back))
-                               (let ((before (control-focus g)))
-                                 (control-command! g id)
-                                 (when (and (pair? back) (pair? (cdr back))
-                                            (not (eq? before (control-focus g))))
-                                   ((cadr back) (control-focus g))))))))))
+                           (unless (and intercept (intercept id))
+                             (if (and (eq? id 'back) (not (control-popup g)) (pair? back))
+                                 ((car back))
+                                 (let ((before (control-focus g)))
+                                   (control-command! g id)
+                                   (when (and (pair? back) (pair? (cdr back))
+                                              (not (eq? before (control-focus g))))
+                                     ((cadr back) (control-focus g)))))))))))
                   (cdr control-context))))
         (lambda () (for-each (lambda (stop) (stop)) stops) (cancel-controls! g))))))

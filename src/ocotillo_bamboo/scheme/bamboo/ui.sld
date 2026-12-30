@@ -1,6 +1,6 @@
 ;;> Scene-owned screen presentation. Create native resources only on mount.
 (define-library (bamboo ui)
-  (export mount-ui! mount-ui-sync! close-ui! invalidate-ui! on-ui-paint! ui-layout ui-hit ui-point ui-outlines!
+  (export mount-ui! mount-ui-sync! close-ui! invalidate-ui! on-ui-paint! on-ui-layout! ui-layout ui-hit ui-point ui-outlines!
           ui-scroll! ui-scroll-by! ui-scroll-pointer! ui-reveal!
           ui-stats ui-changes ui-node ui-text-mode ui-text-method)
   (import (scheme base) (scheme cxr) (scheme inexact)
@@ -12,7 +12,8 @@
   (begin
     (define-record-type <ui>
       (view layer cancel root dirty tree scale debug outlines nodes motions counts changes fades
-            scrolls gliding grab baseline cards observers method) ui?
+            scrolls gliding grab baseline cards observers followers method) ui?
+      (followers followers set-followers!)
       (observers observers set-observers!)
       (cards cards set-cards!)
       (baseline baseline set-baseline!)
@@ -527,10 +528,15 @@
     ;;> Observe successful paints, excluding translations and idle frames.
     ;;> Return an early disconnect. Closing the UI releases all observers.
     (define (on-ui-paint! ui proc)
+      (observe! ui proc observers set-observers!))
+    ;;> Receive paint, scroll, motion or close after a layout change.
+    (define (on-ui-layout! ui proc)
+      (observe! ui proc followers set-followers!))
+    (define (observe! ui proc read write!)
       (unless (and (cancel-of ui) (procedure? proc)) (error "expected live UI and observer"))
-      (letrec ((entry (lambda () (when (memq entry (observers ui)) (proc)))))
-        (set-observers! ui (append (observers ui) (list entry)))
-        (lambda () (set-observers! ui (filter (lambda (p) (not (eq? p entry))) (observers ui))))))
+      (letrec ((entry (lambda args (when (memq entry (read ui)) (apply proc args)))))
+        (write! ui (append (read ui) (list entry)))
+        (lambda () (write! ui (filter (lambda (p) (not (eq? p entry))) (read ui))))))
     (define (ui-point ui x y)
       (and (target ui) (list (/ x (scale-of ui)) (/ y (scale-of ui)))))
     (define (ui-hit ui x y)
@@ -562,7 +568,9 @@
         (when (root-of ui) (remove-node! (root-of ui)) (set-root! ui #f))
         (set-tree! ui #f)
         (set-baseline! ui #f)
-        (close-screen-layer! (layer-of ui))))
+        (close-screen-layer! (layer-of ui))
+        (for-each (lambda (notify!) (notify! 'close)) (followers ui))
+        (set-followers! ui '())))
 
     ;;> Build receives logical width and height. Optional arguments are a
     ;;> minimum canvas width and height, then display order.
@@ -586,7 +594,7 @@
              (face (text-face app shader))
              (type (core 'TextNode)) (layer (make-screen-layer app order))
              (root (attach-node! (screen-anchor layer 'top-left) "Layout"))
-             (ui (view layer #f root #t #f 1. #f #f (table) '() '() '() '() (table) #f #f #f '() '()
+             (ui (view layer #f root #t #f 1. #f #f (table) '() '() '() '() (table) #f #f #f '() '() '()
                        (cond (shader 'coverage) ((eq? (ui-text-mode) 'classic) 'classic) (else 'bitmap))))
              (art (surface-art)) (make-surface (make-surface-builder))
              (stop-build #f) (stop-layout #f) (flow #f) (layout-dirty? #f)
@@ -678,6 +686,9 @@
                       (set! last-w pw)
                       (set! last-h ph))))
                 (for-each (lambda (notify!) (notify!)) (observers ui)))
+              (when (pair? (followers ui))
+                (let ((event (cond (rebuild? 'paint) (slide? 'scroll) (else 'motion))))
+                  (for-each (lambda (notify!) (notify! event)) (followers ui))))
               (when (and (cancel-of ui) (debug? ui))
                 (let ((lines (draw-outlines ui)))
                   (when (outlines-of ui) (remove-node! (outlines-of ui)))
