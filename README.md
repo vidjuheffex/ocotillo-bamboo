@@ -17,13 +17,29 @@ scene without closing the host.
 [Getting started](docs/geometry.md) · [Diagnostics](docs/profiling.md#live-diagnostics) · [Profiling](docs/profiling.md) · [Benchmarks](docs/benchmarks.md) ·
 [Architecture](docs/architecture.md) · [Changelog](CHANGELOG.md) · [MIT](LICENSE)
 
-## Run the demo
+## Run the demos
 
-From this checkout with uv and Python 3.12–3.14, run `make demo` to render
-`dist/bamboo.png` offscreen or `make window` to view it in a desktop window.
-Run `make glaze` to render the patterned bowl with OpenGL.
-With Walk West beside this checkout, run `make showcase` for the
-[riverbank demo](docs/showcase.md) with an orbit camera and terminal REPL.
+Run these commands from the repository root with Make, uv and Python 3.12–3.14.
+The first run downloads the pinned dependencies. For a playable tour of the UI,
+start with **`make embertrail`**.
+
+| Command | Demo | What to try |
+| --- | --- | --- |
+| `make embertrail` | [Embertrail](demos/embertrail.scm) | Drag gear onto Pip's equipment slots to meet the three targets. Press **F1** to inspect the layout. |
+| `make ridgepack` | [Ridgepack](demos/ridgepack.scm) | Pack three items for each crossing. Press **V** to switch between grid, list and wheel. |
+| `make settings` | [Settings](demos/settings.scm) | Adjust volume, change themes and rebind the **P** sound preview shortcut. |
+| `make typography` | [Typography](demos/typography.scm) | Compare four text renderers. **Space** swaps the top rows, **T** changes contrast and **F** shifts text by half a pixel. |
+| `make window` | [Bamboo still life](demos/bamboo.scm) | Open the scene in a desktop window. Press **F8** to cycle through diagnostics. |
+| `make demo` | [Software render](demos/bamboo.scm) | Save the still life to `dist/bamboo.png` without opening a window. |
+| `make glaze` | [Glazed bowl](demos/glaze.scm) | Render the patterned bowl to `dist/glaze.png` with OpenGL. |
+| `make showcase` | [Riverbank](demos/showcase.scm) | Orbit with **A/D**, zoom with **W/S** and enter `(help)` in the terminal REPL. |
+
+Typography, the glazed bowl and the riverbank require desktop OpenGL 3.2 or later.
+The [riverbank showcase](docs/showcase.md) also needs macOS or Linux, Python 3.14
+and a Walk West checkout at `../walk-west`. For another location, run
+`WALK_WEST=/path/to/walk-west make showcase` on first launch.
+
+See the [browser demos](#browser-demos) for the WebGL example and browser controls.
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/vidjuheffex/ocotillo-bamboo/main/docs/assets/bamboo.png" width="440" alt="Three bamboo stalks in a terracotta bowl rendered from shared geometry">
@@ -58,17 +74,30 @@ wheel checks. See [Testing and releases](docs/development.md) for details.
 
 This is an early 0.x implementation; see the [changelog](CHANGELOG.md) for release scope. [Walk West](docs/audit.md) uses Bamboo for its application, input, mesh uploads and profiling.
 
-## Small browser example and adapter assets
+## Browser demos
 
-`BAMBOO_BROWSER_RUNTIME=/absolute/runtime UV_OFFLINE=1 make serve-browser-example`
-builds a Bamboo triangle with diagnostics and prints a local URL for you to open.
-The runtime directory and versioned `bamboo-runtime.json` are mandatory: no sibling
-game checkout/default, wheel scanning, silent download or auto-open. An offline
-assembly command explicitly selects nongame dependencies from an existing compatible
-build; no standalone runtime release is supplied. The custom browser 1.11.0
-build is independent of the desktop wheels.
-Start, canvas capture, fullscreen, audio activation and Play are separate controls;
-audio is silent unless you explicitly opt in to the generated tone and press Play.
+These require Node.js 22+, Python 3.14 and a [compatible local browser runtime](docs/development.md#explicit-offline-browser-runtime-contract)
+containing `bamboo-runtime.json`. The custom browser build is separate from the
+desktop wheels. There is currently no standalone runtime download.
+
+Set the path to your runtime directory, then run one server at a time.
+
+```sh
+export BAMBOO_BROWSER_RUNTIME=/absolute/path/to/runtime
+make serve-browser-example
+```
+
+Open the local URL printed in the terminal. Press **Ctrl+C** to stop the server.
+If uv already has the dependencies cached, prefix any command with `UV_OFFLINE=1`
+to run offline.
+
+| Command | What to try |
+| --- | --- |
+| `make serve-browser-example` | Start the [WebGL triangle](examples/browser/app.scm) and press **F8** to cycle through diagnostics. |
+| `make serve-browser-audio` | Click **Construct**, then **Activate**. [Playback](docs/development.md#manual-browser-audio) is silent unless you check **Optional audible** before pressing **Play**. |
+| `make serve-browser-lifecycle` | [Test pointer capture, fullscreen and audio](docs/development.md#combined-browser-lifecycle-checklist) in one session. |
+
+### Browser adapter assets
 
 The wheel/sdist now carry the five production JS adapters in
 `ocotillo_bamboo/browser/`; copy/serve that complete static directory at your own
