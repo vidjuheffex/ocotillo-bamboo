@@ -1,5 +1,5 @@
 (import (scheme base) (scheme process-context) (srfi 64)
-        (bamboo layout) (bamboo stylesheet))
+        (sxml sxml-tools) (bamboo layout) (bamboo stylesheet))
 
 (test-begin "layout")
 (define results (test-runner-current))
@@ -31,24 +31,26 @@
 (test-error "invalid weight" #t (fill 0))
 (test-error "unknown dimension" #t (width 'typo))
 (define doc '(pack (item (@ (id a)) "A") (item (@ (id b)) "B")))
-(define-stylesheet sheet
-  (element (pack n) (row (process-children n)))
-  (element (item n) (box (key (attr n 'id)) (width 15)))
-  (mode list-view
-    (element (pack n) (column (process-children n)))
-    (element (item n) (text (content n) (key (attr n 'id)) (height 10)))))
+(define sheet
+  (stylesheet
+    (template 'pack (n) (row (apply-templates (sxml:content n))))
+    (template 'item (n) (box (key (sxml:attr n 'id)) (width 15)))))
+(define list-view
+  (stylesheet
+    (template 'pack (n) (column (apply-templates (sxml:content n))))
+    (template 'item (n) (text (sxml:text n) (key (sxml:attr n 'id)) (height 10)))))
 (define tree (layout (present doc sheet) 30 40))
 (test-equal "half open hit" 'b (hit-test tree 15 0))
 (test-equal "outside" #f (hit-test tree 30 0))
-(test-equal "mode and attributes" 'b (hit-test (layout (present doc sheet 'list-view) 30 40) 2 10))
+(test-equal "list and attributes" 'b (hit-test (layout (present doc list-view) 30 40) 2 10))
 (test-equal "source order" '(a b) (layout-keys tree))
 (test-equal "topmost wins" 'top (hit-test (layout (stack (box (key 'bottom)) (box (key 'top))) 20 20) 5 5))
 (test-equal "cycle unique targets" 'a (next-key tree 'b 1))
 (test-equal "reverse cycle" 'b (next-key tree #f -1))
 (test-equal "direction from center" 'b (direction-key tree 'a 'right))
 (test-equal "retain at edge" 'b (direction-key tree 'b 'right))
-(test-equal "style and mode inheritance" 'a
-  (hit-test (layout (present doc sheet 'unrecognized) 30 20) 0 0))
+(test-equal "default traversal through an unmatched wrapper" 'a
+  (hit-test (layout (present (list 'wrapper doc) sheet) 30 20) 0 0))
 (test-equal "scroll clips visible hits"
   #f (hit-test (layout (column (scroll-offset 0 20) (box (height 60) (key 'k))) 40 20) 0 25))
 (test-equal "custom layout protocol"
@@ -72,5 +74,25 @@
 (test-equal "inline fragments share a line and break at the next word"
   '((0 0 18 12) (18 0 6 12) (0 12 24 12))
   (rects (flow (text "one four" (font-size 10))) 38 100))
+;; Changing a sibling count should leave the already placed prefix intact.
+(define (two-plus extra)
+  (row (box (width 12)) (box (width 12)) extra))
+(define prefix (layout (two-plus #f) 80 20))
+(define (unexpected-metrics . args) (error "unexpected text measurement"))
+(define (update-layout obj previous)
+  (relayout obj 80 20 unexpected-metrics previous (lambda (obj) #f)))
+(define extended (update-layout (two-plus (box (width 10))) prefix))
+(test-assert "adding a child retains unaffected sibling placement"
+  (eq? (car (placement-children prefix)) (car (placement-children extended))))
+(test-equal "incremental placement agrees with fresh layout" '((0 0 12 20) (12 0 12 20) (24 0 10 20))
+  (map placement-rect (placement-children extended)))
+(define displacement 1)
+(define mutable-custom
+  (custom-layout (lambda (kids w h measure) (list (list displacement 0 5 5))) (box)))
+(define first-custom (layout mutable-custom 80 20))
+(set! displacement 6)
+(test-equal "custom arranger can read external state" '(6 0 5 5)
+  (placement-rect (car (placement-children (update-layout mutable-custom first-custom)))))
+(test-error "negative duration" #t (transition-layout -1))
 (test-end "layout")
 (exit (zero? (test-runner-fail-count results)))

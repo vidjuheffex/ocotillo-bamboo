@@ -24,6 +24,7 @@ nav:
   - Using Bamboo:
       - Application, camera and keyboard: application.md
       - Layout and presentation: layout.md
+      - Controls and styling: controls.md
       - Actions and rebinding: actions.md
       - Geometry and scenes: geometry.md
       - Materials, shaders, lights and targets: rendering.md

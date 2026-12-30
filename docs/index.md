@@ -10,6 +10,7 @@ render state and explicit cleanup. Open a window or reuse an existing Panda host
 
 - [Application, camera and keyboard](application.md) covers the frame loop, input and host ownership.
 - [Layout and presentation](layout.md) builds interactive interfaces and a playable packing puzzle.
+- [Controls and styling](controls.md) demonstrates a live settings menu and theme changes.
 - [Actions and rebinding](actions.md) covers contexts, controller input and saved controls.
 - [Geometry and scenes](geometry.md) walks through a triangle, shared placements and disposal.
 - [Materials, textures and shaders](rendering.md) shows how to shade a model and replace a program safely.

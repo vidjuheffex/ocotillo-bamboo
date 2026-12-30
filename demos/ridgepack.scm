@@ -5,11 +5,13 @@
 ;; rectangles used for drawing and hit testing.
 ;;
 ;; Reading guide
-;;   Start at screen for the whole window, then follow shelf into field-guide.
+;;   Start at screen for the whole window, then follow shelf into tile-view.
+;;   Look for packed-items to see one XPath used for both matching and selection.
 ;;   To trace a click, follow input! -> activate! -> the binding in setup!
 ;;   The dynamic-wind at the end opens the app and selects interactive or scripted play.
 (import (scheme base) (scheme cxr) (scheme process-context) (scheme write)
-        (only (srfi 1) iota filter fold every) (reactive) (ocotillo python)
+        (only (srfi 1) iota filter fold every find) (reactive) (ocotillo python)
+        (sxml sxpath) (sxml sxml-tools)
         (only panda3d.core Texture SamplerState PNMImage Filename loadPrcFileData)
         (bamboo application) (bamboo scene) (bamboo input) (bamboo bindings)
         (bamboo layout) (bamboo stylesheet) (bamboo ui))
@@ -28,21 +30,17 @@
 ;; attribute list marked with @, followed by its display name. The id stays
 ;; the same across layouts. The index selects both a hotkey and a sprite.
 ;; Stats and route targets always use the order warmth, water, food.
-(define locker
-  '(gear
-     (item (@ (id flask) (index 1) (stats 1 3 0)) "Thermos")
-     (item (@ (id bag) (index 2) (stats 4 0 0)) "Bedroll")
-     (item (@ (id nuts) (index 3) (stats 0 0 3)) "Trail mix")
-     (item (@ (id pot) (index 4) (stats 2 1 1)) "Kettle")
-     (item (@ (id tin) (index 5) (stats 1 1 2)) "Bean stew")
-     (item (@ (id fruit) (index 6) (stats 0 2 1)) "Bilberries")))
+(define gear
+  '((item (@ (id "flask") (index "1") (warmth "1") (water "3") (food "0")) "Thermos")
+    (item (@ (id "bag")   (index "2") (warmth "4") (water "0") (food "0")) "Bedroll")
+    (item (@ (id "nuts")  (index "3") (warmth "0") (water "0") (food "3")) "Trail mix")
+    (item (@ (id "pot")   (index "4") (warmth "2") (water "1") (food "1")) "Kettle")
+    (item (@ (id "tin")   (index "5") (warmth "1") (water "1") (food "2")) "Bean stew")
+    (item (@ (id "fruit") (index "6") (warmth "0") (water "2") (food "1")) "Bilberries")))
 (define routes '(("Frostline Pass" 5 3 3) ("Moss Lake" 2 6 3) ("Ember Ridge" 4 1 5)))
-(define gear (children locker))
-(define (item-id n) (attr n 'id))
-
-;; attr reads one value. For stats we need all three, so find the entry
-;; inside the @ list and drop its leading symbol.
-(define (stats n) (cdr (assq 'stats (cdadr n))))
+(define (item-id n) (string->symbol (sxml:attr n 'id)))
+(define (stats n)
+  (map (lambda (name) (sxml:num-attr n name)) '(warmth water food)))
 (define sprites #f)
 (define sky #f)
 (define modes '(tiles ledger wheel))
@@ -58,6 +56,16 @@
 (define-reactive won? #f)
 (define (objective) (list-ref routes route))
 (define (selected? n) (memq (item-id n) packed))
+
+;; Only a pack change rebuilds the document. WAK adds @packed to copies
+;; of selected items and keeps the original catalog available for resets.
+;; Both the locker and the slots read the same prepared SXML tree.
+(define-computed locker
+  (prepare-document
+    (cons 'gear
+      (map (lambda (n) (if (selected? n) (sxml:add-attr n '(packed "yes")) n)) gear))))
+(define items (sxpath '(item)))
+(define packed-items (sxpath "item[@packed='yes']"))
 
 ;; Add the three columns separately. For example, the thermos and bedroll
 ;; give (5 3 0). A crossing needs exactly three items and every target met.
@@ -99,8 +107,15 @@
 (define (number x) (number->string x))
 (define (label s size tint) (text s (font-size size) (color tint)))
 (define-style middle (align 'center) (justify 'center))
-(define (icon n size)
-  (box (width size) (height size) (texture (list-ref sprites (- (attr n 'index) 1)))))
+(define (icon n size . options)
+  (box (width size) (height size) (texture (list-ref sprites (- (sxml:num-attr n 'index) 1))) options))
+
+;; Animate only the square artwork. The card and its icon share an action,
+;; with the card appearing first and the icon second in all three modes.
+;; This lets the text take its final shape immediately without stretching.
+(define (locker-icon n size)
+  (icon n size (key (item-id n)) (transition-layout .28)))
+
 (define (badges n)
   (row (gap 12) middle
     (map (lambda (v tint)
@@ -111,55 +126,63 @@
 ;; The outer stack owns the hit target. Two units of padding leave its
 ;; background visible as a border around whatever the current mode supplies.
 (define (item-shell n . body)
-  (let ((selected (selected? n)) (hover (eq? focus (item-id n))))
+  (let ((selected (sxml:attr n 'packed)) (hover (eq? focus (item-id n))))
     (stack (key (item-id n)) (padding 2)
       (background (cond (hover peach) (selected mint) (else raised)))
       (stack (background (cond (selected "#214449") (hover raised) (else surface))) body))))
 
 ;; The two columns overlap in the shell. The first centers the gear, while
 ;; the second puts the number and selection marker in opposite corners.
-(define (tile n)
+(define (tile n marker)
   (item-shell n
     (column middle (gap 6)
-      (icon n 80) (label (content n) 18 cream) (badges n))
+      (locker-icon n 80) (label (sxml:text n) 18 cream) (badges n))
     (column (padding 10)
-      (row (label (string-append "0" (number (attr n 'index))) 12 quiet)
-           (space) (label (if (selected? n) "IN" "+") 14 (if (selected? n) mint quiet))))))
+      (row (label (string-append "0" (sxml:attr n 'index)) 12 quiet)
+           (space) marker))))
 
 ;; Presenting the locker
-;; present starts at the gear element. process-children visits its items in
-;; the same mode. 'tiles uses the default rules below. Try changing the
-;; three fill tracks to two and inspect the result with F1.
-(define-stylesheet field-guide
-  (element (gear n) (grid (tracks 'fill 'fill 'fill) (gap 12) (process-children n)))
-  (element (item n) (tile n))
-  ;; Each item takes an equal share of the list's available height.
-  (mode ledger
-    (element (gear n) (column (gap 6) (process-children n)))
-    (element (item n)
+;; present starts at gear. apply-templates visits the selected nodes with
+;; the current stylesheet. STX takes the first match, so the XPath rule for
+;; packed gear must precede the catch-all item rule.
+(define tile-view
+  (stylesheet
+    (template 'gear (n)
+      (grid (tracks 'fill 'fill 'fill) (gap 12) (apply-templates (items n))))
+    (template packed-items (n) (tile n (label "IN" 14 mint)))
+    (template 'item (n) (tile n (label "+" 14 quiet)))))
+
+;; The same items can take equal shares of the list's available height.
+(define ledger-view
+  (stylesheet
+    (template 'gear (n) (column (gap 6) (apply-templates (items n))))
+    (template 'item (n)
       (stack (height 'fill)
         (item-shell n
           (row (padding 0 18) (align 'center) (gap 18)
-            (label (number (attr n 'index)) 15 quiet)
-            (icon n 44) (label (content n) 17 cream)
+            (label (sxml:attr n 'index) 15 quiet)
+            (locker-icon n 44) (label (sxml:text n) 17 cream)
             (space) (badges n)
-            (label (if (selected? n) "IN" "+") 16 mint))))))
-  ;; Layer the ring of items over a centered counter.
-  (mode wheel
-    (element (gear n)
+            (label (if (sxml:attr n 'packed) "IN" "+") 16 mint)))))))
+
+;; Layer the ring of items over a centered counter.
+(define wheel-view
+  (stylesheet
+    (template 'gear (n)
       (stack
         (column middle (gap 4)
           (label (string-append (number (length packed)) " / 3") 26 mint)
           (label "PACKED" 12 quiet))
-        (radial (process-children n))))
-    (element (item n)
+        (radial (apply-templates (items n)))))
+    (template 'item (n)
       (stack (width 128) (height 112)
         (item-shell n (column middle (gap 3)
-          (icon n 48) (label (content n) 13 cream) (badges n))))))
-  ;; The pack presents individual items, so it only needs an item rule.
-  ;; Reusing the locker key makes a click in either place toggle the same item.
-  (mode slot
-    (element (item n)
+          (locker-icon n 48) (label (sxml:text n) 13 cream) (badges n)))))))
+
+;; Reusing the locker key makes clicks in either place toggle the same item.
+(define slot-view
+  (stylesheet
+    (template 'item (n)
       (row middle (key (item-id n)) (width 'fill) (height 64)
         (background (if (eq? focus (item-id n)) raised ink)) (icon n 48)))))
 
@@ -178,7 +201,11 @@
     (row (align 'center) (gap 5)
       (label "Gear locker" 23 cream) (space)
       (map (lambda (v s) (button v s (eq? view-mode v))) modes '("Grid" "List" "Wheel")))
-    (stack (height 'fill) (present locker field-guide view-mode))))
+    (stack (height 'fill)
+      (present locker (case view-mode
+                        ((tiles) tile-view)
+                        ((ledger) ledger-view)
+                        ((wheel) wheel-view))))))
 
 ;; Show the actual total in the label, but stop the fill at the track edge.
 (define (meter title value target tint)
@@ -191,20 +218,22 @@
     (stack (height 6) (background ink)
       (box (background tint) (width (percent (min 100 (* 100 (/ value target)))))))))
 
-;; Present packed items in selection order, then add enough empty slots
-;; to keep the row at three equal widths.
-(define (slots)
-  (row (gap 8) (height 64)
-    (map (lambda (id)
-           (present (car (filter (lambda (n) (eq? id (item-id n))) gear)) field-guide 'slot))
-         packed)
-    (map (lambda (i) (row (width 'fill) middle (background ink) (label "+" 23 quiet)))
-         (iota (- 3 (length packed))))))
+;; XPath returns document order. Restore the player's selection order before
+;; handing the nodes to slot-view, then fill the remaining spaces with "+".
+(define pack-view
+  (stylesheet
+    (template 'gear (n)
+      (define selected (packed-items n))
+      (define (lookup id) (find (lambda (item) (eq? (item-id item) id)) selected))
+      (row (gap 8) (height 64)
+        (apply-templates (map lookup packed) slot-view)
+        (map (lambda (i) (row (width 'fill) middle (background ink) (label "+" 23 quiet)))
+             (iota (- 3 (length packed))))))))
 (define (pack-panel narrow?)
   (column (width (if narrow? 'fill 330)) (background surface) (padding 24) (gap 15)
     (row (align 'center)
       (label "Trail pack" 22 cream) (space) (button 'reset "Clear" #f))
-    (slots)
+    (present locker pack-view)
     (map meter '("Warmth" "Water" "Food") (total) (cdr (objective)) shades)
     (space)
     (label (cond (won? "All three crossings complete!")
@@ -249,7 +278,8 @@
   (set! sky (skyline))
   (set! view (mount-ui! app screen 900 720))
   ;; Reading these six values in one binding makes them the redraw triggers.
-  ;; Multiple invalidations before the next frame produce one rebuild.
+  ;; A focus change only changes colors. The same rectangles and Panda
+  ;; paths survive the update. Press F1 to watch the counters.
   (bind! (application-scene app) (list route packed focus view-mode note won?)
          (lambda (value) (invalidate-ui! view))))
 
@@ -270,7 +300,7 @@
   (define (press name proc)
     (bind-key! keys name (lambda (down?) (when down? (proc)))))
   (for-each (lambda (n)
-              (press (number (attr n 'index)) (lambda () (activate! (item-id n))))) gear)
+              (press (sxml:attr n 'index) (lambda () (activate! (item-id n))))) gear)
   (press "v" (lambda () (activate! (cadr (memq view-mode (append modes '(tiles)))))))
   (press "enter" (lambda () (activate! 'go)))
   (press "r" (lambda () (activate! 'reset)))
@@ -299,6 +329,12 @@
 ;; computed box and dispatches its key directly. At the test window size one
 ;; logical unit equals one pixel. Step after each action to refresh the tree.
 (define (check!)
+  (define flask-path #f)
+  ;; Advance the transition clock directly so captures are independent of
+  ;; machine speed. The intermediate frame should keep the original parent.
+  (define (settle!)
+    (advance! app .3)
+    (unless (zero? (cdr (assq 'moving (ui-stats view)))) (error "unfinished transition")))
   (define (key! name)
     (let ((bus (attribute-ref (application-host app) 'messenger)))
       (call-method bus 'send (str name))
@@ -316,20 +352,54 @@
       (unless (call-method picture 'write (Filename (str (string-append "dist/" name ".png"))))
         (error "screenshot failed"))))
   (show "ridgepack")
+  (set! flask-path (ui-node view 'flask 1))
+  (when checking?
+    (set! focus 'bag)
+    (advance! app 0.)
+    (let ((counts (ui-stats view)))
+      (unless (and (zero? (cdr (assq 'measured counts)))
+                   (zero? (cdr (assq 'arranged counts)))
+                   (zero? (cdr (assq 'created counts)))
+                   (positive? (cdr (assq 'updated counts))))
+        (error "focus should only repaint" counts)))
+    (set! focus #f))
   (key! "1")
   (unless (equal? packed '(flask)) (error "keyboard input failed"))
+  ;; The document lists the bedroll before trail mix. Pick them in reverse
+  ;; order and verify the actual slot targets, including after a removal.
+  (key! "3")
+  (key! "2")
+  (unless (equal? (memq 'reset (layout-keys (ui-layout view))) '(reset flask nuts bag go))
+    (error "slots lost selection order"))
+  (key! "3")
+  (unless (equal? (memq 'reset (layout-keys (ui-layout view))) '(reset flask bag go))
+    (error "removed gear still occupies a slot"))
   (key! "r")
   (key! "v")
   (unless (and (null? packed) (eq? view-mode 'ledger)) (error "view or reset key failed"))
+  (unless (= 6 (cdr (assq 'moving (ui-stats view)))) (error "expected six moving items"))
+  (advance! app .14)
+  (call-method (attribute-ref (application-host app) 'graphicsEngine) 'render-frame)
+  (unless (call-method (call-method (application-output app) 'get-screenshot)
+                       'write (Filename "dist/ridge-transition.png"))
+    (error "transition capture failed"))
+  (unless (eq? flask-path (ui-node view 'flask 1)) (error "lost flask identity"))
+  (settle!)
   (click! 'tiles)
+  (settle!)
   (for-each click! '(flask bag nuts ledger))
+  (settle!)
   (show "ridge-list")
   (key! "f1")
   (show "ridge-layout")
   (key! "f1")
-  (for-each click! '(go wheel flask tin fruit))
+  (for-each click! '(go wheel))
+  (settle!)
+  (for-each click! '(flask tin fruit))
   (show "ridge-wheel")
-  (for-each click! '(go tiles bag tin nuts go))
+  (for-each click! '(go tiles))
+  (settle!)
+  (for-each click! '(bag tin nuts go))
   (step! app)
   (unless won? (error "trek did not complete"))
   (activate! 'go)

@@ -1,0 +1,60 @@
+;;> Connect an existing action map and pointer to a scene-owned focus scope.
+(define-library (bamboo control-input)
+  (export pointer-bindings pointer-context attach-controls! set-control-group! detach-controls!)
+  (import (scheme base) (ocotillo python) (only builtins hasattr)
+          (bamboo application) (bamboo scene) (bamboo controls) (bamboo ui) (bamboo actions))
+  (begin
+    (define pointer-bindings
+      '((click (pointer-button mouse1)) (wheel-up (wheel up)) (wheel-down (wheel down))))
+    (define pointer-context (cons 'pointer (map car pointer-bindings)))
+    (define-record-type <input>
+      (input actions back current keys stops) input?
+      (actions actions) (back back) (current current set-current!)
+      (keys keys set-keys!) (stops stops set-stops!))
+    ;;> Cancel holds in the old group while preserving its focus for return.
+    (define (set-control-group! channel group)
+      (unless (stops channel) (error "control input closed"))
+      (when (keys channel) ((keys channel)))
+      (set-current! channel group)
+      (set-keys! channel (connect-controls! group (actions channel) (back channel))))
+    (define (detach-controls! channel)
+      (when (stops channel)
+        (for-each (lambda (stop) (stop)) (stops channel))
+        (set-stops! channel #f)
+        (when (keys channel) ((keys channel)) (set-keys! channel #f))))
+    ;;> The optional reader returns output pixels (x y) or #f outside.
+    (define (attach-controls! app view group map1 back . reader)
+      (define out (application-output app))
+      (define channel (input map1 back group #f '()))
+      (define previous #f)
+      (define (subscribe! cancel) (set-stops! channel (cons cancel (stops channel))))
+      (define (point)
+        (if (pair? reader) ((car reader))
+            (and (hasattr out "get_pointer")
+                 (let ((p (call-method out 'get-pointer 0)))
+                   (and (call-method p 'get-in-window)
+                        (list (call-method p 'get-x) (call-method p 'get-y)))))))
+      (define (deliver! event xy)
+        (let ((logical (and xy (apply ui-point view xy))))
+          (control-pointer! (current channel) (ui-layout view) event
+                            (if logical (car logical) -1) (if logical (cadr logical) -1))))
+      (define (motion! dt)
+        (let ((xy (point)))
+          (unless (equal? previous xy)
+            (set! previous xy)
+            (deliver! (if xy 'move 'cancel) xy))))
+      (guard (reason (else (detach-controls! channel) (raise reason)))
+        (set-control-group! channel group)
+        (subscribe! (on-action! map1 'click
+          (lambda (phase value)
+            (case phase
+              ((press) (deliver! 'down (point)))
+              ((release) (let ((xy (point))) (deliver! (if xy 'up 'cancel) xy)))
+              ((cancel) (deliver! 'cancel #f))))))
+        (for-each (lambda (direction)
+                    (subscribe! (on-action! map1 direction
+                      (lambda (phase value) (when (eq? phase 'press) (deliver! direction (point)))))))
+                  '(wheel-up wheel-down))
+        (subscribe! (on-frame! app motion! "Control pointer"))
+        (on-dispose! (application-scene app) (lambda () (detach-controls! channel)))
+        channel))))

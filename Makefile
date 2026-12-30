@@ -17,6 +17,14 @@ check-ridgepack:
 	mkdir -p dist
 	uv run --locked --extra desktop ocotillo demos/ridgepack.scm --check
 
+.PHONY: settings check-settings
+settings:
+	uv run --locked --extra desktop ocotillo demos/settings.scm
+
+check-settings:
+	mkdir -p dist
+	uv run --locked --extra desktop ocotillo demos/settings.scm --check
+
 glaze:
 	mkdir -p dist
 	uv run --locked --extra desktop ocotillo demos/bamboo.scm --glaze

@@ -2,12 +2,25 @@
 
 ## Unreleased
 
-- Add Scheme flow objects, S-expression stylesheets with presentation modes,
+- Use WAK STX and SXPath for Ridgepack and `(bamboo stylesheet)`. Replace
+  the unreleased `define-stylesheet`, `element` and `mode` forms with
+  `stylesheet` and `template`. Use `apply-templates` for selections and
+  `(sxml sxml-tools)` for document access. The third argument to `present`
+  now supplies the STX environment. Choose a view by passing its stylesheet.
+- Add themed controls, focus groups, pointer capture, action-map input and
+  a settings demo. Run `make settings` to try the controls and live rebinding.
+- Paint rounded surfaces, gradients, borders, shadows, opacity, nine-slice
+  textures and color transitions in screen views.
+
+- Retain keyed UI paths and reuse layout rectangles and text measurements.
+  Ridgepack animates gear between views. Press F1 for update counts or
+  inspect individual edits with `ui-changes`.
+- Add Scheme flow objects, SXML presentations,
   and scene-owned screen views with hit testing and layout outlines.
   Play the Ridgepack demo with `make ridgepack`.
 
-- Require Ocotillo 0.16.1 or later and use native equality for Panda objects.
-- Include Ocotillo Reactive 0.6.10 or later and add scene-owned `bind!`
+- Require Ocotillo 0.16.4 or later and use native equality for Panda objects.
+- Include Ocotillo Reactive 0.6.12 or later and add scene-owned `bind!`
   in `(bamboo bindings)` for immediate and change-driven property updates.
 
 ## 0.5.9 - 2026-12-29

@@ -2,6 +2,7 @@
 (import (scheme base) (scheme process-context) (srfi 64)
         (only platform python-version) (only sys modules) (only operator contains)
         (bamboo) (bamboo layout) (bamboo stylesheet) (bamboo ui)
+        (bamboo controls) (bamboo control-style) (bamboo control-input)
         (bamboo bindings) (bamboo actions) (bamboo action-input)
         (bamboo collision) (bamboo audio) (bamboo pointer) (bamboo profile) (bamboo diagnostics))
 

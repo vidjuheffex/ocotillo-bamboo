@@ -5,6 +5,9 @@ warmth, water and food targets for each crossing. Switch views with **V**
 while the pack is partly full. The locker, wheel and pack all present
 the same Scheme data. Press **F1** to see the rectangles Bamboo computed.
 Orange outlines mark keyed objects and turquoise outlines mark the rest.
+Move the pointer between tiles and watch the counters. Changing focus
+updates colors with zero measurements and zero arrangements. Press **V**
+to see the six icons travel to their new positions.
 
 ![Ridgepack showing a field kit and three resource meters](assets/ridgepack.png)
 
@@ -16,54 +19,85 @@ Orange outlines mark keyed objects and turquoise outlines mark the rest.
 | V | Cycle between grid, list and wheel |
 | R | Empty the pack |
 | Enter | Try the next crossing or restart after the final one |
-| F1 | Toggle layout outlines |
+| F1 | Toggle layout outlines and update counters |
 | Esc | Close the demo |
 
 Run `make check-ridgepack` for a headless playthrough with keyboard events,
-hit tests, a restart and four PNGs in `dist/`. The desktop equivalent is
+hit tests, a restart and five PNGs in `dist/`. The capture
+`ridge-transition.png` shows the halfway point between grid and list.
+The desktop equivalent is
 `uv run --locked --extra desktop ocotillo demos/ridgepack.scm --smoke`
 after creating `dist/`. The playable example and its original pixel art
 are in `demos/ridgepack.scm` and `demos/ridge-art.scm`.
 
 ## Present a document
 
-A document is an ordinary Scheme list. The first symbol names the element.
-An optional second list starting with `@` holds attributes. The remaining
-children are strings or elements. Use `attr` to read a single value,
-`children` to obtain the children and `content` to concatenate descendant
-strings. An application can load documents as data with Scheme's `read`.
+Ridgepack uses Ocotillo's WAK SXML tools. The game builds a locker document
+when the pack changes. Each item has attributes under `@` and a name as
+its text. The locker grid highlights packed items, and a second presentation
+draws just those items in the player's pack. Both use the same XPath.
 
 ```scheme
-(import (scheme base) (bamboo layout) (bamboo stylesheet))
+(import (scheme base) (sxml sxpath) (sxml sxml-tools)
+        (bamboo layout) (bamboo stylesheet))
 
 (define kit
-  '(locker (item (@ (id mug)) "Mug")
-           (item (@ (id rope)) "Rope")))
+  (prepare-document
+    '(locker (item (@ (id "mug") (packed "yes")) "Mug")
+             (item (@ (id "rope")) "Rope"))))
 
-(define-style card (padding 8) (background "#273d53"))
+;; Compile selectors once. WAK accepts Scheme paths and XPath strings.
+(define items (sxpath '(item)))
+(define packed (sxpath "item[@packed='yes']"))
 
-(define-stylesheet guide
-  (element (locker n)
-    (grid (auto-tracks 120) (gap 12) (process-children n)))
-  (element (item n)
-    (column card (key (attr n 'id)) (text (content n))))
-  (mode compact
-    (element (locker n)
-      (row (gap 4) (process-children n)))))
+(define (card n ink)
+  (text (sxml:text n) (key (sxml:attr n 'id)) (color ink)))
 
-(define tree (layout (present kit guide) 300 80))
-(hit-test tree 12 12)  ;; mug
-(layout (present kit guide 'compact) 300 80)
+(define slots
+  (stylesheet
+    (template 'item (n)
+      (text (sxml:text n) (key (list 'slot (sxml:attr n 'id))) (width 'fill)))))
+
+(define guide
+  (stylesheet
+    (template 'locker (n)
+      (column (gap 8)
+        (grid (auto-tracks 120) (height 'fill)
+          (apply-templates (items n)))
+        (row (height 32)
+          (apply-templates (packed n) slots))))
+    ;; STX takes the first matching rule. Put the specific rule first.
+    (template packed (n) (card n "#89e3bd"))
+    (template 'item (n) (card n "#ffffff"))))
+
+(define tree (layout (present kit guide) 300 100))
+(hit-test tree 12 12)  ;; "mug"
+(hit-test tree 12 80)  ;; (slot "mug")
 ```
 
-`define-stylesheet` expands into Scheme procedures. Use `stylesheet` inside
-a procedure to close over local state or the current viewport dimensions.
-The first matching rule in a mode wins. A missing mode rule falls back
-to the default element rule. An unknown element raises an error. The active
-mode continues through `process-children`, including through default rules.
-Pass a second argument to `process-children` to switch mode for one subtree.
-Strings produce text by default. Each rule can return an arbitrary flow
-object, introduce wrappers, filter children or delegate to a procedure.
+`present` accepts a single SXML element or a `*TOP*` document containing
+one element. It starts with that element and expects one layout root.
+`prepare-document` adds the document root and parent links that WAK needs
+for path matching. Call it once for reusable data. `present` also does
+this automatically for fresh data. Treat a prepared tree as immutable.
+Documents parsed with `(ssax:multi-parser 'parent)` already have links.
+
+`template` takes a quoted tag or a compiled selector. Within a template,
+`apply-templates` processes a node or node set with the current stylesheet.
+Pass another stylesheet as the second argument to switch presentations
+for that selection. Choose a different sheet at the root with
+`(present kit other-sheet)`. Ridgepack uses this for Grid, List and Wheel.
+
+Ordinary `stylesheet` rules let STX descend through unmatched elements.
+Text nodes become Bamboo text objects. Use `strict-stylesheet` to report a
+missing rule instead. Use `(sxml:content n)` for child elements and text,
+`(sxml:text n)` for direct text, and `sxml:attr` or `sxml:num-attr` for
+attributes.
+
+The resulting stylesheets work directly with `(sxml stx-engine)`.
+The full form `(template 'item (node rules root env) ...)` exposes the
+four STX arguments. The environment comes from `(present kit guide env)`
+and defaults to `#f`. Nested selections preserve it and the document root.
 
 ## Layout contract
 
@@ -157,18 +191,77 @@ uniformly when necessary. An optional final display order defaults to 50.
 Use the builder's logical dimensions to select a presentation. Colors are
 `#rrggbb`. The `texture` property borrows a Panda texture.
 
-An invalidated view builds once on the next frame. The renderer prepares
-a complete replacement before swapping it in. If a build fails, the old
-tree remains available and the view retries on the next advance. Static
-views retain their drawing. Resize and invalidation currently rebuild the
-entire view. `ui-outlines!` toggles a separate inspection layer.
+An invalidated view calls its builder once on the next frame. The builder
+still describes the whole view. Bamboo compares the description with the
+previous tree, reuses matching rectangles and updates individual native
+paths. Changing a color alone skips measurement and arrangement in the
+built-in layouts. Custom arrangers run on each invalidation because they
+can read external state. A per-view cache holds up to 512 text measurements
+by string, font size and available width. Treat descriptions, keys and
+their strings as immutable between builds.
+
+On a failed build or paint, the last successful tree stays available and
+the view retries on the next advance. Closing the scene releases the view.
+For manual teardown use `close-ui!` and stop any separate bindings.
+
+## Stable keys and transitions
+
+Choose a key that identifies an object across presentations. For example,
+move this square by changing `x` and invalidating the view.
+
+```scheme
+(define (marker x)
+  (stack
+    (box (key 'marker) (transition-layout .28)
+         (offset x 24) (width 48) (height 48)
+         (background "#89e3bd"))))
+```
+
+`transition-layout` takes seconds and defaults to zero. A keyed object
+that changes rectangles moves and scales with smooth acceleration and
+deceleration. Changing its destination mid-flight starts a fresh transition
+from the visible rectangle. Repainting without changing the destination
+keeps the existing clock. Animation advances on frames without calling
+the builder. Initial placement, viewport resizes and objects inside clips
+snap to their target. An animated container scales its entire subtree,
+so use a keyed leaf for artwork that changes position beside fixed text.
+Ridgepack's `locker-icon` shows this pattern.
+
+`(ui-node view key [occurrence])` returns the borrowed Panda parent or
+`#f`. Repeated keys match by zero-based traversal order. Keep the order
+stable or choose distinct keys when the instances need separate identities.
+Ridgepack uses the first occurrence for the tile and the second for its
+icon. Unkeyed draws match by child position under the nearest key.
+Keep the parent under Bamboo's control. Removal or teardown retires it.
 
 Use `ui-hit` for output pixels and `hit-test` for logical coordinates.
 Left and top edges are inclusive. Right and bottom edges are exclusive.
 Clipping applies to descendants. The last drawn keyed child wins.
+`ui-layout` reports current animated rectangles. Moving leaves temporarily
+draw above siblings and `ui-hit` gives them matching priority.
 `next-key` cycles distinct keys in document order. `direction-key` uses
 rectangle centers and penalizes lateral movement. Repeated keys share an
 action, and the first placement serves as the focus origin.
 
-`close-ui!` releases the layer and frame callback early. Stop any separate
-bindings when retiring their targets. Closing the scene cleans up both.
+## Inspect an update
+
+`(ui-outlines! view #t)` displays rectangles and the association list
+returned by `(ui-stats view)`. The overlay itself is excluded from counts.
+
+| Counter | Meaning |
+| --- | --- |
+| moving | Currently active transitions |
+| measured | Text measurement cache misses in the last successful build |
+| arranged | Flow objects whose child rectangles were recomputed |
+| created, removed | Native parents and draw paths added or retired |
+| reused | Paths kept from the previous build, including updated paths |
+| updated | Retained entries with changed properties, parent or bounds |
+
+`(ui-changes view)` lists the last build's individual edits. For example,
+`(updated box key flask 0)` identifies the first flask background. Numbers
+between the draw kind and the key are child indices from the draw back
+toward the keyed parent. A replacement appears as creation and removal.
+
+Headless callers can use `(relayout root w h measure-text previous on-arrange)`
+with a previous placement tree and the same measurement policy. The callback
+receives each object that needs arrangement. Pass `#f` for a fresh start.

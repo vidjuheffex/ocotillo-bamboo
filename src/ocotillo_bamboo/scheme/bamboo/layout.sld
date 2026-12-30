@@ -5,10 +5,12 @@
           width height min-width min-height max-width max-height fill percent
           gap padding align justify align-self tracks auto-tracks radius start-angle offset
           background color font-size key texture clip scroll-offset
-          layout placement-object placement-rect placement-children hit-test
+          opacity gradient border shadow nine-slice transition-color
+          layout relayout transition-layout map-layout-rects
+          placement-object placement-rect placement-children hit-test
           layout-keys find-placement walk-layout next-key direction-key)
   (import (scheme base) (scheme cxr) (scheme inexact)
-          (only (srfi 1) fold filter iota append-map take drop delete-duplicates list-index))
+          (only (srfi 1) fold filter iota append-map take drop delete-duplicates list-index every))
   (begin
     (define-record-type <flow>
       (make-flow kind props children) flow-object?
@@ -33,7 +35,7 @@
         ((_ check name ...)
          (begin (define (name v) (prop 'name (check v))) ...))))
     (declarations length-value width height)
-    (declarations distance min-width min-height max-width max-height gap radius)
+    (declarations distance min-width min-height max-width max-height gap radius transition-layout transition-color)
     (declarations positive font-size)
     (define (identity x) x)
     (declarations identity color background texture key clip)
@@ -45,6 +47,15 @@
       (prop 'justify value))
     (define (signed x)
       (unless (and (real? x) (finite? x)) (error "expected finite coordinate" x)) x)
+    (define (opacity value)
+      (when (> (distance value) 1) (error "opacity must be between zero and one"))
+      (prop 'opacity value))
+    (define (gradient top bottom) (prop 'gradient (list top bottom)))
+    (define (border thickness tint) (prop 'border (list (positive thickness) tint)))
+    (define (shadow x y tint) (prop 'shadow (list (signed x) (signed y) tint)))
+    (define (nine-slice tex fraction edge)
+      (unless (< (positive fraction) .5) (error "source inset must be below half"))
+      (style (texture tex) (prop 'slice (list (inexact fraction) (positive edge)))))
     (declarations signed start-angle)
     (define (offset x y) (prop 'offset (list (signed x) (signed y))))
     (define (scroll-offset x y) (style (clip #t) (prop 'scroll (list (distance x) (distance y)))))
@@ -186,7 +197,40 @@
     (define (default-measure string size w)
       (list (* (string-length string) size 3/5) (* size 6/5)))
     (define (layout root width height . metrics)
-      (define measure-text (if (null? metrics) default-measure (car metrics)))
+      (relayout root width height (if (null? metrics) default-measure (car metrics))
+                #f (lambda (obj) #f)))
+
+    ;; A fresh builder usually allocates new length records. Compare their
+    ;; values, including the lengths inside grid tracks, rather than identity.
+    (define (same-value? a b)
+      (cond ((dimension? a)
+             (and (dimension? b) (eq? (unit a) (unit b)) (= (amount a) (amount b))))
+            ((pair? a) (and (pair? b) (same-value? (car a) (car b))
+                            (same-value? (cdr a) (cdr b))))
+            (else (equal? a b))))
+    (define (geometry obj)
+      (filter (lambda (p) (not (memq (car p) '(background color texture key clip transition-layout
+                                                gradient border shadow opacity slice transition-color))))
+              (properties obj)))
+    ;; Rebind paint to existing rectangles. Custom arrangers may depend on
+    ;; external state, so always ask them again on an explicit invalidation.
+    (define (reuse obj old)
+      (let ((prior (placement-object old)) (kids (flow-children obj))
+            (before (placement-children old)))
+        (and (eq? (flow-kind obj) (flow-kind prior))
+             (not (eq? (flow-kind obj) 'custom))
+             (= (length kids) (length before))
+             (same-value? (geometry obj) (geometry prior))
+             (let ((next (map reuse kids before)))
+               (and (every identity next)
+                    (if (and (every eq? next before)
+                             (same-value? (properties obj) (properties prior)))
+                        old
+                        (placed obj (placement-rect old) next)))))))
+
+    ;;> Reuse matching branches of a previous layout with the same metrics.
+    ;;> Call on-arrange for each object whose child positions are recomputed.
+    (define (relayout root width height measure-text previous on-arrange)
       (define (measure obj available)
         (let* ((ws (property obj 'width 'fit)) (hs (property obj 'height 'fit))
                (pad (inset obj)) (kind (flow-kind obj))
@@ -282,19 +326,38 @@
                           (list (+ (car d) (axis-start how (- w cw)))
                                 (+ (cadr d) (axis-start how (- h ch))) cw ch))))
                   kids (iota (length kids)))))))
-      (define (place obj x y w h)
+      (define (place obj x y w h old)
+        (or (and old (equal? (placement-rect old) (list x y w h)) (reuse obj old))
+            (begin (on-arrange obj) (fresh obj x y w h old))))
+      (define (fresh obj x y w h old)
         (let* ((pad (inset obj)) (scroll (property obj 'scroll '(0 0)))
                (left (- (+ x (cadddr pad)) (car scroll)))
                (top (- (+ y (car pad)) (cadr scroll)))
                (kids (flow-children obj))
+               (prior (if old (placement-children old) '()))
+               (delta (- (length kids) (length prior)))
                (cells (arrange obj (max 0 (- w (hpad pad))) (max 0 (- h (vpad pad))))))
           (unless (= (length kids) (length cells)) (error "layout child count mismatch"))
           (placed obj (list x y w h)
-            (map (lambda (k r)
+            (map (lambda (k r last)
                    (unless (= (length r) 4) (error "invalid layout rectangle" r))
                    (place k (+ left (signed (car r))) (+ top (signed (cadr r)))
-                          (distance (caddr r)) (distance (cadddr r)))) kids cells))))
-      (place root 0 0 (distance width) (distance height)))
+                          (distance (caddr r)) (distance (cadddr r)) last)) kids cells
+                 (cond ((zero? delta) prior)
+                       ((positive? delta) (append prior (make-list delta #f)))
+                       (else (take prior (length kids))))))))
+      (let ((result (place root 0 0 (distance width) (distance height) previous)))
+        (placed root (placement-rect result) (placement-children result))))
+
+    ;;> Map a subtree's absolute rectangles without measuring it. The selector
+    ;;> returns a rectangle procedure or #f to inherit the parent's transform.
+    (define (map-layout-rects tree select)
+      (let visit ((p tree) (inherited #f))
+        (let* ((f (or (select p) inherited)) (kids (placement-children p))
+               (next (map (lambda (k) (visit k f)) kids)))
+          (if (and (not f) (every eq? kids next)) p
+              (placed (placement-object p)
+                      (if f (f (placement-rect p)) (placement-rect p)) next)))))
 
     (define (walk-layout tree visit)
       (visit tree)
