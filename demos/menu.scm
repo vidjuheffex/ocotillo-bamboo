@@ -16,7 +16,7 @@
         (sxml sxpath) (sxml sxml-tools) (reactive) (ocotillo python)
         (only panda3d.core loadPrcFileData Texture SamplerState PNMImage Filename OrthographicLens)
         (scheme vector f32) (scheme vector u32) (bamboo mesh) (bamboo camera) (bamboo world-ui)
-        (bamboo application) (bamboo scene) (bamboo layout) (bamboo ui) (bamboo bindings)
+        (bamboo application) (bamboo scene) (bamboo layout) (bamboo ui) (bamboo bindings) (bamboo audio)
         (bamboo actions) (bamboo action-input) (bamboo controls) (bamboo control-input)
         (bamboo control-style) (bamboo prompts) (bamboo overlays) (bamboo navigation))
 (include "ridge-art.scm")
@@ -46,7 +46,6 @@
 (define water #f)
 (define signal #f)
 (define art #f)
-(define click #f)
 (define (icon k) (list-ref art (sxml:num-attr (relic k) 'art)))
 (define (item-name k) (sxml:text (relic k)))
 (define (refresh-checkpoint!)
@@ -130,7 +129,7 @@
                 (newline (current-error-port))))))))
 (define-reactive preview "Play a short click to check the level.")
 (define (preview!)
-  (when (and (not scripted?) (positive? volume)) (call-method click 'play))
+  (when (positive? volume) (play! click))
   (set! preview (if (zero? volume) "Volume is muted." (join "Preview at " (num volume) "% volume."))))
 
 (define commands (make-menu-actions))
@@ -183,6 +182,7 @@
           (pause-world (not (eq? name 'trail)))
           (retain-screen (and (memq name '(pack pause)) #t))))
 (define (route-input!)
+  (mix-page! (page))
   (set-active-contexts! commands (if (eq? (page) 'island)
                                     '(walking ui pointer shortcuts) '(ui pointer shortcuts))))
 (define (root! name)
@@ -517,6 +517,7 @@
         (call-method path 'set-x (* 21. (sin (* .45 glow-time))))
         (call-method path 'set-color-scale 1. 1. 1. (+ .64 (* .32 (sin (* 1.6 glow-time)))))))))
 (include "island.scm")
+(include "menu-audio.scm")
 (define preparation-ms 0.)
 (define (setup!)
   (define scene (application-scene app))
@@ -544,12 +545,7 @@
         (on-dispose! scene (on-action! commands id
           (lambda (phase value) (when (eq? phase 'press) (shortcut! id)))))))
     shortcuts)
-  (set! click (call-method (attribute-ref (application-host app) 'loader) 'load-sfx "audio/sfx/GUI_click.wav"))
-  (on-dispose! scene (lambda () (call-method click 'stop)))
-  (bind! scene volume
-    (lambda (v)
-      (call-method click 'set-volume (/ v 100.))
-      (when (zero? v) (call-method click 'stop))))
+  (setup-audio! scene)
   (bind! scene stick
     (lambda (i) (set-stick-thresholds! commands (list-ref '(.8 .6 .4) i) .3 .1)))
   (bind! scene reduced?

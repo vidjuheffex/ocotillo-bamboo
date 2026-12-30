@@ -24,7 +24,8 @@ The first run downloads the pinned dependencies. For a playable tour of the UI,
 start with **`make menu`**. It shares a [local save file](docs/menu.md#autosave)
 with **`make island`**, so you can close either demo and pick up where you left off.
 Open [Settings → Controls](docs/menu.md#remap-controls) to remap keyboard
-and gamepad shortcuts independently.
+and gamepad shortcuts independently. Try the [audio mixer](docs/audio.md)
+by walking between the chest and bell, then pausing to hear the world fade.
 
 | Command | Demo | What to try |
 | --- | --- | --- |

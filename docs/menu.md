@@ -97,6 +97,11 @@ Choose **Explore Bell Island** or start directly with `make island`. This
 short 3D journey has its own equipment and checkpoints.
 You can return to the title without disturbing any of the trail saves.
 
+Listen for the wind to fade into waves. The keeper's footsteps follow
+distance traveled and the chest and bell play from their positions on
+the island. Pause lowers the world mix while the Settings preview keeps
+its usual level. See the [mixer walkthrough](audio.md).
+
 ![The keeper on a path between a treasure chest and a bell tower](assets/menu-island.png)
 
 1. Hold **Left** on the D-pad or stick, or use the arrow keys or **WASD**.
@@ -163,6 +168,11 @@ In [island.scm](https://github.com/vidjuheffex/ocotillo-bamboo/blob/main/demos/i
 The camera follows the keeper. `position-hint!` projects the chest or bell
 onto the HUD after the camera moves. `demos/island-art.scm` builds the
 shore as one mesh and gives each moving part its own transform.
+
+`demos/menu-audio.scm` connects the master volume, pause fade, ambient
+streams and island effects. The five mono WAVs in `demos/audio/` come
+from `tools/make-island-audio.scm`. Regenerate them from the checkout
+root with `uv run --locked ocotillo tools/make-island-audio.scm`.
 
 Run `make check-menu` for the scripted walkthrough in `demos/menu-tour.scm`.
 It writes thirteen screenshots to `dist/menu-*.png` and checks that

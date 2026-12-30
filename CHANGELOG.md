@@ -5,6 +5,8 @@
 - Add hierarchical audio buses, reactive volume and mute examples, fades,
   streaming crossfades, bounded one-shot pools and spatial placement in
   `(bamboo audio)`. Direct manager-backed voices remain supported.
+- Give The Last Beacon and Bell Island original wind, wave, footstep,
+  chest and bell sounds. Pause lowers the world independently of UI audio.
 - Remap keyboard and gamepad shortcuts in The Last Beacon and movement
   keys on Bell Island. Settings shows conflicts, offers swaps and saves
   both devices' assignments. Existing profiles keep their progress.

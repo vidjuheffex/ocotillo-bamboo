@@ -152,6 +152,10 @@
   (unless (= 1 (stage (current))) (error "crossing failed"))
   (pad 'start)
   (expect 'pause 'resume)
+  (when offscreen?
+    (unless (and (< (abs (- (bus-output-gain world-bus) (* .22 .55))) .0001)
+                 (< (abs (- (voice-output-gain click) .55)) .0001))
+      (error "pause should duck the world and keep the UI audible")))
   (capture "pause")
   (let ((before trail-time) (glow glow-time))
     (advance! app .2)
@@ -160,6 +164,9 @@
   (expect 'options 'volume)
   (pad 'right 'down 'south 'down 'right)
   (unless (and (= volume 60) (= sky 1)) (error "live settings failed"))
+  (when offscreen?
+    (unless (< (abs (- (voice-output-gain click) .60)) .0001)
+      (error "preview did not follow volume")))
   (capture "settings")
   (pad 'down 'south)
   (when (ui-node scenery 'fireflies) (error "particles still visible"))
@@ -222,12 +229,17 @@
 ;; Hold real action sources over several simulation ticks. Opening the
 ;; pause screen must cancel walking, even if the stick stays deflected.
 (define (island-tour!)
+  (define device?
+    (and (flag? "--smoke")
+         (call-method (item-ref (attribute-ref (application-host app) 'sfxManagerList) 0) 'is-valid)))
   (define (hold source n)
     (send-input! commands source #t)
     (do ((i 0 (+ i 1))) ((= i n)) (advance! app .1))
     (send-input! commands source #f)
     (settle!))
   (define prior (vector-ref saves active))
+  (when (and device? (not (voice-playing? wave-loop)))
+    (error "shore stream did not start"))
   (capture "island")
   (send-stick! commands 0. 0.)
   (send-stick! commands -1. 0.)
@@ -248,6 +260,10 @@
   (pad 'south)
   (unless (and (finished? expedition) (not (call-method chimes 'is-hidden)))
     (error "bell did not ring" player-x))
+  (when device?
+    (unless (and (voice-playing? toll) (zero? (voice-output-gain toll)))
+      (error "expected a muted positional bell on the native backend"))
+    (display "Native shore stream and muted positional bell passed.") (newline))
   (capture "bell")
   (pad 'south)
   (expect 'title 'continue)
