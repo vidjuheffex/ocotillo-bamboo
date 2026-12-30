@@ -44,7 +44,7 @@ void main(){ color=texture(p3d_Texture0,vec2(0.5))*p3d_Material.baseColor*tint; 
     (test-error "reject broken replacement before binding" #t
       (set-shader! node (make-shader vertex "#version 150\ninvalid shader") gsg))
     (test-assert "original program still bound" (eq program (call-method node 'get-shader)))
-    (test-equal "failed reload leaves pixels unchanged" rgb (draw)))
+    (test-assert "failed reload leaves pixels unchanged" (eq rgb (draw))))
   (set-shader-input! node "tint" 1.0 1.0 0.125 1.0)
   (test-approximate "live input" 0.125 (attribute-ref (draw) 'z) 0.005)
   (dispose! scene)

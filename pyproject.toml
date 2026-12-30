@@ -14,6 +14,27 @@ dependencies = [
 [project.optional-dependencies]
 desktop = ["panda3d==1.10.16"]
 
+# The development wheels are only on Panda's build server. Keep the
+# published extra installable from PyPI and check it in an isolated environment.
+[dependency-groups]
+native = [
+    "panda3d @ https://buildbot.panda3d.org/downloads/86d0376054173b993a3d329a36fb7e994a12b880/panda3d-1.11.0.dev3895-cp312-cp312-macosx_11_0_universal2.whl#sha256=56c162f9ab771195aef5064682dcee95bde73044c019e1a45d4b8dce21733f59 ; python_version == '3.12' and sys_platform == 'darwin'",
+    "panda3d @ https://buildbot.panda3d.org/downloads/86d0376054173b993a3d329a36fb7e994a12b880/panda3d-1.11.0.dev3895-cp313-cp313-macosx_11_0_universal2.whl#sha256=fa52ef4d0d6f2ac4bbbc2fc9086134eec98de6fe2ae9a4bdfb135d163eae7927 ; python_version == '3.13' and sys_platform == 'darwin'",
+    "panda3d @ https://buildbot.panda3d.org/downloads/86d0376054173b993a3d329a36fb7e994a12b880/panda3d-1.11.0.dev3895-cp314-cp314-macosx_11_0_universal2.whl#sha256=5f84d4cd849b571bf60f5d9b55ecbc4f102606ac5b59a98fc136ec1e677e6d9a ; python_version == '3.14' and sys_platform == 'darwin'",
+    "panda3d @ https://buildbot.panda3d.org/downloads/fb20b1b214ebaf167ff777ddd22ab00811fcb3c5/panda3d-1.11.0.dev4050-cp312-cp312-manylinux2014_aarch64.whl#sha256=d6ae572d53279e66e71ed870d016946237f3c5ee40b0e8438e266a4bea1d6fb7 ; python_version == '3.12' and sys_platform == 'linux' and platform_machine == 'aarch64'",
+    "panda3d @ https://buildbot.panda3d.org/downloads/fb20b1b214ebaf167ff777ddd22ab00811fcb3c5/panda3d-1.11.0.dev4050-cp312-cp312-manylinux2014_x86_64.whl#sha256=5fd10a59bb70cfcbfd6954a59c7fc0b7ba1e361fbf0e128f49c73df32ed68f8d ; python_version == '3.12' and sys_platform == 'linux' and platform_machine == 'x86_64'",
+    "panda3d @ https://buildbot.panda3d.org/downloads/fb20b1b214ebaf167ff777ddd22ab00811fcb3c5/panda3d-1.11.0.dev4050-cp312-cp312-win_amd64.whl#sha256=7519cbf09c446a5d011ba08e52aeaac8eb8f69c08ef6b40bc1b4f0c0c9189814 ; python_version == '3.12' and sys_platform == 'win32'",
+    "panda3d @ https://buildbot.panda3d.org/downloads/fb20b1b214ebaf167ff777ddd22ab00811fcb3c5/panda3d-1.11.0.dev4050-cp313-cp313-manylinux2014_aarch64.whl#sha256=716eb8ae4f5fc8a6003617605a2ca552dffcc097f4369a529e955ac2893f7d63 ; python_version == '3.13' and sys_platform == 'linux' and platform_machine == 'aarch64'",
+    "panda3d @ https://buildbot.panda3d.org/downloads/fb20b1b214ebaf167ff777ddd22ab00811fcb3c5/panda3d-1.11.0.dev4050-cp313-cp313-manylinux2014_x86_64.whl#sha256=22cf50332ccf1c1148b9135a66a12854637c0b366d53e676ccb4591252e37de5 ; python_version == '3.13' and sys_platform == 'linux' and platform_machine == 'x86_64'",
+    "panda3d @ https://buildbot.panda3d.org/downloads/fb20b1b214ebaf167ff777ddd22ab00811fcb3c5/panda3d-1.11.0.dev4050-cp313-cp313-win_amd64.whl#sha256=4e40626f289ce889a837876e207850e862c9a9f863ccae1bf14c3b4d5bfff4a4 ; python_version == '3.13' and sys_platform == 'win32'",
+    "panda3d @ https://buildbot.panda3d.org/downloads/fb20b1b214ebaf167ff777ddd22ab00811fcb3c5/panda3d-1.11.0.dev4050-cp314-cp314-manylinux2014_aarch64.whl#sha256=34c16293068683bef407f55a93cec5bff99b537735326b012ee828ac443ef205 ; python_version == '3.14' and sys_platform == 'linux' and platform_machine == 'aarch64'",
+    "panda3d @ https://buildbot.panda3d.org/downloads/fb20b1b214ebaf167ff777ddd22ab00811fcb3c5/panda3d-1.11.0.dev4050-cp314-cp314-manylinux2014_x86_64.whl#sha256=f610b1d106282bfbaed0bcaaa14a71dbcc5b43104c55dd85440aac2580891426 ; python_version == '3.14' and sys_platform == 'linux' and platform_machine == 'x86_64'",
+    "panda3d @ https://buildbot.panda3d.org/downloads/fb20b1b214ebaf167ff777ddd22ab00811fcb3c5/panda3d-1.11.0.dev4050-cp314-cp314-win_amd64.whl#sha256=abadf0c390361370398e770d12888b779fa62d5c9d0a3c026c1e3faa4fb5df49 ; python_version == '3.14' and sys_platform == 'win32'",
+]
+
+[tool.uv]
+conflicts = [[{ extra = "desktop" }, { group = "native" }]]
+
 [project.urls]
 Documentation = "https://vidjuheffex.github.io/ocotillo-bamboo/"
 Changelog = "https://github.com/vidjuheffex/ocotillo-bamboo/blob/main/CHANGELOG.md"

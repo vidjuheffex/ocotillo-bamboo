@@ -8,7 +8,7 @@ thread. Install the desktop extra for native use.
 ## Open and close
 
 The following program opens an offscreen output, advances two frames and
-closes it. Run with `uv run --locked --extra desktop ocotillo example.scm`.
+closes it. Run with `uv run --locked --group native ocotillo example.scm`.
 For an interactive example try the [riverbank showcase](showcase.md).
 
 ```scheme
@@ -50,6 +50,24 @@ Closing it removes the frame task, releases the [scene](geometry.md),
 destroys the owned host and unloads the session's window settings.
 Cleanup continues after a failing scene callback and reports errors to
 the caller. Repeated close is safe. Make a new application to start again.
+
+## Retina windows
+
+Bamboo enables `dpi-aware` for windows it opens on macOS with Panda 1.11.
+The requested `size` and mounted UI dimensions use logical units. For example,
+`(size 960 600)` on a 2× display opens a 1920 × 1200 framebuffer with a
+960 × 600 layout. The window keeps the same apparent size.
+
+`(application-display-scale app)` returns the startup scale. Multiply a
+logical window size by this value before requesting new dimensions through
+Panda's `WindowProperties`. Pass Panda pointer coordinates directly to
+`ui-hit` and `ui-point`. They account for display scale and canvas fitting.
+The scale is fixed for the session. Reopen the window to pick up a different
+display density.
+
+An explicit `dpi-aware false` configuration before opening preserves
+system scaling. Borrowed hosts, offscreen outputs and the stable 1.10.16
+desktop extra keep their existing pixel dimensions and report 1×.
 
 ## Share an existing host
 
@@ -863,7 +881,7 @@ archive, uses `/bamboo` rather than a game virtual root, and retains/destroys
 procedure/session proxies under the same lifecycle ownership. Runtime features do
 not imply actual pointer/fullscreen/audio permission or device support.
 See [exact versions, offline assembly and outside-checkout commands](development.md#explicit-offline-browser-runtime-contract).
-The custom browser Panda 1.11.0 is not desktop 1.10.16. Automated checks remain passive
+The custom browser Panda 1.11.0 build is independent of the desktop wheels. Automated checks remain passive
 framebuffer assertions and isolated protocol fakes. The user reports the standalone
 setup “yep works great”; OS/browser/version, audible-output specifics and individual
 denial/race coverage were not supplied. This is not exhaustive device validation.

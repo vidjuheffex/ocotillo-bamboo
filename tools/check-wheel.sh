@@ -29,7 +29,9 @@ node --unhandled-rejections=strict --test test_browser_driver.mjs test_browser_p
 # Check the bare package first. The other suites require native Panda3D.
 uv run --isolated --with "$wheel" ocotillo test_import.scm "$project_python"
 for suite in test_*.scm; do
-    if test "$suite" != test_import.scm; then
+    if test "$suite" = test_engine_version.scm; then
+        uv run --isolated --with "ocotillo-bamboo[desktop] @ $wheel" ocotillo "$suite" --published
+    elif test "$suite" != test_import.scm; then
         uv run --isolated --with "ocotillo-bamboo[desktop] @ $wheel" ocotillo "$suite"
     fi
 done

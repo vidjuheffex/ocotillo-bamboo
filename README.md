@@ -49,7 +49,10 @@ With Walk West beside this checkout, run `make showcase` for the
 (dispose! tile)
 ```
 
-Run a Scheme file with `uv run --locked --extra desktop ocotillo file.scm`.
+Run a Scheme file from the checkout with `uv run --locked --group native ocotillo file.scm`.
+The demos and CI use pinned Panda3D 1.11 development wheels, with Retina
+enabled on macOS. For a project using PyPI, `uv add 'ocotillo-bamboo[desktop]'`
+installs the supported stable Panda3D 1.10.16 release.
 `make check` runs the tests, strict documentation build and installed
 wheel checks. See [Testing and releases](docs/development.md) for details.
 
@@ -62,8 +65,8 @@ builds a Bamboo triangle with diagnostics and prints a local URL for you to open
 The runtime directory and versioned `bamboo-runtime.json` are mandatory: no sibling
 game checkout/default, wheel scanning, silent download or auto-open. An offline
 assembly command explicitly selects nongame dependencies from an existing compatible
-build; no standalone runtime release is supplied. Desktop Panda 1.10.16 and the
-custom browser 1.11.0 build remain distinct.
+build; no standalone runtime release is supplied. The custom browser 1.11.0
+build is independent of the desktop wheels.
 Start, canvas capture, fullscreen, audio activation and Play are separate controls;
 audio is silent unless you explicitly opt in to the generated tone and press Play.
 

@@ -3,11 +3,9 @@
 ## Work from a checkout
 
 Use uv, Make and Python 3.12–3.14. The default environment is headless.
-Run `uv sync --locked` from the repository root. The command
-`uv sync --locked --extra desktop` selects the retained native Panda3D
-1.10.16 pin; the approved 1.11 migration is blocked by the wheel matrix below.
-`make test` selects that extra automatically and runs
-without opening a visible window. The [application tests](application.md)
+Run `uv sync --locked` from the repository root. Use
+`uv sync --locked --group native` for [desktop development](#desktop-panda-builds).
+`make test` selects that group and runs without opening a visible window. The [application tests](application.md)
 use Panda's TinyDisplay for two successive offscreen sessions.
 The bare import check needs no graphics libraries.
 
@@ -20,6 +18,9 @@ The bare import check needs no graphics libraries.
 | `make check-settings` | Check settings interactions offscreen without sound playback or window changes |
 | `make embertrail` | Play the character sheet and equipment challenge |
 | `make check-embertrail` | Verify spatial focus, drag and drop, theme switching, victory and restart offscreen |
+| `make typography` | [Compare four text renderers](layout.md#text-rendering) on desktop OpenGL 3.2 or later |
+| `make check-typography` | Check glyph edges and empty bands with offscreen OpenGL and capture both themes in `dist/` |
+| `make check-retina` | Verify native macOS window sizes, UI hit testing and the DPI opt-out |
 | `make demo` | Render the [demo](geometry.md) into `dist/bamboo.png` |
 | `make glaze` | Render the [textured bowl](rendering.md) with desktop OpenGL |
 | `make check-render` | Exercise actual OpenGL shader compilation, uniforms, reload failure and two-pass render-target capture/sampling |
@@ -68,7 +69,7 @@ reset notification and next-step dt after a synthetic inactive gap. The installe
 wheel suites cover that Scheme API; they now also check the installed static JS
 closure and run all deterministic production-adapter suites outside the checkout.
 
-`make check-pointer` (exactly: `uv run --locked --extra desktop ocotillo tests/pointer.scm`)
+`make check-pointer` (exactly: `uv run --locked --group native ocotillo tests/pointer.scm`)
 is an **interactive opt-in**, excluded from `make check` and wheel suites. It opens
 an onscreen window; only pressing C requests relative capture and hides the cursor.
 R releases, Q quits; focus the window yourself. It never warps the pointer or
@@ -103,7 +104,7 @@ OS acknowledgement, relative movement, cursor behavior or asynchronous teardown.
 It requires a real OpenAL backend, uses only generated silence at gain zero,
 and exits 77 with `SKIP / NOT VALIDATED` if initialization falls back to null.
 To exercise that rejection without changing system settings, run
-`ALSOFT_DRIVERS=bamboo-unavailable uv run --locked --extra desktop ocotillo tests/audio.scm`;
+`ALSOFT_DRIVERS=bamboo-unavailable uv run --locked --group native ocotillo tests/audio.scm`;
 expect exit 77, not success. The probe keeps Panda audio logging at `info`:
 Panda 1.10.16 debug initialization queries OpenAL strings even after a failed
 device open; the forced-unavailable run crashed with debug logging on this
@@ -116,8 +117,8 @@ and a missing-file diagnostic when the headless suite checks texture errors.
 Check the SRFI 64 totals and process exit status.
 
 Lighting/target regression development started by running
-`uv run --locked --extra desktop ocotillo tests/test_light.scm` and
-`uv run --locked --extra desktop ocotillo tests/test_render_target.scm` before
+`uv run --locked --group native ocotillo tests/test_light.scm` and
+`uv run --locked --group native ocotillo tests/test_render_target.scm` before
 the libraries existed: both exited 1 with missing-module errors. Subsequent
 red tests exposed host-binding adoption, shadow-dimension overflow mutating
 prior state, and independently owned bindings retaining a removed attachment.
@@ -283,96 +284,40 @@ but exited 2 at the documentation step because MkDocs needed an uncached
 reached. No network retry was attempted. The Make run's uv invocation recreated
 `.venv` from six cached packages; no new dependency was added to the project.
 
-## Desktop 1.11 migration gate (2026-12-22)
+## Desktop Panda builds
 
-The owner approved moving desktop to the Panda3D 1.11 development line, subject
-to official wheel availability without reducing Python/platform coverage.
-**Migration is blocked; the working `desktop` extra remains `panda3d==1.10.16`
-from PyPI.** No candidate was installed and no dependency, lock, source-index or
-CI change was made. This is an availability decision, not a failed 1.11 runtime
-test or evidence that the APIs are incompatible.
+The checkout and CI use the `native` development group. The published
+`ocotillo-bamboo[desktop]` extra installs Panda3D 1.10.16 from PyPI.
+Use one at a time. The group and extra conflict because they install
+different versions of the same engine.
 
-Bounded, noninteractive HTTPS checks found:
-
-- [PyPI metadata](https://pypi.org/pypi/panda3d/json) reports 1.10.16 and contains
-  no 1.11 release. Do not substitute a guessed stable `1.11.0` pin.
-- The official [archive](https://archive.panda3d.org/) links its
-  [simple index](https://archive.panda3d.org/simple/panda3d/), whose development
-  wheels are hosted on `https://buildbot.panda3d.org/downloads/`.
-- The [development download page](https://www.panda3d.org/download.php?version=devel)
-  linked by the official SDK page returned HTTP 500; the archive index and the
-  three build directories below returned HTTP 200.
-
-The matrix preserves platforms represented by the current lock, not a claim
-that CI exercises every platform (CI runs Ubuntu on Python 3.12–3.14).
-Every present/absent entry below applies independently to **all three regular
-CPython ABIs: cp312, cp313 and cp314**. Universal2 covers both macOS architectures;
-free-threaded wheels do not substitute for regular-ABI wheels.
-
-| Exact indexed version | macOS x86_64/arm64 | Linux x86_64 | Linux aarch64 | Windows amd64 | Windows x86 |
-| --- | --- | --- | --- | --- | --- |
-| `1.11.0.dev3895` | universal2 | manylinux2014 | absent | present | absent |
-| `1.11.0.dev4050` | absent | manylinux2014 | manylinux2014 | present | absent |
-| `1.11.0.dev4025+cpp17.21` | absent | absent | absent | present | present |
-| `1.11.0.dev4085+shaderpipeline.388` | absent | manylinux2014 | absent | present | absent |
-
-The newest unsuffixed macOS build is dev3895; the newest unsuffixed Linux/Windows
-amd64 build is dev4050. Only the explicitly suffixed cpp17 branch supplies Windows
-x86 for these Pythons. Scanning all indexed 1.11 versions found **no common exact
-build across the 15 ABI/platform cells**, even including suffixed branches.
-Do not silently mix unrelated branches or remove Linux ARM/Windows x86 support.
-
-Artifact identities below are literal official index metadata, **not adopted
-pins or verified source attestations**. Each directory is under the buildbot
-`downloads/` URL above. Wheel names follow
-`panda3d-<version>-cp312-cp312-<platform>.whl` (likewise cp313/cp314).
-
-| Candidate / representative platform | Build directory identifier | Index `md5` fragment for cp312 / cp313 / cp314 |
+| Target | Panda3D development wheel | Revision |
 | --- | --- | --- |
-| dev3895 / `macosx_11_0_universal2` | `86d0376054173b993a3d329a36fb7e994a12b880` | `e6a6d089c814fccba72213f9052b51c7` / `4390d854a6e663a721e676ef9e3234e2` / `830440ae4286d752a10a5b14fdc5b4ee` |
-| dev4050 / `manylinux2014_aarch64` | `fb20b1b214ebaf167ff777ddd22ab00811fcb3c5` | `3613631c6762755b0848073a8c8cd5d4` / `9f7ef4c13cb88ab371c898ac2c9feecb` / `b1028079de7adc0eb521c2ff92207bd8` |
-| dev4025+cpp17.21 / `win32` | `736c1ee8bd3562643bf6f834cf5a98f5e5389528` | `37a4f826b8eff3b4e2f5e7af31c14656` / `11f7958809174871f40e38c357d4bb5a` / `027ff98fc791badf95b9f0d9f0cf08a9` |
+| macOS 11+ Intel and Apple Silicon | `1.11.0.dev3895` (universal2) | [86d0376](https://github.com/panda3d/panda3d/commit/86d0376054173b993a3d329a36fb7e994a12b880) |
+| Linux x86_64 and ARM64, Windows x64 | `1.11.0.dev4050` | [fb20b1b](https://github.com/panda3d/panda3d/commit/fb20b1b214ebaf167ff777ddd22ab00811fcb3c5) |
 
-All nine representative wheel URLs returned HTTP 200 to HEAD requests. This
-confirms server availability, not downloaded contents, SHA-256, native behavior
-or exact source revision. The index publishes MD5 fragments (some not full-width),
-which are recorded verbatim, not promoted into a security guarantee. No candidate
-wheel was downloaded or hashed; there is no verified candidate SHA-256 to lock.
-The directory identifiers resemble revisions, and SDK filenames repeat their
-prefixes, but no independent source-to-wheel attestation was obtained.
+Each target has a wheel for regular CPython 3.12, 3.13 and 3.14.
+32-bit Windows is outside Bamboo's supported platforms. CI runs the
+Scheme suites on macOS, both Linux architectures and Windows x64.
+The Ubuntu wheel job tests the public installation separately.
+`tests/test_engine_version.scm` checks the distribution and the loaded
+library. Development builds also check the Git revision.
 
-A future migration needs a common official build with complete wheels and
-verified provenance/hashes, or explicit approval for a different platform/build
-policy. An exact development dependency unavailable on PyPI also needs an
-explicit **consumer installation policy**: uv source-index settings are not
-carried in wheel `Requires-Dist` metadata and cannot make ordinary pip consumers
-find that version. Document the required official dev index and exact pin for
-consumers (or approve platform-specific direct URLs) before shipping it. Do not
-add a global fallback index or floating `latest` requirement as a workaround.
+For an upgrade, find the matching filenames in the
+[official archive](https://archive.panda3d.org/simple/panda3d/).
+Download each selected artifact over HTTPS, verify the filename and
+wheel metadata, and compute its SHA-256. Update the URLs and digests in
+`pyproject.toml`, refresh the expected revisions in the test and run
+`uv lock` and `make check`. The archive advertises MD5. The SHA-256
+pins record the bytes we downloaded and keep subsequent installs
+reproducible. They do not establish an independent source attestation.
 
-The browser remains host-provided: its custom wheel reports `1.11.0`, built from
-`ec9ea0a93a7de249efea3f41b4fdf878f5e1650b` plus the sibling's local patch, with
-Python 3.14 / Emscripten wasm32. Its selective build enables WebGL but no audio
-backend. Aligning the development **line** would not establish identical source,
-features or behavior between desktop and wasm. Historical 1.10.16 measurements
-and native OpenAL caveats above remain historical evidence.
-
-The initial retained-pin baseline passed `make check`: 73 deterministic JS cases,
-768 assertions in 13 checkout Scheme suites, strict docs, source/wheel builds
-and the same 768 assertions from isolated installed-wheel environments. A native
-identity query reported Python 3.12.10, macOS 15.8.3 x86_64, Panda 1.10.16,
-Git `e560eb8da370d86b096d6cb65eafd9ab40879b9a`. A later isolated installed-wheel
-query reported the same Panda version/revision with Python 3.14.7. The native
-identity regression `tests/test_engine_version.scm` now checks the retained pin
-and prints the actual version/revision in checkout and installed-wheel suites.
-These are **not 1.11 results**.
-`make check-browser` built the Scheme probe with existing Python 3.14.7, then
-failed before browser launch because sibling `playwright-core` was unavailable;
-no runtime was installed. Native rendering/device checks and gesture-driven
-pointer/fullscreen/audio checks were not run. This migration gate does not
-change or revalidate the separately approved browser-audio slice, its positive
-user-run manual reports or its separate injected-fake BrowserJsProxy transport
-evidence below.
+Use `uv run --locked --extra desktop ocotillo file.scm` to reproduce the
+stable environment in the checkout. Run `make check-retina` on macOS
+for a native window check of [display scaling](application.md#retina-windows),
+pointer mapping and explicit opt-out. The custom browser wheel still comes
+from the host. Earlier device and browser reports below describe the
+desktop versions used at the time.
 
 ## How discovery works
 

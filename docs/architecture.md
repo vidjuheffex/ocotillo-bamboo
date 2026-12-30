@@ -253,6 +253,6 @@ and its dependencies and owns retained Scheme proxies.
 See the [offline runtime contract](development.md#explicit-offline-browser-runtime-contract)
 and [installed-wheel example](development.md#installed-wheel-example-outside-a-checkout).
 The tested custom browser Panda 1.11.0/Pyodide build remains host-provided and distinct
-from desktop 1.10.16. External artifact availability is not a Bamboo runtime release;
+from the [desktop wheels](development.md#desktop-panda-builds). External artifact availability is not a Bamboo runtime release;
 the user reports the standalone setup “yep works great”, without platform,
 audible-output specifics or individual denial/race coverage.

@@ -3,60 +3,72 @@
 
 test:
 	node --unhandled-rejections=strict --test tests/test_browser_driver.mjs tests/test_browser_pointer.mjs tests/test_browser_fullscreen.mjs tests/test_browser_audio.mjs tests/test_browser_lifecycle.mjs tests/test_browser_assets.mjs tests/test_browser_example.mjs tests/test_browser_runtime.mjs
-	@set -e; for suite in tests/test_*.scm; do uv run --locked --extra desktop ocotillo "$$suite"; done
+	uv run --locked --group native sh tools/test-native.sh
+
+.PHONY: check-retina
+check-retina:
+	uv run --locked --group native ocotillo tests/retina.scm
 
 demo:
 	mkdir -p dist
-	uv run --locked --extra desktop ocotillo demos/bamboo.scm
+	uv run --locked --group native ocotillo demos/bamboo.scm
 
 .PHONY: ridgepack check-ridgepack
 ridgepack:
-	uv run --locked --extra desktop ocotillo demos/ridgepack.scm
+	uv run --locked --group native ocotillo demos/ridgepack.scm
 
 check-ridgepack:
 	mkdir -p dist
-	uv run --locked --extra desktop ocotillo demos/ridgepack.scm --check
+	uv run --locked --group native ocotillo demos/ridgepack.scm --check
 
 .PHONY: settings check-settings
 settings:
-	uv run --locked --extra desktop ocotillo demos/settings.scm
+	uv run --locked --group native ocotillo demos/settings.scm
 
 check-settings:
 	mkdir -p dist
-	uv run --locked --extra desktop ocotillo demos/settings.scm --check
+	uv run --locked --group native ocotillo demos/settings.scm --check
 
 .PHONY: embertrail check-embertrail
 embertrail:
-	uv run --locked --extra desktop ocotillo demos/embertrail.scm
+	uv run --locked --group native ocotillo demos/embertrail.scm
 
 check-embertrail:
 	mkdir -p dist
-	uv run --locked --extra desktop ocotillo demos/embertrail.scm --check
+	uv run --locked --group native ocotillo demos/embertrail.scm --check
+
+.PHONY: typography check-typography
+typography:
+	uv run --locked --group native ocotillo demos/typography.scm
+
+check-typography:
+	mkdir -p dist
+	uv run --locked --group native ocotillo demos/typography.scm --check
 
 glaze:
 	mkdir -p dist
-	uv run --locked --extra desktop ocotillo demos/bamboo.scm --glaze
+	uv run --locked --group native ocotillo demos/bamboo.scm --glaze
 
 window:
-	uv run --locked --extra desktop ocotillo demos/bamboo.scm --window
+	uv run --locked --group native ocotillo demos/bamboo.scm --window
 
 benchmark:
-	uv run --locked --extra desktop ocotillo benchmarks/mesh.scm
+	uv run --locked --group native ocotillo benchmarks/mesh.scm
 
 # Desktop OpenGL. ARGS=--pstats needs a running text-stats or pstats server.
 benchmark-frame:
-	uv run --locked --extra desktop ocotillo benchmarks/frame.scm $(ARGS)
+	uv run --locked --group native ocotillo benchmarks/frame.scm $(ARGS)
 
 benchmark-terrain:
 	mkdir -p dist/terrain
-	uv run --locked --python 3.14 --extra desktop --with platformdirs sh benchmarks/walk-west.sh
+	uv run --locked --python 3.14 --group native --with platformdirs sh benchmarks/walk-west.sh
 
 check-render:
-	uv run --locked --extra desktop ocotillo tests/render.scm
+	uv run --locked --group native ocotillo tests/render.scm
 
 # Explicit opt-in: no null fallback credit, generated silence and gain zero.
 check-audio:
-	uv run --locked --extra desktop ocotillo tests/audio.scm
+	uv run --locked --group native ocotillo tests/audio.scm
 
 .PHONY: reference docs-serve
 reference:
@@ -81,49 +93,49 @@ release-initial release-patch release-minor release-major:
 
 .PHONY: showcase check-showcase
 showcase:
-	uv run --locked --python 3.14 --extra desktop --with platformdirs sh demos/showcase.sh
+	uv run --locked --python 3.14 --group native --with platformdirs sh demos/showcase.sh
 
 check-showcase:
-	uv run --locked --python 3.14 --extra desktop --with platformdirs --with psutil sh demos/showcase.sh --check
+	uv run --locked --python 3.14 --group native --with platformdirs --with psutil sh demos/showcase.sh --check
 
 .PHONY: check-browser
 check-browser:
-	uv run --locked --python 3.14 --extra desktop ocotillo build -o dist/browser tests/browser.scm
+	uv run --locked --python 3.14 --group native ocotillo build -o dist/browser tests/browser.scm
 	node tools/check-browser.mjs
 
 # Interactive opt-in only; excluded from check and installed-wheel tests.
 .PHONY: check-pointer
 check-pointer:
-	uv run --locked --extra desktop ocotillo tests/pointer.scm
+	uv run --locked --group native ocotillo tests/pointer.scm
 
 # Real browser/Pyodide/Scheme transport, injected audio protocol fake only.
 .PHONY: check-browser-audio serve-browser-audio
 check-browser-audio:
-	uv run --locked --python 3.14 --extra desktop ocotillo build -o dist/browser-audio tests/browser-audio.scm
+	uv run --locked --python 3.14 --group native ocotillo build -o dist/browser-audio tests/browser-audio.scm
 	node tools/check-browser-audio.mjs
 
 # Explicit manual mode; prints a URL and never opens/activates a browser.
 serve-browser-audio:
-	uv run --locked --python 3.14 --extra desktop ocotillo build -o dist/browser-audio tests/browser-audio.scm
+	uv run --locked --python 3.14 --group native ocotillo build -o dist/browser-audio tests/browser-audio.scm
 	node tools/check-browser-audio.mjs --serve
 
 # Same retained real application; automated permissions use isolated protocol doubles.
 .PHONY: check-browser-lifecycle serve-browser-lifecycle
 check-browser-lifecycle:
-	uv run --locked --python 3.14 --extra desktop ocotillo build -o dist/browser-lifecycle tests/browser-lifecycle.scm
+	uv run --locked --python 3.14 --group native ocotillo build -o dist/browser-lifecycle tests/browser-lifecycle.scm
 	node tools/check-browser-audio.mjs --lifecycle
 
 # User-operated only: URL printed, never auto-opened.
 serve-browser-lifecycle:
-	uv run --locked --python 3.14 --extra desktop ocotillo build -o dist/browser-lifecycle tests/browser-lifecycle.scm
+	uv run --locked --python 3.14 --group native ocotillo build -o dist/browser-lifecycle tests/browser-lifecycle.scm
 	node tools/check-browser-audio.mjs --lifecycle --serve
 
 # Small application example, not the diagnostic lifecycle fixture.
 .PHONY: serve-browser-example check-browser-example
 serve-browser-example:
-	uv run --locked --python 3.14 --extra desktop ocotillo build -o dist/browser-example examples/browser/app.scm
+	uv run --locked --python 3.14 --group native ocotillo build -o dist/browser-example examples/browser/app.scm
 	node tools/check-browser-audio.mjs --example --serve
 
 check-browser-example:
-	uv run --locked --python 3.14 --extra desktop ocotillo build -o dist/browser-example examples/browser/app.scm
+	uv run --locked --python 3.14 --group native ocotillo build -o dist/browser-example examples/browser/app.scm
 	node tools/check-browser-audio.mjs --example

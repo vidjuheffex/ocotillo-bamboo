@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Use pinned Panda3D 1.11 development builds for the checkout and CI on
+  macOS, Linux x86_64 and ARM64, and Windows x64. Drop 32-bit Windows
+  support. The published desktop extra continues to use PyPI's 1.10.16.
+- Enable Retina for owned macOS windows on 1.11. Preserve logical UI
+  dimensions and pointer targeting. Add `application-display-scale` and
+  `make check-retina`. Use synchronous PStats writes on the affected Mac build.
+- Match TinyDisplay's depth precision when creating offscreen render targets.
+- Smooth mounted UI text on desktop OpenGL with higher-resolution glyphs
+  and filtered coverage. Align text to framebuffer pixels, including on
+  the bitmap fallback. Keep fitted text on its measured line with Panda 1.11.
+  Compare rendering methods with `make typography`.
 - Track reactive reads during mounted UI builds and layout. Coalesce updates
   until the next frame and release subscriptions when a view closes.
 - Inherit text color and size. Add responsive containers, preferred size

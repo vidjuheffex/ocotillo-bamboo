@@ -1,7 +1,7 @@
 (define-library (bamboo application)
   (export make-application title size output-mode coordinate-system borrow-host
           open-application! close-application! application-host application-scene
-          application-output application-camera application-lens
+          application-output application-camera application-lens application-display-scale
           on-update! on-frame! set-paused! advance! request-stop! step! run!
           reset-elapsed-time!)
   (import (scheme base) (scheme inexact) (only (srfi 1) filter)
@@ -24,7 +24,7 @@
       (unless (and (exact-integer? width) (positive? width)
                    (exact-integer? height) (positive? height))
         (error "expected positive window dimensions"))
-      (option 'size (string-append (number->string width) " " (number->string height))))
+      (option 'size (cons width height)))
     (define (output-mode mode)
       (unless (memq mode '(offscreen onscreen)) (error "unknown output mode" mode))
       (option 'mode mode))
@@ -36,13 +36,14 @@
       (option 'borrow host))
 
     (define-record-type <application>
-      (new-app options state host scene page task subscriptions paused stopped dispatching stepping failure)
+      (new-app options state host scene page scale task subscriptions paused stopped dispatching stepping failure)
       application?
       (options options set-options!)
       (state state set-state!)
       (host host-of set-host!)
       (scene scene-of set-scene!)
       (page page-of set-page!)
+      (scale scale-of set-scale!)
       (task task-of set-task!)
       (subscriptions subscriptions set-subscriptions!)
       (paused paused? set-paused-state!)
@@ -63,7 +64,7 @@
         (when (and (assq 'borrow config)
                    (or (assq 'size config) (assq 'title config) (assq 'mode config)))
           (error "borrowed host owns its window settings"))
-        (new-app config 'new #f #f #f #f '() #f #f #f #f #f)))
+        (new-app config 'new #f #f #f 1. #f '() #f #f #f #f #f)))
 
     (define (setting app name fallback)
       (let ((item (assq name (options app))))
@@ -73,6 +74,8 @@
     (define (application-host app) (require-open app) (host-of app))
     (define (application-scene app) (require-open app) (scene-of app))
     (define (application-output app) (attribute-ref (application-host app) 'win))
+    ;;> Native window pixels per logical unit at startup, before UI fitting.
+    (define (application-display-scale app) (require-open app) (scale-of app))
     (define (application-camera app) (attribute-ref (application-host app) 'camera))
     (define (application-lens app)
       (call-method (attribute-ref (application-host app) 'camNode) 'get-lens))
@@ -193,14 +196,37 @@
     ;; Delay Panda imports until opening. Scope startup overrides to the
     ;; owned session so later hosts can choose their own configuration.
     (define (core name) (attribute-ref (import-module "panda3d.core") name))
+    (define (configure-display! app)
+      (define page (page-of app))
+      (define dims (setting app 'size '(800 . 600)))
+      (define (pixels n) (number->string (exact (round (* n (scale-of app))))))
+      (when (and (string=? platform "darwin")
+                 (>= (call-method (core 'PandaSystem) 'get-minor-version) 11))
+        ;; The macOS development build can abort in the PStats writer thread.
+        (when (and (string=? (call-method (core 'PandaSystem) 'get-git-commit)
+                             "86d0376054173b993a3d329a36fb7e994a12b880")
+                   (not (call-method ((core 'ConfigVariableBool) "pstats-threaded-write") 'has-value)))
+          (call-method page 'make-declaration "pstats-threaded-write" "false"))
+        (when (eq? (setting app 'mode 'onscreen) 'onscreen)
+          ;; With dpi-aware enabled Cocoa takes pixel dimensions. Query the
+          ;; display before ShowBase opens the window to avoid a resize flash.
+          (unless (call-method ((core 'ConfigVariableBool) "dpi-aware") 'has-value)
+            (call-method page 'make-declaration "dpi-aware" "true"))
+          (let* ((selection (call-method (core 'GraphicsPipeSelection) 'get-global-ptr))
+                 (pipe (call-method selection 'make-default-pipe)))
+            (unless (none? pipe)
+              (let ((zoom (call-method pipe 'get-display-zoom)))
+                (when (> zoom 0) (set-scale! app zoom)))))))
+      (call-method page 'make-declaration "win-size"
+        (str (string-append (pixels (car dims)) " " (pixels (cdr dims))))))
     (define (start-host! app)
       (let ((builtins (import-module "builtins")))
         (when (hasattr builtins "base") (error "ShowBase already exists, use borrow-host"))
         (set-page! app
           ((core 'loadPrcFileData) "bamboo"
            (str (string-append "window-title " (setting app 'title "Bamboo")
-                               "\nwin-size " (setting app 'size "800 600")
                                "\ncoordinate-system " (symbol->string (setting app 'axes 'z-up))))))
+        (configure-display! app)
         (let ((constructor (attribute-ref (import-module "direct.showbase.ShowBase") 'ShowBase)))
           (guard (failure
                    (else

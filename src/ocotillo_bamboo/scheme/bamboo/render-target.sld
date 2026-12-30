@@ -46,7 +46,13 @@
       (let ((fb (FrameBufferProperties)) (wp (WindowProperties))
             (texture (Texture (str name))) (output #f) (camera #f))
         (call-method fb 'set-rgba-bits 8 8 8 8)
-        (call-method fb 'set-depth-bits 24)
+        ;; TinyDisplay in Panda 1.11 exposes a fixed 20-bit depth buffer
+        ;; and rejects a 24-bit request. Keep full depth on other backends.
+        (let ((gsg (call-method host 'get-gsg)))
+          (call-method fb 'set-depth-bits
+            (if (string=? (call-method (call-method gsg 'get-type) 'get-name) "TinyGraphicsStateGuardian")
+                (call-method (call-method host 'get-fb-properties) 'get-depth-bits)
+                24)))
         (call-method wp 'set-size width height)
         (call-method texture 'setup-2d-texture width height
           (attribute-ref Texture 'T-unsigned-byte) (attribute-ref Texture 'F-rgba8))

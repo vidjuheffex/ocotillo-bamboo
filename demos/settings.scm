@@ -213,7 +213,10 @@
     (lambda (i)
       (unless (or checking? smoke?)
         (let ((props (WindowProperties)))
-          (apply call-method props 'set-size (list-ref sizes i))
+          ;; The dropdown lists logical dimensions. Panda takes native pixels.
+          (apply call-method props 'set-size
+            (map (lambda (n) (exact (round (* n (application-display-scale app)))))
+                 (list-ref sizes i)))
           (call-method out 'request-properties props))))))
 
 ;; A scripted run uses actual action routing and the live UI. Avoid audio

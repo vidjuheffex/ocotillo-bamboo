@@ -323,8 +323,8 @@
 
 ;; Scripted playthrough
 ;; key! sends Panda press and release events. click! checks the center of a
-;; computed box and dispatches its key directly. At the test window size one
-;; logical unit equals one pixel. Step after each action to refresh the tree.
+;; computed box and dispatches its key directly. Scale that center to native
+;; pixels for the Retina smoke test. Step after each action to refresh the tree.
 (define (check!)
   (define flask-path #f)
   ;; Advance the transition clock directly so captures are independent of
@@ -339,7 +339,9 @@
       (step! app)))
   (define (click! id)
     (let* ((r (placement-rect (find-placement (ui-layout view) id)))
-           (target (ui-hit view (+ (car r) (/ (caddr r) 2)) (+ (cadr r) (/ (cadddr r) 2)))))
+           (scale (application-display-scale app))
+           (target (ui-hit view (* scale (+ (car r) (/ (caddr r) 2)))
+                                (* scale (+ (cadr r) (/ (cadddr r) 2))))))
       (unless (eq? target id) (error "unreachable item" id target))
       (activate! target)
       (step! app)))

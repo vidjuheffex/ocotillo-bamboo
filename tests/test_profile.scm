@@ -14,7 +14,9 @@
 (test-error "timer name must be a string" #t (make-timer 'work))
 (define work (make-timer "App:Test:Work"))
 (test-equal "value passes through while off" 7 (with-timer work (+ 3 4)))
-(loadPrcFileData "" "load-display p3tinydisplay\naudio-library-name null\nsync-video false")
+;; This test connects before the application opens. Use the synchronous
+;; writer here too, avoiding the mutex assertion in macOS dev3895.
+(loadPrcFileData "" "load-display p3tinydisplay\naudio-library-name null\nsync-video false\npstats-threaded-write false")
 
 (define (free-port)
   (let ((probe (socket)))

@@ -10,7 +10,7 @@ positions the camera.
 ## Share one triangle
 
 Save this program in the checkout and run it with
-`uv run --locked --extra desktop ocotillo triangle.scm`.
+`uv run --locked --group native ocotillo triangle.scm`.
 It builds and tears down a scene without opening a window.
 
 ```scheme

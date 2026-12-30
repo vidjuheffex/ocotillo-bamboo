@@ -41,6 +41,9 @@
 (test-assert "resource record" (render-target? target))
 (test-equal "one output" (+ windows 1) (call-method engine 'get-num-windows))
 (test-equal "RGBA channels" 4 (call-method (render-target-texture target) 'get-num-components))
+(test-assert "software target keeps host depth precision"
+  (>= (call-method (call-method (render-target-output target) 'get-fb-properties) 'get-depth-bits)
+      (min 24 (call-method (call-method output 'get-fb-properties) 'get-depth-bits))))
 (test-equal "requested width" 32 (call-method (render-target-output target) 'get-x-size))
 (test-equal "requested height" 24 (call-method (render-target-output target) 'get-y-size))
 (test-native "explicit scene" (scene-root owner)

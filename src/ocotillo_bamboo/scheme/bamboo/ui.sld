@@ -1,7 +1,7 @@
 ;;> Scene-owned screen presentation. Create native resources only on mount.
 (define-library (bamboo ui)
   (export mount-ui! close-ui! invalidate-ui! ui-layout ui-hit ui-point ui-outlines!
-          ui-stats ui-changes ui-node)
+          ui-stats ui-changes ui-node ui-text-mode ui-text-method)
   (import (scheme base) (scheme cxr) (scheme inexact)
           (only (scheme hash-table) make-hash-table hash-table-ref/default hash-table-set!
                 hash-table-size hash-table-clear! hash-table->alist)
@@ -10,7 +10,8 @@
           (bamboo layout) (bamboo surface) (bamboo application) (bamboo screen) (bamboo scene))
   (begin
     (define-record-type <ui>
-      (view layer cancel root dirty tree scale debug outlines nodes motions counts changes fades) ui?
+      (view layer cancel root dirty tree scale debug outlines nodes motions counts changes fades method) ui?
+      (method ui-text-method)
       (layer layer-of) (cancel cancel-of set-cancel!)
       (root root-of set-root!) (dirty dirty? set-dirty!)
       (tree target set-tree!) (scale scale-of set-scale!)
@@ -23,6 +24,7 @@
       (if (string=? platform "emscripten") "LexendDeca.ttf"
           (let ((files (attribute-ref (import-module "importlib.resources") 'files)))
             (str (call-method (files "ocotillo_bamboo") 'joinpath "fonts" "LexendDeca.ttf")))))
+    (include "text-renderer.scm")
     ;; Color tweens run directly on retained paths and never call the builder.
     (define-record-type <fade>
       (fade path start end seconds time) fade?
@@ -42,7 +44,12 @@
       (let ((node (type "Text")))
         (call-method node 'set-font face)
         (call-method node 'set-text (str value))
-        (when (> w 0) (call-method node 'set-wordwrap (+ .001 (/ w (* 1.0 size)))))
+        ;; Panda 1.11 can wrap using advances wider than the shaped text.
+        ;; Only ask it to break lines when the actual run exceeds the box.
+        (when (> w 0)
+          (let ((limit (+ .001 (/ w (* 1.0 size)))))
+            (when (> (call-method node 'get-width) limit)
+              (call-method node 'set-wordwrap limit))))
         node))
     ;; A key names a persistent Panda parent. Unkeyed draws use their position
     ;; under the nearest key. Repeated keys get separate occurrence numbers so
@@ -109,7 +116,7 @@
 
     ;; Build a replacement index and stage new paths detached. Live edits
     ;; are deferred until every color, texture and text node has been checked.
-    (define (paint! ui tree face art w h resized? measured arranged)
+    (define (paint! ui tree face shader art w h pixels-x pixels-y resized? measured arranged)
       (define layer (layer-of ui))
       (define root (root-of ui))
       (define old (nodes ui))
@@ -182,20 +189,32 @@
                (set! moving (cons m moving))))
             (live (stage! (lambda () (remember! path) (settle! path)))))
           path))
-      (define (draw! id parent rect scissor tint tex string size slice alpha seconds)
-        (let* ((x (car rect)) (y (cadr rect)) (cw (caddr rect)) (ch (cadddr rect))
+      ;; Snap the origin and baseline in framebuffer space. Keep the actual
+      ;; layout, advances, and the fractional offset of a bold run intact.
+      (define (snap v pixels extent)
+        (if (or (eq? 'classic (ui-text-method ui)) (zero? pixels)) v
+            (* (round (* v (/ pixels extent))) (/ extent pixels))))
+      (define (draw! id parent bounds scissor tint tex string size slice alpha seconds)
+        (let* ((rect (if string
+                         (cons (+ (snap (car bounds) pixels-x w)
+                                  (if (eq? 'emphasis (car id)) (* size .045) 0))
+                               (cons (snap (+ (cadr bounds) (* size .92)) pixels-y h) (cddr bounds)))
+                         bounds))
+               (x (car rect)) (y (cadr rect)) (cw (caddr rect)) (ch (cadddr rect))
                (order index) (model (if string (list 'text string size cw) (list 'surface tex slice (and slice (list cw ch)))))
                (paint (list rect scissor tint order alpha seconds)))
           (set! index (+ index 1))
           (retain! id parent model paint
             (lambda ()
               (if string
-                  (path-type (make-text text-type face string size cw))
+                  (let ((path (path-type (make-text text-type face string size cw))))
+                    (when shader (call-method path 'set-shader shader))
+                    path)
                   (surface-path tex slice cw ch)))
             (lambda (path before)
               (unless (and before (equal? rect (car before)))
                 (call-method path 'set-pos
-                  (screen-position layer (inexact x) (inexact (- (+ y (if string (* size .92) 0))))))
+                  (screen-position layer (inexact x) (inexact (- y))))
                 (if string (call-method path 'set-scale (inexact size))
                     (call-method path 'set-scale (inexact cw) (inexact ch) (inexact ch))))
               (unless (and before (= order (cadddr before)))
@@ -261,8 +280,7 @@
                 ;; The bundled face has one weight. A second, slightly
                 ;; offset impression keeps emphasis on the same baseline.
                 (when (eq? (property obj 'font-weight) 'bold)
-                  (draw! (cons 'emphasis id) group
-                         (cons (+ x (* .045 (property obj 'font-size 16))) (cdr rect))
+                  (draw! (cons 'emphasis id) group rect
                          scissor (property obj 'color "#ffffff") #f (property obj 'string)
                          (property obj 'font-size 16) #f alpha fade-seconds))
                 (draw! (cons 'text id) group rect scissor (property obj 'color "#ffffff")
@@ -372,10 +390,13 @@
                    (real? min-h) (finite? min-h) (>= min-h 0))
         (error "expected UI builder and optional minimum dimensions and sort"))
       (let* ((owner (application-scene app)) (output (application-output app))
-             (face (call-method (attribute-ref (application-host app) 'loader) 'load-font (font-path)))
+             (zoom (application-display-scale app))
+             (shader (text-shader output))
+             (face (text-face app shader))
              (type (core 'TextNode)) (layer (make-screen-layer app order))
              (root (attach-node! (screen-anchor layer 'top-left) "Layout"))
-             (ui (view layer #f root #t #f 1. #f #f (table) '() '() '() '()))
+             (ui (view layer #f root #t #f 1. #f #f (table) '() '() '() '()
+                       (cond (shader 'coverage) ((eq? (ui-text-mode) 'classic) 'classic) (else 'bitmap))))
              (art (surface-art)) (stop-watch #f)
              (cache (table)) (measured 0) (arranged 0) (last-w 0) (last-h 0))
         ;; Bound the cache even when a counter generates a new string every frame.
@@ -413,15 +434,17 @@
             (when (and (> pw 0) (> ph 0) (or rebuild? active?))
               (when active? (advance-motion! ui dt))
               (when rebuild?
-                (let* ((s (min 1. (if (> min-w 0) (/ pw (inexact min-w)) 1.)
-                                   (if (> min-h 0) (/ ph (inexact min-h)) 1.)))
+                (let* ((s (min zoom (if (> min-w 0) (/ pw (inexact min-w)) zoom)
+                                     (if (> min-h 0) (/ ph (inexact min-h)) zoom)))
                        (w (/ pw s)) (h (/ ph s)))
                   (set-dirty! ui #f)
                   (set! measured 0)
                   (set! arranged 0)
                   (guard (reason (else (set-dirty! ui #t) (raise reason)))
                     (let ((tree (tracked-layout w h)))
-                      (paint! ui tree face art w h resize? measured arranged)
+                      (paint! ui tree face shader art w h
+                              (call-method output 'get-fb-x-size) (call-method output 'get-fb-y-size)
+                              resize? measured arranged)
                       (set-tree! ui tree)
                       (set-scale! ui s)
                       (set! last-w pw)

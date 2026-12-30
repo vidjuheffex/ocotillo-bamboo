@@ -24,11 +24,13 @@
 (define output (application-output app))
 (test-equal "output width" 80 (call-method output 'get-x-size))
 (test-equal "output height" 64 (call-method output 'get-y-size))
+(test-equal "offscreen dimensions are physical pixels" 1. (application-display-scale app))
 (test-error "double open" #t (open-application! app))
 (test-error "second owner" #t (open-application! (make-application (output-mode 'offscreen))))
 (test-error "borrower cannot configure host" #t (make-application (borrow-host host) (size 3 4)))
 (define child (make-application (borrow-host host)))
 (open-application! child)
+(test-equal "borrower keeps host pixel coordinates" 1. (application-display-scale child))
 ;; Browser/page resume must reset Panda itself, not just a callback timestamp.
 (test-error "borrower cannot reset host clock" #t (reset-elapsed-time! child))
 (define clock (attribute-ref (attribute-ref host 'taskMgr) 'globalClock))

@@ -183,6 +183,8 @@ and `0 < near < far`. Dimensions are exact integers from 1 to 2147483647
 (actual hardware limits can be lower and creation can fail). The camera is
 attached under the owner's root; position it with ordinary native transforms.
 Bamboo does not alter the host output, its regions, the supplied scene or lens.
+The target requests 24-bit depth on OpenGL. TinyDisplay uses the host's
+fixed depth precision (20 bits on Panda 1.11).
 The target clears to transparent black with depth clearing enabled. Use native
 output/region calls to select clear values, sort or other pass-specific policy.
 

@@ -65,7 +65,7 @@ releases the key, label and layer.
 In one terminal, start the text server supplied by the desktop dependency.
 
 ```sh
-uv run --locked --extra desktop text-stats
+uv run --locked --group native text-stats
 ```
 
 In a second terminal, run the [frame benchmark](benchmarks.md#whole-frame-benchmark).
@@ -81,6 +81,11 @@ For baseline measurements, run again without `--pstats`. Stop the server
 with Ctrl-C when finished.
 
 ## Instrument an application
+
+Panda's macOS build `1.11.0.dev3895` can abort in the PStats writer thread.
+Bamboo defaults to synchronous writes for owned sessions on this build.
+If connecting before opening the application, set `pstats-threaded-write false`
+before calling `connect`. Synchronous writes can add time to profiled frames.
 
 The host owns the PStats connection. The following example assumes an open
 desktop application named `app`, a procedure `move!` taking elapsed seconds

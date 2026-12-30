@@ -26,7 +26,7 @@ Run `make check-ridgepack` for a headless playthrough with keyboard events,
 hit tests, a restart and five PNGs in `dist/`. The capture
 `ridge-transition.png` shows the halfway point between grid and list.
 The desktop equivalent is
-`uv run --locked --extra desktop ocotillo demos/ridgepack.scm --smoke`
+`uv run --locked --group native ocotillo demos/ridgepack.scm --smoke`
 after creating `dist/`. The playable example and its original pixel art
 are in `demos/ridgepack.scm` and `demos/ridge-art.scm`.
 
@@ -49,6 +49,40 @@ Start at `screen` in `demos/embertrail.scm`. The inventory stylesheet
 creates the cards. `ember-gear.scm` supplies the SXML catalog and stat
 calculations. `ember-art.scm` draws the portrait and relics at startup.
 Run `make check-embertrail` for a scripted playthrough and two captures.
+
+## Text rendering
+
+Run **`make typography`** on desktop OpenGL 3.2 or later. Watch the small
+numbers and the curves in “Embertrail” as you press **Space** to swap the
+first two rows. **F** shifts the requested origins by half a pixel, **T**
+switches contrast and **Esc** closes the window. The bottom rows show
+single-channel and multichannel signed distance fields for comparison.
+Both are experiments in `demos/typography.scm`.
+
+![Lexend Deca at six sizes with classic, filtered, SDF and MSDF rendering](assets/typography.png)
+
+Existing calls to `mount-ui!` use `auto`. On compatible desktop OpenGL
+contexts Bamboo keeps an 80-pixel-per-unit glyph atlas for each view.
+The shader averages 16 samples across each output pixel to smooth edges.
+The browser, software rendering and contexts without a working shader use
+Panda's bitmap font. Both paths align each run's origin and baseline to
+framebuffer pixels. Fractional layout coordinates and hit targets stay
+intact. The available resolution still depends on the window's framebuffer.
+
+Set `ui-text-mode` around a mount to choose a different method for one view.
+
+```scheme
+(define view
+  (parameterize ((ui-text-mode 'bitmap))
+    (mount-ui! app screen 1080 716)))
+(ui-text-method view)  ; => bitmap
+```
+
+| Mode at mount | Result from `ui-text-method` |
+| --- | --- |
+| `'auto` | `'coverage` when the shader is available, otherwise `'bitmap` |
+| `'bitmap` | `'bitmap` for pixel-aligned stock glyphs |
+| `'classic` | `'classic` for the original stock glyphs with fractional positions |
 
 ## Present a document
 
@@ -244,8 +278,9 @@ unwrapped runs.
   view)
 ```
 
-Mount on an open application. One logical unit initially equals one
-output pixel. Optional minimum width and height scale the canvas down
+Mount on an open application. The initial ratio of pixels to logical units
+comes from the [display scale](application.md#retina-windows).
+Optional minimum width and height scale the canvas down
 uniformly when necessary. An optional final display order defaults to 50.
 Use the builder's logical dimensions to select a presentation. Colors are
 `#rrggbb`. The `texture` property borrows a Panda texture.
