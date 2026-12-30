@@ -5,7 +5,7 @@
   (import (scheme base) (scheme cxr) (scheme inexact)
           (only (scheme hash-table) make-hash-table hash-table-ref/default hash-table-set!
                 hash-table-size hash-table-clear! hash-table->alist)
-          (only (srfi 1) filter find)
+          (only (srfi 1) filter find) (only (reactive) watch)
           (ocotillo python) (only importlib import-module) (only sys platform)
           (bamboo layout) (bamboo surface) (bamboo application) (bamboo screen) (bamboo scene))
   (begin
@@ -258,6 +258,13 @@
                     (if edge (list (+ x in) (+ y in) (- cw in in) (- ch in in)) rect)
                     (max 0 (- r in)) tex tones)))
               (when (eq? 'text (flow-kind obj))
+                ;; The bundled face has one weight. A second, slightly
+                ;; offset impression keeps emphasis on the same baseline.
+                (when (eq? (property obj 'font-weight) 'bold)
+                  (draw! (cons 'emphasis id) group
+                         (cons (+ x (* .045 (property obj 'font-size 16))) (cdr rect))
+                         scissor (property obj 'color "#ffffff") #f (property obj 'string)
+                         (property obj 'font-size 16) #f alpha fade-seconds))
                 (draw! (cons 'text id) group rect scissor (property obj 'color "#ffffff")
                        #f (property obj 'string) (property obj 'font-size 16) #f alpha fade-seconds)))
             (let loop ((kids (placement-children p)) (i 0))
@@ -369,7 +376,7 @@
              (type (core 'TextNode)) (layer (make-screen-layer app order))
              (root (attach-node! (screen-anchor layer 'top-left) "Layout"))
              (ui (view layer #f root #t #f 1. #f #f (table) '() '() '() '()))
-             (art (surface-art))
+             (art (surface-art)) (stop-watch #f)
              (cache (table)) (measured 0) (arranged 0) (last-w 0) (last-h 0))
         ;; Bound the cache even when a counter generates a new string every frame.
         (define (metrics value size width)
@@ -382,6 +389,21 @@
                   (hash-table-set! cache id result)
                   (set! measured (+ 1 measured))
                   result))))
+        ;; Read dependencies once during the frame. When any source changes,
+        ;; the next evaluation just clears the dependencies and marks the
+        ;; view dirty. No building or native work runs inside an assignment.
+        (define (tracked-layout w h)
+          (when stop-watch (stop-watch) (set! stop-watch #f))
+          (let ((result #f))
+            (set! stop-watch
+              (watch
+                (and (not result)
+                     (begin
+                       (set! result (relayout (build w h) w h metrics (target ui)
+                                      (lambda (obj) (set! arranged (+ arranged 1)))))
+                       #t))
+                (lambda (initial?) (unless initial? (invalidate-ui! ui)))))
+            result))
         (define (refresh dt)
           (let* ((pw (call-method output 'get-x-size)) (ph (call-method output 'get-y-size))
                  (resize? (or (not (= pw last-w)) (not (= ph last-h))))
@@ -398,8 +420,7 @@
                   (set! measured 0)
                   (set! arranged 0)
                   (guard (reason (else (set-dirty! ui #t) (raise reason)))
-                    (let ((tree (relayout (build w h) w h metrics (target ui)
-                                  (lambda (obj) (set! arranged (+ arranged 1))))))
+                    (let ((tree (tracked-layout w h)))
                       (paint! ui tree face art w h resize? measured arranged)
                       (set-tree! ui tree)
                       (set-scale! ui s)
@@ -409,6 +430,7 @@
                 (let ((lines (draw-outlines ui)))
                   (when (outlines-of ui) (remove-node! (outlines-of ui)))
                   (set-outlines! ui lines))))))
-        (set-cancel! ui (on-frame! app refresh "UI layout"))
+        (let ((cancel (on-frame! app refresh "UI layout")))
+          (set-cancel! ui (lambda () (cancel) (when stop-watch (stop-watch)))))
         (on-dispose! owner (lambda () (close-ui! ui)))
         ui))))

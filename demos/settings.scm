@@ -214,9 +214,7 @@
       (unless (or checking? smoke?)
         (let ((props (WindowProperties)))
           (apply call-method props 'set-size (list-ref sizes i))
-          (call-method out 'request-properties props)))))
-  (bind! scene (list master effects muted? quality resolution theme-index contrast? reduce? message dialog)
-         (lambda (_) (refresh!))))
+          (call-method out 'request-properties props))))))
 
 ;; A scripted run uses actual action routing and the live UI. Avoid audio
 ;; playback and operating-system window changes during automated checks.

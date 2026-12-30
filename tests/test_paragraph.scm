@@ -1,0 +1,28 @@
+(import (scheme base) (scheme cxr) (scheme process-context) (srfi 64) (bamboo layout))
+(test-begin "paragraph")
+(define results (test-runner-current))
+(define (runs obj w) (placement-children (layout obj w 160)))
+(define body
+  (paragraph (font-size 10) (color "#ffeecc") "One "
+    (span (color "#ffee00") (strong "two")) " three"))
+(define small (runs body 40))
+(test-equal "collapse trailing gap on wrap" '((0 0 18 12) (21 0 18 12) (0 12 30 12))
+  (map placement-rect small))
+(test-equal "emphasis survives nested spans" 'bold (property (placement-object (cadr small)) 'font-weight))
+(test-equal "inline color" "#ffee00" (property (placement-object (cadr small)) 'color))
+(test-equal "outer color restored" "#ffeecc" (property (placement-object (caddr small)) 'color))
+(test-equal "paragraph intrinsic height" 24
+  (cadddr (placement-rect (car (runs (column body) 40)))))
+(test-equal "keep punctuation with styled word" '(0 12 12)
+  (map (lambda (p) (cadr (placement-rect p)))
+    (runs (paragraph (font-size 10) "Hi " (strong "there") "!") 46)))
+(test-equal "hard breaks including blank line" '(0 24)
+  (map (lambda (p) (cadr (placement-rect p)))
+    (runs (paragraph (font-size 10) "A\n\nB") 120)))
+(test-equal "inline image takes space" '(0 0 14 14)
+  (placement-rect (car (runs (paragraph (inline-image 'icon 14)) 60))))
+(test-equal "baseline aligned text" 46/5
+  (cadr (placement-rect (car (runs (paragraph (font-size 10) "A" (span (font-size 20) "B")) 100)))))
+(test-equal "empty paragraph" '() (runs (paragraph "") 30))
+(test-end "paragraph")
+(exit (zero? (test-runner-fail-count results)))

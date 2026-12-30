@@ -25,6 +25,14 @@ check-settings:
 	mkdir -p dist
 	uv run --locked --extra desktop ocotillo demos/settings.scm --check
 
+.PHONY: embertrail check-embertrail
+embertrail:
+	uv run --locked --extra desktop ocotillo demos/embertrail.scm
+
+check-embertrail:
+	mkdir -p dist
+	uv run --locked --extra desktop ocotillo demos/embertrail.scm --check
+
 glaze:
 	mkdir -p dist
 	uv run --locked --extra desktop ocotillo demos/bamboo.scm --glaze

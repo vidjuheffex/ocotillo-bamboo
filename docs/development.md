@@ -18,6 +18,8 @@ The bare import check needs no graphics libraries.
 | `make check-ridgepack` | Play through the three crossings offscreen and capture each view |
 | `make settings` | Explore interactive controls, palettes and keyboard rebinding |
 | `make check-settings` | Check settings interactions offscreen without sound playback or window changes |
+| `make embertrail` | Play the character sheet and equipment challenge |
+| `make check-embertrail` | Verify spatial focus, drag and drop, theme switching, victory and restart offscreen |
 | `make demo` | Render the [demo](geometry.md) into `dist/bamboo.png` |
 | `make glaze` | Render the [textured bowl](rendering.md) with desktop OpenGL |
 | `make check-render` | Exercise actual OpenGL shader compilation, uniforms, reload failure and two-pass render-target capture/sampling |

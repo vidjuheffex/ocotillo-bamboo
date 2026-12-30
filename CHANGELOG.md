@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Track reactive reads during mounted UI builds and layout. Coalesce updates
+  until the next frame and release subscriptions when a view closes.
+- Inherit text color and size. Add responsive containers, preferred size
+  measurement, aspect ratios, bounded tracks and explicit grid rows.
+- Compose rich paragraphs with nested spans, emphasis and inline images.
+  Run `make embertrail` for an interactive character sheet with draggable
+  gear, stat previews and two themes.
 - Use WAK STX and SXPath for Ridgepack and `(bamboo stylesheet)`. Replace
   the unreleased `define-stylesheet`, `element` and `mode` forms with
   `stylesheet` and `template`. Use `apply-templates` for selections and

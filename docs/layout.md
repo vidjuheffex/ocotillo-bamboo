@@ -30,6 +30,26 @@ The desktop equivalent is
 after creating `dist/`. The playable example and its original pixel art
 are in `demos/ridgepack.scm` and `demos/ridge-art.scm`.
 
+## Embertrail
+
+Run **`make embertrail`** to help Pip cross Frostline Pass. Choose a
+weapon, mantle and charm that meet all three targets. The white marks
+on the meters show the required values. Hover over an item to compare
+it with your current gear. The signed values preview the change.
+
+![Pip's character sheet with three equipped items and an inventory of six relics](assets/embertrail.png)
+
+Click to equip or remove gear, or drag a card to the highlighted slot.
+Use Tab for document order, arrows for spatial navigation and Enter or
+Space to activate. Select **Cross the pass** when ready. Try **Day theme**
+and resize the window to see the cards change at their local breakpoint.
+F1 toggles layout outlines and Esc closes the window.
+
+Start at `screen` in `demos/embertrail.scm`. The inventory stylesheet
+creates the cards. `ember-gear.scm` supplies the SXML catalog and stat
+calculations. `ember-art.scm` draws the portrait and relics at startup.
+Run `make check-embertrail` for a scripted playthrough and two captures.
+
 ## Present a document
 
 Ridgepack uses Ocotillo's WAK SXML tools. The game builds a locker document
@@ -104,7 +124,10 @@ and defaults to `#f`. Nested selections preserve it and the document root.
 `(bamboo layout)` operates on plain Scheme values. A flow object takes
 styles, children, lists of either, and optional branches that can return
 `#f`. Later properties override earlier ones. Use `style` to group properties
-and `define-style` to name a group. There is no implicit style inheritance.
+and `define-style` to name a group. Text color, font size and emphasis
+inherit from the nearest ancestor that sets them. An explicit value on
+the child wins. Backgrounds, dimensions and padding stay local. Reusing
+a flow under two themes leaves the original flow unchanged.
 
 `(layout root width height [measure-text])` allocates the root the entire
 viewport. Children use top-left coordinates with positive Y down. Each
@@ -129,10 +152,17 @@ viewport. Children use top-left coordinates with positive Y down. Each
 - `stack` and `canvas` layer children in order. Use `offset` for local
   displacement. `radial` places children clockwise from the top. Use
   `radius` and `start-angle` in degrees measured clockwise from the right.
-- `grid` allocates equal-height rows in source order. Set horizontal tracks
+- `grid` defaults to equal-height rows in source order. Set horizontal tracks
   with `(tracks 120 'fill (fill 2))` or `(auto-tracks 120)` for as many
   equal columns as fit. Each child occupies its whole cell. Wrap a child
-  in a stack to constrain it inside its cell.
+  in a stack to constrain it inside its cell. `(row-tracks 40 'fit 'fill)`
+  gives the first row 40 units and fits the second to its content. Any
+  unspecified rows share the remaining space with the fill tracks.
+- In either axis, `(minmax 80 160)` takes one share clamped to 80–160.
+  `(minmax 80 (fill 2))` takes two shares with an 80-unit minimum.
+- `(aspect-ratio 3/2)` sets width divided by height. In a row, column
+  or stack, leave one dimension fitted to derive it from the other.
+  Explicit dimensions take precedence.
 - `wrap` breaks a row between objects. `flow` also splits styled text at
   ASCII spaces. For ordinary paragraphs, a single `text` lets Panda wrap
   a run with its own font metrics. Headless measurement estimates 0.6 em
@@ -166,11 +196,41 @@ child in source order. The parent handles padding and scrolling.
   (text "Top right"))
 ```
 
+## Responsive content and rich text
+
+`responsive` binds the width assigned to the container. Its clauses work
+like Scheme's `cond` and yield one child. Include an `else` for the widest
+case. Keep each branch pure because measuring and placing may request
+different widths. `preferred-size` returns the preferred width and height
+at a given available width and accepts the same optional text measurer as
+`layout`.
+
+```scheme
+(define-style prose (font-size 18) (color "#fff1d9"))
+(define caption
+  (responsive (w)
+    ((< w 200) (text "Frostline"))
+    (else
+      (paragraph prose (gap 4)
+        "Reach " (strong "Frostline Pass") " with "
+        (span (color "#89e3bd") "9 agility") "."))))
+(preferred-size caption 320)
+```
+
+A `paragraph` accepts strings, nested `span` and `strong` runs, and
+`(inline-image texture size)` for a square icon. Runs align to a common
+baseline. Adjacent spaces and tabs collapse to a single 0.3 em space.
+Newlines force breaks. A change of style inside a word keeps the word
+together. Long unbroken words can overflow. `gap` adds space between lines.
+The bundled font has one weight, so `strong` draws a second impression
+slightly to the right. A custom text measurer receives width zero for
+unwrapped runs.
+
 ## Mount and update
 
 ```scheme
 (import (scheme base) (bamboo application) (bamboo layout)
-        (bamboo ui) (bamboo bindings) (reactive))
+        (bamboo ui) (reactive))
 
 (define-reactive count 0)
 
@@ -181,7 +241,6 @@ child in source order. The parent handles padding and scrolling.
         (column (padding 16)
           (text (number->string count) (font-size 24) (color "#89e3bd"))))
       640 360))
-  (bind! (application-scene app) count (lambda (v) (invalidate-ui! view)))
   view)
 ```
 
@@ -191,11 +250,19 @@ uniformly when necessary. An optional final display order defaults to 50.
 Use the builder's logical dimensions to select a presentation. Colors are
 `#rrggbb`. The `texture` property borrows a Panda texture.
 
+`mount-ui!` automatically tracks reactive values read while building and
+laying out the view, including reads in templates and computed values.
+When a branch changes, the next build picks up its dependencies and drops
+the old ones. Assign reactive state on the application thread. Use
+`invalidate-ui!` for changes to ordinary variables and mutable controls.
+Closing the view stops tracking.
+
 An invalidated view calls its builder once on the next frame. The builder
 still describes the whole view. Bamboo compares the description with the
 previous tree, reuses matching rectangles and updates individual native
 paths. Changing a color alone skips measurement and arrangement in the
-built-in layouts. Custom arrangers run on each invalidation because they
+built-in layouts without responsive branches. Responsive selectors and
+custom arrangers run on each invalidation because they
 can read external state. A per-view cache holds up to 512 text measurements
 by string, font size and available width. Treat descriptions, keys and
 their strings as immutable between builds.

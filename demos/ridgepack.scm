@@ -7,13 +7,13 @@
 ;; Reading guide
 ;;   Start at screen for the whole window, then follow shelf into tile-view.
 ;;   Look for packed-items to see one XPath used for both matching and selection.
-;;   To trace a click, follow input! -> activate! -> the binding in setup!
+;;   To trace a click, follow input! -> activate! -> the next screen build.
 ;;   The dynamic-wind at the end opens the app and selects interactive or scripted play.
 (import (scheme base) (scheme cxr) (scheme process-context) (scheme write)
         (only (srfi 1) iota filter fold every find) (reactive) (ocotillo python)
         (sxml sxpath) (sxml sxml-tools)
         (only panda3d.core Texture SamplerState PNMImage Filename loadPrcFileData)
-        (bamboo application) (bamboo scene) (bamboo input) (bamboo bindings)
+        (bamboo application) (bamboo scene) (bamboo input)
         (bamboo layout) (bamboo stylesheet) (bamboo ui))
 (include "ridge-art.scm")
 
@@ -276,12 +276,9 @@
 (define (setup!)
   (set! sprites (gear-art))
   (set! sky (skyline))
-  (set! view (mount-ui! app screen 900 720))
-  ;; Reading these six values in one binding makes them the redraw triggers.
-  ;; A focus change only changes colors. The same rectangles and Panda
-  ;; paths survive the update. Press F1 to watch the counters.
-  (bind! (application-scene app) (list route packed focus view-mode note won?)
-         (lambda (value) (invalidate-ui! view))))
+  ;; mount-ui! tracks reactive reads inside screen and its WAK templates.
+  ;; A focus change only changes colors. Press F1 to watch the counters.
+  (set! view (mount-ui! app screen 900 720)))
 
 ;; Input and focus
 ;; The pointer reports window pixels. ui-hit converts them to logical units

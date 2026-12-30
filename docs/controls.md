@@ -27,7 +27,7 @@ supplies a default presentation that returns [flow objects](layout.md).
 The following procedure installs a slider on an open Bamboo application.
 
 ```scheme
-(import (scheme base) (reactive) (bamboo application) (bamboo bindings)
+(import (scheme base) (reactive) (bamboo application)
         (bamboo layout) (bamboo ui) (bamboo actions) (bamboo action-input)
         (bamboo controls) (bamboo control-style) (bamboo control-input))
 
@@ -44,7 +44,6 @@ The following procedure installs a slider on an open Bamboo application.
   (set! view (mount-ui! app
     (lambda (w h)
       (column (padding 24) (control-view group volume night-theme)))))
-  (bind! (application-scene app) level (lambda (_) (redraw!)))
   (set-active-contexts! inputs '(ui pointer))
   (attach-action-input! app inputs)
   (attach-controls! app view group inputs (lambda () (request-stop! app))))
@@ -52,9 +51,9 @@ The following procedure installs a slider on an open Bamboo application.
 
 Each group needs unique symbol IDs. `bind-value` expands to a reader and
 writer for an assignable variable. Use `value-binding` with two procedures
-for a custom model. Connect external changes to view invalidation as in
-the example. Control interactions themselves call the group's change
-callback. Multiple invalidations in a frame coalesce.
+for a custom model. The view tracks reactive reads during presentation.
+The group's change callback also covers ordinary mutable state such as
+keyboard focus. Multiple invalidations in a frame coalesce.
 
 | Control | Arguments after ID and label |
 | --- | --- |
