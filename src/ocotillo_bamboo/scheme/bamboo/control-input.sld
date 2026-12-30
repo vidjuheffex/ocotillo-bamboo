@@ -37,7 +37,7 @@
       (input actions back current keys stops view root keyboard) input?
       (keyboard control-screen-keyboard)
       (root input-root)
-      (view input-view)
+      (view input-view set-input-view!)
       (actions actions) (back back) (current current set-current!)
       (keys keys set-keys!) (stops stops set-stops!))
     ;;> Cancel holds in the old group while preserving its focus for return.
@@ -53,6 +53,7 @@
       (when (keys channel) ((keys channel)))
       (set-current! channel group)
       (ui-scroll-pointer! (input-view channel) 'cancel 0 0)
+      (when root (set-input-view! channel (overlay-source root)))
       (set-keys! channel
         (connect-controls! group (actions channel) (back channel)
           (lambda (id) (ui-reveal! (input-view channel) id))
@@ -81,7 +82,7 @@
                    (and (call-method p 'get-in-window)
                         (list (call-method p 'get-x) (call-method p 'get-y)))))))
       (define (deliver! event xy)
-        (let ((logical (and xy (apply ui-point view xy))))
+        (let* ((view (input-view channel)) (logical (and xy (apply ui-point view xy))))
           (unless (or (apply screen-keyboard-pointer! board event (or xy '(-1 -1)))
                       (and root (apply overlay-pointer! root event (or xy '(-1 -1))))
                       (and (not (control-popup (current channel)))

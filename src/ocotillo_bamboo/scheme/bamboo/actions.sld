@@ -5,10 +5,11 @@
           on-action! send-input! release-input! disconnect-input! on-text-input! send-text!
           action-repeat! action-repeat? cancel-action-repeats! advance-actions!
           repeat-delay repeat-interval accelerate-to
-          capture-binding! binding-conflicts action-bindings replace-bindings!
+          capture-binding! binding-capture? binding-conflicts action-bindings default-action-bindings
+          replace-bindings! swap-bindings! reset-bindings!
           binding-overrides load-binding-overrides!)
   (import (scheme base) (scheme case-lambda) (scheme inexact) (only (scheme cxr) caddr)
-          (only (reactive) define-reactive make-history current-history forget-history batch)
+          (only (reactive) define-transient batch)
           (only (srfi 1) filter find every any last drop-right delete-duplicates))
   (begin
     (define-record-type <actions>
@@ -29,10 +30,8 @@
     ;; Prompts read live bindings and device changes without adding input
     ;; events to the application's undo history.
     (define (input-cell initial)
-      (let ((history (make-history)))
-        (parameterize ((current-history history))
-          (define-reactive state initial)
-          (case-lambda (() state) ((next) (batch (set! state next) (forget-history history)))))))
+      (define-transient state initial)
+      (case-lambda (() state) ((next) (set! state next))))
     (define (overrides-of m) ((override-cell m)))
     ;;> Return the last device used for an action, capture or text entry.
     (define (action-device m) ((device-cell m)))
@@ -126,6 +125,10 @@
     (define (action-bindings m id device)
       (check-action m id) (check-device device)
       (copy-data (effective m (overrides-of m) id device)))
+    ;;> Return the declared alternatives, ignoring player overrides.
+    (define (default-action-bindings m id device)
+      (check-action m id) (check-device device)
+      (copy-data (effective m '() id device)))
 
     (define (coexist? m a b)
       (or (eq? a b) (not (overlaps-of m))
@@ -392,6 +395,8 @@
       (device capture-device) (kind capture-kind) (proc receive)
       (threshold capture-threshold) (mods capture-modifiers) (token capture-token))
 
+    ;;> Check whether a capture still awaits input, including after focus loss.
+    (define (binding-capture? m) (and (capture-of m) #t))
     ;; Capture is exclusive for a device. Already-held inputs must return to
     ;; neutral. An optional modifier list lets the UI collect a chord.
     (define capture-binding!
@@ -501,7 +506,7 @@
         (publish! m (filter (lambda (p) (not (eq? device (device-of (source-of p))))) (held-of m)) 'cancel)))
 
     (define (edit-key row) (list (car row) (cadr row)))
-    (define (commit! m changes reset?)
+    (define (commit! m changes mode)
       (unless (and (list? changes)
                    (every (lambda (r)
                             (and (list? r) (>= (length r) 2) (assq (car r) (defaults-of m))
@@ -510,9 +515,17 @@
                           changes)
                    (unique? (map edit-key changes)))
         (error "invalid binding edits"))
-      (let* ((old (overrides-of m)) (keys (map edit-key changes))
-             (next (append (if reset? '() (filter (lambda (e) (not (member (edit-key e) keys))) old))
-                           (copy-data changes))))
+      ;; Explicit replacements can pin today's defaults. A swap back
+      ;; to the original controls should inherit future defaults again.
+      (let* ((keys (map edit-key changes))
+             (keep (if (eq? mode 'load) '()
+                       (filter (lambda (e) (not (member (edit-key e) keys))) (overrides-of m))))
+             (edits (if (eq? mode 'swap)
+                        (filter (lambda (e)
+                                  (not (equal? (cddr e) (effective m '() (car e) (cadr e)))))
+                                changes)
+                        changes))
+             (next (append keep (copy-data edits))))
         (validate-layout m next)
         (batch
           ((override-cell m) next)
@@ -523,11 +536,31 @@
                      (not (member (caddr r) (effective m next (cadr r) (device-of (source-of p))))))))))))
 
     ;;> Validate and apply a whole set of (action device binding ...) rows.
-    (define (replace-bindings! m changes) (commit! m changes #f))
+    (define (replace-bindings! m changes) (commit! m changes 'replace))
+    ;;> Exchange two current gestures on one device without moving any
+    ;;> other alternatives. Reject stale selections before either edit.
+    (define (swap-bindings! m a first b second)
+      (define (exchange id old new)
+        (let* ((device (device-of old)) (xs (action-bindings m id device)))
+          (unless (member old xs same-binding?) (error "binding no longer assigned" id old))
+          (cons id (cons device (map (lambda (x) (if (same-binding? x old) new x)) xs)))))
+      (unless (and (not (eq? a b)) (binding? first) (binding? second)
+                   (eq? (device-of first) (device-of second)))
+        (error "expected two actions and two bindings on one device"))
+      (commit! m (list (exchange a first second) (exchange b second first)) 'swap))
+
+    ;;> Drop one action/device override or restore the entire map.
+    (define reset-bindings!
+      (case-lambda
+        ((m) (commit! m '() 'load))
+        ((m id device)
+         (check-action m id) (check-device device)
+         (commit! m (filter (lambda (row) (not (and (eq? id (car row)) (eq? device (cadr row)))))
+                            (overrides-of m)) 'load))))
     (define (binding-overrides m)
       (cons 'bamboo-bindings (cons 1 (copy-data (overrides-of m)))))
     (define (load-binding-overrides! m data)
       (unless (and (list? data) (>= (length data) 2)
                    (eq? 'bamboo-bindings (car data)) (equal? 1 (cadr data)))
         (error "unsupported binding profile"))
-      (commit! m (cddr data) #t))))
+      (commit! m (cddr data) 'load))))

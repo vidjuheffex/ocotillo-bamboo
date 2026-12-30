@@ -5,6 +5,37 @@ packets and [`make benchmark-frame`](#whole-frame-benchmark) for complete
 offscreen steps. Run `make benchmark-compendium` to measure interactive
 UI frames. These targets run from a Bamboo checkout.
 
+## The Last Beacon
+
+Run `make benchmark-menu` to measure [The Last Beacon](menu.md) in a
+native window. Leave the window in the foreground. After 25 warmup frames
+the script chooses Continue and repeats the route Trail → Pause →
+Inventory → Pause → Trail ten times.
+
+Each of the 40 screen changes includes a simulated gamepad action and
+one `step!`. The inventory row isolates the ten times the gear cards and
+comparison panel open. **Inventory preparation at startup** measures
+the synchronous work of building controls, layout and native nodes before
+the first frame. **First open** times the player's first visit, including
+the first draw in native mode. **Return** measures nine subsequent visits.
+Compare fresh launches for first-open timings. A single run has just one
+first visit.
+
+The script fails if Inventory repaints during the measured route or an
+unchanged round trip repaints any screen. It uses the starting kit and
+window size. Different equipment, filters, bindings or dimensions may
+require another build.
+
+The script times another 12 frames after each
+change and checks that the page does not repaint during those 480 frames.
+These samples can include settled frames as well as animation.
+
+Native timings include rendering and display synchronization. Run
+`make benchmark-menu-updates` to isolate input and update costs offscreen.
+It calls `advance!` with a fixed 1/60 second timestep and reports elapsed
+wall time. Compare the two runs to see how much of a slow transition
+already exceeds the 16.7 ms budget for 60 Hz before drawing.
+
 ## Compendium
 
 `make benchmark-compendium` opens the [compendium](layout.md#scrolling-and-virtual-grids)

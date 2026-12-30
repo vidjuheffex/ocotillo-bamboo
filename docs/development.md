@@ -2,7 +2,9 @@
 
 ## Work from a checkout
 
-Use uv, Make and Python 3.12–3.14. The default environment is headless.
+Use uv, Make and Python 3.12–3.14. Bamboo requires Ocotillo Reactive
+0.7.0 or later and Ocotillo Scheme 0.16.6 or later. The default environment
+is headless.
 Run `uv sync --locked` from the repository root. Use
 `uv sync --locked --group native` for [desktop development](#desktop-panda-builds).
 `make test` selects that group and runs without opening a visible window. The [application tests](application.md)
@@ -12,6 +14,11 @@ The bare import check needs no graphics libraries.
 | Command | Result |
 | --- | --- |
 | `make test` | Run deterministic Node browser-driver tests, then each `tests/test_*.scm` with Ocotillo and SRFI 64 in its own process |
+| `make menu` | Play [The Last Beacon](menu.md) with a gamepad, keyboard or mouse |
+| `make island` | Start directly on [Bell Island](menu.md#bell-island) |
+| `make check-menu` | Play both journeys offscreen, capture thirteen screens in `dist/` and verify progress and controls after a restart |
+| `make benchmark-menu` | Measure [Inventory preparation, first open and returns](benchmarks.md#the-last-beacon) in a native window |
+| `make benchmark-menu-updates` | Measure the same sequence offscreen without rendering frames |
 | `make ridgepack` | Play the layout demo with a mouse or keyboard |
 | `make check-ridgepack` | Play through the three crossings offscreen and capture each view |
 | `make settings` | Explore interactive controls, palettes and keyboard rebinding |
@@ -113,6 +120,10 @@ expect exit 77, not success. The probe keeps Panda audio logging at `info`:
 Panda 1.10.16 debug initialization queries OpenAL strings even after a failed
 device open; the forced-unavailable run crashed with debug logging on this
 machine, but returned the expected null-fallback/exit-77 result at `info`.
+
+The separate [audio mixer probe](audio.md#reproduce) compares ShowBase
+managers, completion events and native update costs on both Panda builds.
+It uses Panda's bundled GUI click with both managers muted.
 
 `make check-render` and `make glaze` need a working offscreen OpenGL
 3.2 context. They run separately from the windowless CI suite. Expect

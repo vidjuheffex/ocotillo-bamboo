@@ -164,7 +164,9 @@ to neutral. Use `key` or `physical-key` as the selector to choose one report
 from a keyboard. The other keyboard stream is suppressed through the captured
 press. The optional fourth argument sets the axis threshold in (0, 1],
 default 0.5. A fifth argument supplies required chord modifiers, for example
-`'((key control))`. Press them before the trigger.
+`'((key control))`. Press them before the trigger. Check
+`(binding-capture? controls)` while listening. Losing focus or
+disconnecting the target device ends capture without a candidate.
 
 `binding-conflicts` lists other actions with the same gesture in contexts
 that can coexist, including inactive ones. Priority can intentionally
@@ -173,15 +175,26 @@ those overlaps, cancel, replace, or swap. A batch is validated against
 the final assignment before changing held actions or publishing events.
 
 ```scheme
-;; Swap two keyboard assignments and unbind the wheel.
-(replace-bindings! controls
-  '((inspect keyboard (chord (key control) (key enter)))
-    (outline keyboard (key i))
-    (zoom-in pointer)))
+;; After the player confirms, exchange only the two selected gestures.
+(swap-bindings! controls 'inspect '(key i)
+                         'outline '(chord (key control) (key enter)))
+(default-action-bindings controls 'inspect 'keyboard) ; ((key enter))
+(replace-bindings! controls '((zoom-in pointer)))
 (define saved (binding-overrides controls))
-(load-binding-overrides! controls '(bamboo-bindings 1))
+(reset-bindings! controls 'zoom-in 'pointer) ; inherit the original wheel
+(reset-bindings! controls)                  ; inherit every default
 (load-binding-overrides! controls saved)
 ```
+
+`swap-bindings!` requires two distinct actions and two current gestures
+on the same device. Other alternatives keep their positions. A stale
+selection or ambiguous result raises an error and leaves both assignments
+untouched. Swapping back to the declared defaults drops those overrides.
+Use `default-action-bindings` to preview an individual reset. If another
+action has taken that gesture, offer a swap before resetting.
+
+The [Controls screen](menu.md#remap-controls) in The Last Beacon shows
+how to keep menu navigation available and save changes automatically.
 
 Store the result of `binding-overrides` with Scheme `write` and recover
 it with `read`. The format is `(bamboo-bindings 1 (action device binding ...) ...)`.
@@ -277,6 +290,11 @@ the sound preview shortcut and watch its keycap update.
 It defaults to `night-theme`. Use `action-label` for plain text or
 `prompt-binding` for the binding data to draw your own icons. Both take
 the map and action ID. Use `binding-label` to format a specific binding.
+Use `(binding-prompt '(gamepad-button south) "Equip")` to draw an
+explicit binding with the same visual style. It accepts an optional
+theme and returns `#f` for a missing binding. This lets a
+[prepared screen](navigation.md#prepare-a-screen-during-loading) build
+keyboard and gamepad hints before the player picks a device.
 
 `(action-device inputs)` starts at `keyboard`. Bound presses, capture and
 handled text input switch the prompts. Raw gamepad axes must reach 0.5
@@ -286,8 +304,9 @@ Disconnecting the active device restores keyboard hints.
 The first binding for the device wins. Keyboard and pointer can fall back
 to each other. A missing binding returns `#f`, which layouts omit. The
 view chooses which actions to show in each context. Reading prompts also
-tracks binding edits, including resets, without adding input changes to
-the application's undo history.
+tracks binding edits, including resets. Device and override state use
+Reactive's `define-transient`. A batch updates watchers with the final
+prompt and leaves the application's undo and redo steps intact.
 
 ### Custom readers
 

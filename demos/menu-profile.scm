@@ -1,0 +1,136 @@
+;; One versioned datum covers both adventures. Serialize on the scene
+;; thread so the worker never sees the live slot vector or reactive cells.
+(define-record-type <profile>
+  (profile active slots island options bindings) profile?
+  (active profile-active) (slots profile-slots)
+  (island profile-island) (options profile-options) (bindings profile-bindings))
+(define (fresh-profile)
+  (profile 0 (starting-saves) (new-journey) '(55 0 #f #t 1) '(bamboo-bindings 1)))
+(define (profile-text active slots island options bindings)
+  (define (checkpoint save) (and save (cons (stage save) (kit save))))
+  (let ((port (open-output-string)))
+    (write (list 'embertrail 2 active (map checkpoint (vector->list slots))
+                 (checkpoint island) options bindings) port)
+    (newline port)
+    (str (get-output-string port))))
+
+;; Validate the whole file before restoring anything. In particular, the
+;; island has no second crossing and the bow must come from the chest.
+(define (parse-profile text)
+  (define (count? data n) (and (list? data) (= (length data) n)))
+  (define (index? n limit) (and (exact-integer? n) (<= 0 n limit)))
+  (define (checkpoint data island?)
+    (unless (and (count? data 4) (index? (car data) 3)
+                 (or (not island?) (not (= (car data) 2))))
+      (error "invalid checkpoint"))
+    (let* ((gear (cdr data)) (save (journey (car data) gear))
+           (items (if island? (island-items save 'all) (kit-items 'all))))
+      (unless (and (every (lambda (k) (memq k items)) gear)
+                   (every (lambda (s) (worn gear s)) '(weapon mantle charm)))
+        (error "invalid equipment"))
+      save))
+  (let* ((port (open-input-string text)) (data (read port)))
+    (unless (and (or (and (count? data 6) (eqv? (cadr data) 1))
+                     (and (count? data 7) (eqv? (cadr data) 2)))
+                 (eof-object? (read port)) (eq? (car data) 'embertrail))
+      (error "unrecognized Embertrail profile"))
+    (let ((active (list-ref data 2)) (slots (list-ref data 3)) (opts (list-ref data 5)))
+      (unless (and (count? slots 3) (index? active 2) (list-ref slots active)
+                   (count? opts 5) (index? (car opts) 100) (zero? (modulo (car opts) 5))
+                   (index? (list-ref opts 1) 1) (boolean? (list-ref opts 2))
+                   (boolean? (list-ref opts 3)) (index? (list-ref opts 4) 2))
+        (error "invalid slots or options"))
+      (profile active
+        (list->vector (map (lambda (s) (and s (checkpoint s #f))) slots))
+        (checkpoint (list-ref data 4) #t) opts
+        (if (= (cadr data) 1) '(bamboo-bindings 1) (list-ref data 6))))))
+
+(define (profile-path)
+  (define (env name)
+    (let ((value (get-environment-variable name)))
+      (and value (positive? (string-length value)) value)))
+  (if (env "BAMBOO_SAVE_FILE") (Path (env "BAMBOO_SAVE_FILE"))
+      (Path (or (env "XDG_DATA_HOME") (Path (.home Path) ".local" "share"))
+            "ocotillo-bamboo" "embertrail.scm")))
+
+(define (read-profile file)
+  (and (.exists file)
+       (let ((input (call/kw file.open (encoding "utf-8"))))
+         (dynamic-wind (lambda () #f)
+           (lambda ()
+             (let ((text (.read input 4097)))
+               (when (> (string-length text) 4096) (error "oversized profile"))
+               text))
+           (lambda () (.close input))))))
+
+;; Keep an unreadable or newer file intact for recovery. A missing file
+;; is different: its first real change can create a new profile.
+(define (open-profile file)
+  (guard (e (else
+             (display "Embertrail cannot load " (current-error-port))
+             (display (str file) (current-error-port))
+             (display "  " (current-error-port))
+             (write e (current-error-port))
+             (newline (current-error-port))
+             (values (fresh-profile) #f)))
+    (let* ((text (read-profile file))
+           (data (if text (parse-profile text) (fresh-profile))))
+      (values data (make-store text (lambda (before after) (replace-profile! file before after)))))))
+
+;; Two windows may have loaded the same profile. Hold the lock only for
+;; the comparison and atomic rename. Never truncate the previous file.
+(define (replace-profile! file before after)
+  (define lock (Path file.parent (str (string-append file.name ".lock"))))
+  (call/kw file.parent.mkdir (parents #t exist-ok #t))
+  (dynamic-wind
+    (lambda () (.mkdir lock))
+    (lambda ()
+      (and (equal? (read-profile file) before)
+           (let* ((out (call/kw NamedTemporaryFile (dir file.parent mode "w" encoding "utf-8" delete #f)))
+                  (temp (Path out.name)))
+             (dynamic-wind (lambda () #f)
+               (lambda ()
+                 (.write out after)
+                 (.close out)
+                 (.replace temp file)
+                 #t)
+               (lambda ()
+                 (.close out)
+                 (call/kw temp.unlink (missing-ok #t)))))))
+    (lambda () (.rmdir lock))))
+
+;; Only disk work runs on the executor. Reactive resumes on the owner
+;; thread, even during shutdown when Panda is no longer ticking.
+(define-record-type <store>
+  (profile-store pool ready scheduler save) store?
+  (pool save-pool) (ready save-queue) (scheduler save-scheduler) (save save-mutation))
+(define (make-store initial write!)
+  (define pool (make-bounded-executor 1))
+  (define ready (SimpleQueue))
+  (define scheduler
+    (make-scheduler ready.put ready.put
+      (lambda (seconds callback) (error "unexpected timeout in save"))))
+  (define (send before after)
+    (executor-submit! pool (lambda () (write! before after))))
+  (define-mutation save send (snapshot initial))
+  (profile-store pool ready scheduler save))
+(define (save-status s) (mutation-status (save-mutation s)))
+(define (queue-save! s text)
+  (with-scheduler (save-scheduler s) (lambda () ((save-mutation s) text))))
+(define (retry-save! s)
+  (with-scheduler (save-scheduler s) (lambda () (retry! (save-mutation s)))))
+(define (pump-saves! s)
+  (let ((ready (save-queue s)))
+    (unless (.empty ready) ((.get ready #f)))))
+(define (flush-saves! s)
+  (let loop ()
+    (when (eq? (save-status s) 'pending)
+      ((.get (save-queue s)))
+      (loop))))
+(define (finish-saves! s)
+  (dynamic-wind (lambda () #f)
+    (lambda () (flush-saves! s))
+    (lambda ()
+      (dispose-mutation! (save-mutation s))
+      (executor-shutdown! (save-pool s))
+      (executor-await-termination! (save-pool s)))))

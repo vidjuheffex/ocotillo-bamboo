@@ -2,6 +2,32 @@
 
 ## Unreleased
 
+- Remap keyboard and gamepad shortcuts in The Last Beacon and movement
+  keys on Bell Island. Settings shows conflicts, offers swaps and saves
+  both devices' assignments. Existing profiles keep their progress.
+- Add `default-action-bindings`, `swap-bindings!`, `reset-bindings!` and
+  `binding-capture?` to `(bamboo actions)` for control editors.
+- Require Ocotillo Reactive 0.7.0 and Ocotillo Scheme 0.16.6 or later.
+- Use Reactive's `define-transient` for the last input device and binding
+  overrides. Prompt changes preserve game undo and redo.
+- Prepare retained screens with `prepare-screen!` during loading. The Last
+  Beacon prepares Inventory, including both sets of device prompts, and
+  reports the cost separately from the first open. Solid UI fills and
+  borders now use native fills and mirrored edge coverage.
+- Add `(bamboo navigation)` for named screens, focus restoration, pause
+  policy and scene-owned cleanup. Retained screens replay entrances on
+  existing nodes. Screens share a font and caches within each navigator.
+- Add `(bamboo world-ui)` to project points on native paths into a UI.
+  Run `make island` to explore Bell Island, recover a bow and ring the bell
+  with a world-space prompt that follows the camera.
+- The Last Beacon and Bell Island now share a local profile. Reactive
+  snapshot mutations save the last active slot, checkpoints, equipment
+  and settings in the background. The demos finish pending saves on exit
+  and protect unreadable files and progress from other windows.
+- Play The Last Beacon with `make menu`. Navigate three trail saves,
+  compare and equip gear, pause the trail and adjust live settings using
+  a gamepad, keyboard or mouse. A scripted walkthrough and two benchmarks
+  exercise the same menus.
 - Speed up Compendium sorting and category changes. Virtual grids reuse
   equal-sized cards across different offsets and partial reorders. Fixed
   labels cache their natural sizes separately from layout measurements.

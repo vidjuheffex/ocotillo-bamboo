@@ -9,6 +9,8 @@ render state and explicit cleanup. Open a window or reuse an existing Panda host
 ## Using Bamboo
 
 - [Application, camera and keyboard](application.md) covers the frame loop, input and host ownership.
+- [The Last Beacon](menu.md) takes a playable game from its title screen through three crossings and a victory screen.
+- [Screen navigation and world labels](navigation.md) connects a game to menus and places prompts above objects on [Bell Island](menu.md#bell-island).
 - [Layout and presentation](layout.md) builds interactive interfaces and a playable packing puzzle.
 - [Embertrail](layout.md#embertrail) combines a responsive character sheet with live equipment comparisons.
 - [Controls and styling](controls.md) demonstrates a live settings menu and theme changes.

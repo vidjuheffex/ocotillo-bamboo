@@ -23,6 +23,8 @@ nav:
   - Search: search.md
   - Using Bamboo:
       - Application, camera and keyboard: application.md
+      - The Last Beacon: menu.md
+      - Screen navigation and world labels: navigation.md
       - Layout and presentation: layout.md
       - Controls and styling: controls.md
       - Actions and rebinding: actions.md
@@ -34,6 +36,7 @@ nav:
   - Reference:
       - API reference: api-reference.md
   - Design:
+      - Audio mixer investigation: audio.md
       - Walk West audit: audit.md
       - Architecture and API: architecture.md
       - Walk West integration checks: migration.md

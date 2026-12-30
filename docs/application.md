@@ -504,6 +504,9 @@ See the [Fullscreen standard](https://fullscreen.spec.whatwg.org/) and
 
 ## Native audio voices
 
+See the [audio mixer investigation](audio.md) for native overlap,
+streaming, spatial playback and the proposed mixer design.
+
 `(bamboo audio)` supplies a small scene-owned, non-positional voice wrapper.
 Importing it leaves Panda and ShowBase unloaded, including in headless worker
 interpreters. Load and control voices on the scene thread with an explicit

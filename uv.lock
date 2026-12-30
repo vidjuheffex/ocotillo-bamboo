@@ -69,8 +69,8 @@ native = [
 
 [package.metadata]
 requires-dist = [
-    { name = "ocotillo-reactive", specifier = ">=0.6.12" },
-    { name = "ocotillo-scheme", specifier = ">=0.16.4" },
+    { name = "ocotillo-reactive", specifier = ">=0.7.0" },
+    { name = "ocotillo-scheme", specifier = ">=0.16.6" },
     { name = "panda3d", marker = "extra == 'desktop'", specifier = "==1.10.16" },
 ]
 provides-extras = ["desktop"]
@@ -93,28 +93,28 @@ native = [
 
 [[package]]
 name = "ocotillo-reactive"
-version = "0.6.12"
+version = "0.7.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "ocotillo-scheme" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/5f/e6/310e088c501e0546927cdd3fb43f661118f55cca85742796cd62ca723a1a/ocotillo_reactive-0.6.12.tar.gz", hash = "sha256:522347f5ce7aa8316488d3a997f69f0ed84a1e5cfd8e4c4f0f4fd72fcb5d4299", size = 13366, upload-time = "2026-12-30T02:39:06.614Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/26/70/6f4382cee71bbcb29fb692336fb452a45d08c5f78d521bb65f51a063d89c/ocotillo_reactive-0.7.0.tar.gz", hash = "sha256:02be3c7bcb5fb8e213a20df85d587a7ba1992270c9960abb9a3f10a45dd2887d", size = 25293, upload-time = "2026-12-30T21:35:12.841Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/37/4e/e92d16cc27f7f1780d2b85fbccb162e8aaac4c9952d61214b5a02f07c4d6/ocotillo_reactive-0.6.12-py3-none-any.whl", hash = "sha256:c08d890defa0836d21f8ae33cb6ba76b3649e2f791413ac2726edec707b65a9c", size = 15965, upload-time = "2026-12-30T02:39:05.645Z" },
+    { url = "https://files.pythonhosted.org/packages/50/f4/6ae9f78f65414150a900c08082e3f2f7ca60610053e08a0e99b89c921f0b/ocotillo_reactive-0.7.0-py3-none-any.whl", hash = "sha256:88226341d6a447a736954e1117ee58fb0cc917bb6826be9c53144b97ca081329", size = 28410, upload-time = "2026-12-30T21:35:11.99Z" },
 ]
 
 [[package]]
 name = "ocotillo-scheme"
-version = "0.16.4"
+version = "0.16.6"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "idna" },
     { name = "pywhatwgurl" },
     { name = "urllib3" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/2f/9d/0ed709ee6b5e316302b827027d705ba7ec63c89ef548bdd568d4b795b45b/ocotillo_scheme-0.16.4.tar.gz", hash = "sha256:eb17aa4c9ceeb11741bb2ccc2d6e0cda8efff80dd8b1593b46bf4b0c0c49ddc1", size = 1172547, upload-time = "2026-12-30T02:21:12.932Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/1b/a0/4c8a41487dd74618491f76ff269a6a3656827d38d696cf089112d57641d3/ocotillo_scheme-0.16.6.tar.gz", hash = "sha256:fb900567395f7ed7d17de2f37c9e5170eb4c416a50c8d9569ec5efd6776052e5", size = 1182582, upload-time = "2026-12-30T04:01:51.472Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/b8/59/114c8adfb31337aa96ffd031177d64854d9cb350d4321f4fdd173a16b21f/ocotillo_scheme-0.16.4-py3-none-any.whl", hash = "sha256:4f4b2d596454000b56c95ed4e2bfe9ea86fd2e0dc55d3fc3ec42463591cbcf92", size = 1187777, upload-time = "2026-12-30T02:21:11.848Z" },
+    { url = "https://files.pythonhosted.org/packages/f0/69/a334508654f3113c4d6c852e1a616e18fcdcb4e8dafbf36c6b1765c4778f/ocotillo_scheme-0.16.6-py3-none-any.whl", hash = "sha256:79eef092e82d698caf965587f23591fde0b3da9e3346e74ded36ddd23313e2c1", size = 1196238, upload-time = "2026-12-30T04:01:50.173Z" },
 ]
 
 [[package]]

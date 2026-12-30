@@ -7,7 +7,7 @@
           set-control-clipboard! current-text-clipboard control-keyboard-active?
           bind-value value-binding control-id control-kind control-label control-value
           control-options control-range control-rows control-state? control-choice
-          make-controls control? navigation wrap-focus control-focus focus-control! control-popup control-hover
+          make-controls controls? control? navigation wrap-focus control-focus focus-control! control-popup control-hover
           control-command! control-pointer! set-control-enabled! cancel-controls!
           on-control-drop! control-bindings control-context connect-controls!)
   (import (scheme base) (scheme cxr) (scheme inexact)
@@ -67,7 +67,7 @@
     ;; A group is a focus scope. Applications can switch to a different
     ;; group for a dialog and resume the previous group at its saved focus.
     (define-record-type <group>
-      (group controls notify focus hover pressed disabled popup choice drop mode wrap edit keyboard clipboard) group?
+      (group controls notify focus hover pressed disabled popup choice drop mode wrap edit keyboard clipboard) controls?
       (edit editing set-editing!) (keyboard keyboard set-keyboard!) (clipboard clipboard set-clipboard!)
       (mode mode) (wrap wrapping)
       (controls members) (notify notify) (focus control-focus set-focus!)
@@ -288,4 +288,6 @@
             (set! stops #f)
             (cancel-action-repeats! actions directions)
             (when stop-repeat (stop-repeat))
-            (cancel-controls! g)))))))
+            ;; Dropping a keyboard-only scope need not dirty a retained view.
+            (when (or (pressed g) (control-hover g) (control-popup g) (editing g))
+              (cancel-controls! g))))))))

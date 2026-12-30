@@ -75,7 +75,8 @@
               (set! height h)
               (set! applied (call-method region 'get-dimensions)))))
         (update 0.)
-        (set-cancel! layer (on-frame! app update "Screen layout"))))
+        (set-cancel! layer (on-frame! app
+          (lambda (dt) (when (call-method region 'is-active) (update dt))) "Screen layout"))))
 
     ;;> Get the shared path at top-left, top-right, bottom-left or bottom-right.
     (define (screen-anchor layer corner)

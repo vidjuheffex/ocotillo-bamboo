@@ -1,8 +1,8 @@
 ;; The same program must import Bamboo from a checkout and a wheel.
 (import (scheme base) (scheme process-context) (srfi 64)
         (only platform python-version) (only sys modules) (only operator contains)
-        (bamboo) (bamboo layout) (bamboo stylesheet) (bamboo ui)
-        (bamboo controls) (bamboo control-style) (bamboo control-input) (bamboo overlays)
+        (bamboo) (bamboo layout) (bamboo stylesheet) (bamboo ui) (bamboo world-ui)
+        (bamboo controls) (bamboo control-style) (bamboo control-input) (bamboo overlays) (bamboo navigation)
         (bamboo bindings) (bamboo actions) (bamboo action-input) (bamboo prompts) (bamboo keyboard)
         (bamboo collision) (bamboo audio) (bamboo pointer) (bamboo profile) (bamboo diagnostics))
 

@@ -1,0 +1,128 @@
+;; Each editable cell is a button with a stable key. Spatial navigation
+;; uses the same rectangles as the pointer. Both device columns stay
+;; visible when a player uses one device to configure the other.
+(define shortcut-names
+  '((pack . "Inventory") (pause . "Pause") (earlier . "Previous filter") (later . "Next filter")
+    (west . "Move left") (east . "Move right") (north . "Move up") (south . "Move down")))
+(define (command-name id) (cdr (assq id shortcut-names)))
+(define (cell-id id device)
+  (string->symbol (join (symbol->string id) "-" (symbol->string device))))
+(define (gesture-name gesture)
+  (case (cadr gesture)
+    ((west) "X") ((north) "Y") ((start) "Menu")
+    (else (binding-label gesture))))
+(define guidance "Select a binding to change it.")
+(define-transient advice guidance)
+(define focused-theme (control-theme deep slate slate "#a97637" deep mist deep ink))
+
+;; Ask before displacing another action. The swap edits both rows at
+;; once, including when restoring a default that is now in use.
+(define (offer-binding! id device candidate)
+  (define before (primary commands id device))
+  (define defaults (default-action-bindings commands id device))
+  (define conflicts (binding-conflicts commands id candidate))
+  (define (report!)
+    (set! advice (join (command-name id) " now uses " (gesture-name candidate) ".")))
+  (cond
+    ((not (assignable? device candidate))
+     (set! advice "Reserved or unsupported input. Choose another."))
+    ((null? conflicts)
+     (if (equal? candidate (car defaults))
+         (reset-bindings! commands id device)
+         (replace-bindings! commands (list (cons id (cons device (cons candidate (cdr defaults)))))))
+     (report!))
+    ((and (null? (cdr conflicts)) (editable? (car conflicts) device))
+     (let ((other (car conflicts)))
+       (confirm! "Swap controls?"
+         (join (command-name id) " gets " (gesture-name candidate) ". "
+               (command-name other) " gets " (gesture-name before) ".")
+         "Swap"
+         (lambda ()
+           (swap-bindings! commands id before other candidate)
+           (report!)))))
+    (else (set! advice "This input is reserved for navigation."))))
+
+;; Capture only the selected device. The other device can still cancel
+;; the dialog. Disconnect, focus loss and outside clicks also stop it.
+(define (listen! id device)
+  (define keyboard? (eq? device 'keyboard))
+  (define (restore!) (offer-binding! id device (car (default-action-bindings commands id device))))
+  (define (receive! candidate)
+    (pop-overlay! panels)
+    (cond ((member candidate '((key escape) (gamepad-button east))) #f)
+          ((member candidate '((key backspace) (gamepad-button south))) (restore!))
+          (else (offer-binding! id device candidate))))
+  (set! advice guidance)
+  (ask! (join (command-name id) (if keyboard? "   /   Keyboard" "   /   Gamepad"))
+    (column (gap 10)
+      (label (if keyboard? "Press a letter, number or function key."
+                 "Press X, Y, LB, RB or Menu.") 18 ink)
+      (label (if keyboard? "Esc cancels. Backspace restores the default."
+                 "B cancels. A restores the default.") 16 mist))
+    "Use default" restore!)
+  (let* ((cancel (capture-binding! commands (if keyboard? 'key 'gamepad) receive!))
+         (stop (on-frame-sync! app
+                 (lambda (dt) (unless (binding-capture? commands) (pop-overlay! panels)))
+                 "Binding capture")))
+    (define detach
+      (on-overlay-scope! panels
+        (lambda (event)
+          (when (eq? event 'close)
+            (detach)
+            (stop)
+            (cancel)))))
+    #t))
+
+(define (binding-buttons)
+  (define (cell id device)
+    (button (cell-id id device) (command-name id) (lambda () (listen! id device))))
+  (define (restore!)
+    (confirm! "Restore all controls?" "Reset keyboard and gamepad bindings for both journeys."
+      "Restore" (lambda () (reset-bindings! commands) (set! advice "Default controls restored."))))
+  (set! advice guidance)
+  (append
+    (apply append
+      (map (lambda (s) (list (cell (car s) 'keyboard) (cell (car s) 'gamepad))) shortcuts))
+    (map (lambda (id) (cell id 'keyboard)) '(west east north south))
+    (list (button 'defaults "Restore all" restore!) (button 'back "Back" back!))))
+
+(define (controls-menu)
+  (define (cell id device caption)
+    (let* ((k (cell-id id device)) (gesture (primary commands id device))
+           (changed? (not (equal? gesture (car (default-action-bindings commands id device)))))
+           (tint (if (hot? k) deep ink)))
+      (row (face k) (width 'fill) (height 48) (align 'center) (padding 0 16) (gap 10)
+        (and caption (label caption 16 tint))
+        (and (memq (cadr gesture) '(north west))
+             (binding-prompt gesture "" (if (hot? k) focused-theme theme)))
+        (space) (label (gesture-name gesture) 18 tint)
+        (box (width 7) (height 7) (radius 4)
+             (background (cond ((not changed?) (if (hot? k) honey slate))
+                               ((hot? k) deep) (else mint)))))))
+  (column (width 904) (height 600) (padding 30 36) (gap 12) (radius 16) (background deep)
+    (row (align 'center)
+      (heading "S E T T I N G S" "Controls") (space)
+      (label (save-note advice) 16 mist))
+    (rule)
+    (row (gap 12)
+      (stack (width 230) (label "Action" 16 mist))
+      (stack (width 'fill) (label "Keyboard" 16 honey))
+      (stack (width 'fill) (label "Gamepad" 16 honey)))
+    (map (lambda (entry)
+           (let ((id (car entry)))
+             (row (gap 12) (align 'center)
+               (stack (width 230) (label (command-name id) 19 ink))
+               (cell id 'keyboard #f) (cell id 'gamepad #f))))
+         shortcuts)
+    (space)
+    (row (align 'center)
+      (label "Bell Island movement" 18 honey) (space)
+      (label "Arrows, D-pad and stick always work." 15 mist))
+    (row (gap 12)
+      (map (lambda (id) (cell id 'keyboard (command-name id))) '(west east north south)))
+    (space) (rule)
+    (row (align 'center) (gap 12)
+      (box (width 7) (height 7) (radius 4) (background mint))
+      (label "Customized" 15 mist) (space)
+      (stack (width 224) (height 51) (button-row 'defaults "Restore all"))
+      (stack (width 154) (height 51) (button-row 'back "Back")))))

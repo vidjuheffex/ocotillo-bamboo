@@ -13,6 +13,27 @@ demo:
 	mkdir -p dist
 	uv run --locked --group native ocotillo demos/bamboo.scm
 
+.PHONY: menu island check-menu benchmark-menu benchmark-menu-updates
+menu:
+	uv run --locked --group native ocotillo demos/menu.scm
+
+island:
+	uv run --locked --group native ocotillo demos/menu.scm --island
+
+check-menu:
+	mkdir -p dist
+	uv run --locked --group native ocotillo demos/menu.scm --check
+	@set -eu; BAMBOO_TEST_DIR=$$(mktemp -d); export BAMBOO_TEST_DIR; \
+	  trap 'rm -rf "$$BAMBOO_TEST_DIR"' EXIT; \
+	  uv run --locked --group native ocotillo demos/menu.scm --check-profile; \
+	  uv run --locked --group native ocotillo demos/menu.scm --check-restore
+
+benchmark-menu:
+	uv run --locked --group native ocotillo demos/menu.scm --benchmark
+
+benchmark-menu-updates:
+	uv run --locked --group native ocotillo demos/menu.scm --benchmark-updates
+
 .PHONY: ridgepack check-ridgepack
 ridgepack:
 	uv run --locked --group native ocotillo demos/ridgepack.scm

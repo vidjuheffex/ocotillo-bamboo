@@ -1,7 +1,8 @@
 ;;> Scene-owned screen presentation. Create native resources only on mount.
 (define-library (bamboo ui)
   (export mount-ui! mount-ui-sync! close-ui! invalidate-ui! on-ui-paint! on-ui-layout! ui-layout ui-hit ui-point ui-outlines!
-          ui-scroll! ui-scroll-by! ui-scroll-pointer! ui-reveal!
+          ui-scroll! ui-scroll-by! ui-scroll-pointer! ui-reveal! set-ui-visible! ui-visible?
+          make-ui-mounter prepare-ui! discard-ui-content!
           ui-stats ui-changes ui-node ui-text-mode ui-text-method ui-text-metrics ui-motion? set-ui-motion!)
   (import (scheme base) (scheme cxr) (scheme inexact)
           (only (scheme hash-table) make-hash-table hash-table-ref/default hash-table-set!
@@ -13,7 +14,11 @@
   (begin
     (define-record-type <ui>
       (view layer cancel root dirty tree scale debug outlines nodes motions counts changes fades
-            scrolls gliding grab baseline cards observers followers method metrics enabled effects exits) ui?
+            scrolls gliding grab baseline cards observers followers method metrics enabled effects exits
+            visible entrances untrack prepare) ui?
+      (prepare prepare set-prepare!)
+      (untrack untrack set-untrack!)
+      (visible ui-visible? set-visible!) (entrances entrances set-entrances!)
       (enabled ui-motion? set-enabled!) (effects effects set-effects!) (exits exits set-exits!)
       (metrics ui-text-metrics set-metrics!)
       (followers followers set-followers!)
@@ -109,6 +114,7 @@
       (define fresh '())
       (define moving '())
       (define cues '())
+      (define arrivals '())
       (define next-cards '())
       (define buffers (card-buffers (cards ui) tree))
       (define take-slot! (make-slot-picker (cdr buffers)))
@@ -215,6 +221,8 @@
                                  (shared (and source (shared-pose shared w)))
                                  (enter (effect-pose enter r))
                                  (else #f)))))
+          (when (and enter (not shared) (sized? r) (positive? (motion-duration (car enter))))
+            (set! arrivals (cons (list path p enter) arrivals)))
           (when (or shared exit)
             (when (and source (find (lambda (item) (eq? source (borrowed item))) cues))
               (error "duplicate shared element source" (caddr shared)))
@@ -477,6 +485,7 @@
       (hash-table-clear! old)
       (set-nodes! ui next)
       (set-motions! ui moving)
+      (set-entrances! ui arrivals)
       (set-fades! ui (filter (lambda (f) (not (call-method (fade-path f) 'is-empty))) next-fades))
       (set-changes! ui (reverse changes))
       (set-counts! ui (list (cons 'measured measured) (cons 'arranged arranged)
@@ -538,11 +547,12 @@
         (write! ui (append (read ui) (list entry)))
         (lambda () (write! ui (filter (lambda (p) (not (eq? p entry))) (read ui))))))
     (define (ui-point ui x y)
-      (and (target ui) (list (/ x (scale-of ui)) (/ y (scale-of ui)))))
+      (and (ui-visible? ui) (target ui) (list (/ x (scale-of ui)) (/ y (scale-of ui)))))
     (define (ui-hit ui x y)
       (let* ((s (scale-of ui)) (u (/ x s)) (v (/ y s)))
         (let loop ((ms (motions ui)))
-          (cond ((null? ms) (and (target ui) (hit-test (ui-layout ui) u v)))
+          (cond ((not (ui-visible? ui)) #f)
+                ((null? ms) (and (target ui) (hit-test (ui-layout ui) u v)))
                 ((floating? (car ms))
                  (let ((a (transform (car ms))))
                    (or (hit-test (destination (car ms))
@@ -550,12 +560,44 @@
                        (loop (cdr ms)))))
                 (else (loop (cdr ms)))))))
     (include "scroll-ui.scm")
-    (define (close-ui! ui)
-      (when (cancel-of ui)
-        ((cancel-of ui))
-        (set-cancel! ui #f)
+    ;;> Suspend a mount without discarding its layout or reactive dependencies.
+    ;;> Reopening replays entry transitions on the existing native parents.
+    (define (set-ui-visible! ui visible?)
+      (unless (and (cancel-of ui) (boolean? visible?)) (error "expected live UI and visibility"))
+      (unless (eq? (ui-visible? ui) visible?)
+        (call-method (screen-layer-region (layer-of ui)) 'set-active visible?)
+        (set-visible! ui visible?)
+        (cond
+          ((not visible?)
+           (ui-scroll-pointer! ui 'cancel 0 0)
+           (when (or (pair? (motions ui)) (pair? (exits ui)))
+             (advance-motion! ui +inf.0)))
+          ((ui-motion? ui)
+           (for-each
+             (lambda (entry)
+               (let* ((path (car entry)) (p (cadr entry)) (spec (caddr entry))
+                      (r (placement-rect p))
+                      (m (motion path p (effect-pose spec r) (pose r) (car spec) 0 (speed #f))))
+                 (move! (layer-of ui) m)
+                 (set-motions! ui (cons m (motions ui)))))
+             (entrances ui))))))
+    ;;> Build a hidden view on the scene thread without stepping the game.
+    ;;> Settle its initial poses so showing it starts a fresh entrance.
+    (define (prepare-ui! ui)
+      (unless (and (prepare ui) (not (ui-visible? ui))) (error "expected hidden live UI"))
+      ((prepare ui) 0.)
+      (when (or (pair? (motions ui)) (pair? (exits ui)))
+        (advance-motion! ui +inf.0)))
+    ;;> Release a hidden screen's layout, reactive subscriptions and
+    ;;> native draws. Keep the layer available for a fresh visit.
+    (define (discard-ui-content! ui)
+      (when (ui-visible? ui) (error "hide UI before discarding its content"))
+      (when (untrack ui)
+        ((untrack ui))
+        (set-dirty! ui #t)
         (when (outlines-of ui) (remove-node! (outlines-of ui)) (set-outlines! ui #f))
         (set-motions! ui '())
+        (set-entrances! ui '())
         (clear-effects! ui)
         (set-fades! ui '())
         (set-changes! ui '())
@@ -563,13 +605,22 @@
         (set-grab! ui #f)
         (set-gliding! ui #f)
         (set-cards! ui '())
-        (set-observers! ui '())
+        (set-counts! ui '())
         (for-each (lambda (item) (remove-node! (path-of (cdr item)))) (hash-table->alist (nodes ui)))
         (hash-table-clear! (nodes ui))
-        (when (root-of ui) (remove-node! (root-of ui)) (set-root! ui #f))
         (set-tree! ui #f)
+        (set-baseline! ui #f)))
+    (define (close-ui! ui)
+      (when (cancel-of ui)
+        ((cancel-of ui))
+        (set-cancel! ui #f)
+        (set-visible! ui #f)
+        (discard-ui-content! ui)
+        (set-untrack! ui #f)
+        (set-prepare! ui #f)
+        (set-observers! ui '())
+        (when (root-of ui) (remove-node! (root-of ui)) (set-root! ui #f))
         (set-metrics! ui #f)
-        (set-baseline! ui #f)
         (close-screen-layer! (layer-of ui))
         (for-each (lambda (notify!) (notify! 'close)) (followers ui))
         (set-followers! ui '())))
@@ -577,12 +628,26 @@
     ;;> Build receives logical width and height. Optional arguments are a
     ;;> minimum canvas width and height, then display order.
     (define (mount-ui! app build . options)
-      (mount app build options on-frame!))
+      (mount app build options on-frame! (resources app)))
     ;;> Mount like mount-ui! for builders, renderers and observers that
     ;;> complete synchronously. The UI runs without a cooperative scheduler.
     (define (mount-ui-sync! app build . options)
-      (mount app build options on-frame-sync!))
-    (define (mount app build options subscribe)
+      (mount app build options on-frame-sync! (resources app)))
+    ;;> Return a synchronous mount procedure taking a builder and the usual
+    ;;> canvas options. Its views share a font, measurements and surface art.
+    (define (make-ui-mounter app)
+      (let ((pool (resources app)))
+        (lambda (build . options) (mount app build options on-frame-sync! pool))))
+    (define-record-type <resources>
+      (pool shader face method art surface runs labels) pool?
+      (shader pool-shader) (face pool-face) (method pool-method) (art pool-art)
+      (surface pool-surface) (runs pool-runs) (labels pool-labels))
+    (define (resources app)
+      (let ((shader (text-shader (application-output app))))
+        (pool shader (text-face app shader)
+              (cond (shader 'coverage) ((eq? (ui-text-mode) 'classic) 'classic) (else 'bitmap))
+              (surface-art) (make-surface-builder) (table) (table))))
+    (define (mount app build options subscribe pool)
       (define min-w (if (pair? options) (car options) 0))
       (define min-h (if (>= (length options) 2) (cadr options) 0))
       (define order (if (>= (length options) 3) (caddr options) 50))
@@ -592,16 +657,15 @@
         (error "expected UI builder and optional minimum dimensions and sort"))
       (let* ((owner (application-scene app)) (output (application-output app))
              (zoom (application-display-scale app))
-             (shader (text-shader output))
-             (face (text-face app shader))
+             (shader (pool-shader pool))
+             (face (pool-face pool))
              (type (core 'TextNode)) (layer (make-screen-layer app order))
              (root (attach-node! (screen-anchor layer 'top-left) "Layout"))
              (ui (view layer #f root #t #f 1. #f #f (table) '() '() '() '() (table) #f #f #f '() '() '()
-                       (cond (shader 'coverage) ((eq? (ui-text-mode) 'classic) 'classic) (else 'bitmap)) #f
-                       #t '() '()))
-             (art (surface-art)) (make-surface (make-surface-builder))
+                       (pool-method pool) #f #t '() '() #t '() #f #f))
+             (art (pool-art pool)) (make-surface (pool-surface pool))
              (stop-build #f) (stop-layout #f) (flow #f) (layout-dirty? #f)
-             (probe (type "Measure")) (cache (table)) (fixed (table))
+             (probe (type "Measure")) (cache (pool-runs pool)) (fixed (pool-labels pool))
              (measured 0) (arranged 0) (last-w 0) (last-h 0))
         ;; The view has one face. Panda measures in font units, so a string
         ;; that fits can share dimensions across all sizes and box widths.
@@ -705,10 +769,12 @@
                   (set-outlines! ui lines))))))
         (call-method probe 'set-font face)
         (set-metrics! ui metrics)
-        (let ((cancel (subscribe app refresh "UI layout")))
-          (set-cancel! ui (lambda ()
-                            (cancel)
-                            (when stop-layout (stop-layout))
-                            (when stop-build (stop-build)))))
+        (set-prepare! ui refresh)
+        (set-untrack! ui
+          (lambda ()
+            (when stop-layout (stop-layout) (set! stop-layout #f))
+            (when stop-build (stop-build) (set! stop-build #f))
+            (set! flow #f)))
+        (set-cancel! ui (subscribe app (lambda (dt) (when (ui-visible? ui) (refresh dt))) "UI layout"))
         (on-dispose! owner (lambda () (close-ui! ui)))
         ui))))

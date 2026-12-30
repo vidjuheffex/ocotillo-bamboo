@@ -21,10 +21,15 @@ scene without closing the host.
 
 Run these commands from the repository root with Make, uv and Python 3.12–3.14.
 The first run downloads the pinned dependencies. For a playable tour of the UI,
-start with **`make embertrail`**.
+start with **`make menu`**. It shares a [local save file](docs/menu.md#autosave)
+with **`make island`**, so you can close either demo and pick up where you left off.
+Open [Settings → Controls](docs/menu.md#remap-controls) to remap keyboard
+and gamepad shortcuts independently.
 
 | Command | Demo | What to try |
 | --- | --- | --- |
+| `make menu` | [The Last Beacon](demos/menu.scm) | Choose **Continue**, cross the pass and open Inventory with **I** or **Y**. [Light the beacon](docs/menu.md) by changing gear along the trail. |
+| `make island` | [Bell Island](demos/island.scm) | Walk left with **WASD**, arrows or the stick. Open the chest with **Enter** or **A**, equip the bow, then ring the bell. |
 | `make embertrail` | [Embertrail](demos/embertrail.scm) | Drag gear onto Pip's equipment slots to meet the three targets. Press **F1** to inspect the layout. |
 | `make compendium` | [Adventurer's Compendium](demos/compendium.scm) | Press **/** to [search](docs/controls.md#editing-text) 10,000 finds by name or ID. Press **Down** for results, **Enter** for [item actions](docs/controls.md#overlays-and-focus-scopes) and **P** to recall a pin. |
 | `make ridgepack` | [Ridgepack](demos/ridgepack.scm) | Pack three items for each crossing. Press **V** to switch between grid, list and wheel. |
@@ -35,8 +40,8 @@ start with **`make embertrail`**.
 | `make glaze` | [Glazed bowl](demos/glaze.scm) | Render the patterned bowl to `dist/glaze.png` with OpenGL. |
 | `make showcase` | [Riverbank](demos/showcase.scm) | Orbit with **A/D**, zoom with **W/S** and enter `(help)` in the terminal REPL. |
 
-Plug in a gamepad while Compendium, Settings or Embertrail is running.
-Try the left stick or D-pad. Compendium and Settings show
+Plug in a gamepad while The Last Beacon, Compendium, Settings or Embertrail is running.
+Try the left stick or D-pad. The Last Beacon, Compendium and Settings show
 [prompts](docs/actions.md#adaptive-prompts) for the device you use.
 In Compendium, press **Menu** to [type with a controller](docs/controls.md#on-screen-keyboard)
 and press it again to return to your matches. **LB** cycles through letters,

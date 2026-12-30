@@ -1,6 +1,6 @@
 ;;> Binding-aware layout flows for keyboard, mouse and gamepad hints.
 (define-library (bamboo prompts)
-  (export action-prompt action-label prompt-binding binding-label)
+  (export action-prompt action-label prompt-binding binding-label binding-prompt)
   (import (scheme base) (scheme char) (scheme cxr) (only (srfi 152) string-join)
           (bamboo actions) (bamboo layout) (bamboo control-style))
   (begin
@@ -55,7 +55,10 @@
         (dot 'north 0 -8) (dot 'south 0 8) (dot 'east 8 0) (dot 'west -8 0)))
     ;;> Build the hint inside a mounted view to follow device and binding edits.
     (define (action-prompt inputs id caption . palette)
-      (define b (prompt-binding inputs id))
+      (apply binding-prompt (prompt-binding inputs id) caption palette))
+    ;;> Render a specific binding without consulting the active device.
+    ;;> Like action-prompt, an absent binding produces no flow.
+    (define (binding-prompt b caption . palette)
       (define theme (if (pair? palette) (car palette) night-theme))
       (define (t role) (theme-color theme role))
       (and b

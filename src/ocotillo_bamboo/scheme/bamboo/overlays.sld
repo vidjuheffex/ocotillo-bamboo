@@ -1,7 +1,7 @@
 ;;> A scene-owned layer above a source view. Anchors use visible layout
 ;;> rectangles, and each interactive panel owns one controls focus scope.
 (define-library (bamboo overlays)
-  (export overlay-root overlay-root? overlay-source overlay-view overlay-top overlay-focus close-overlay-root!
+  (export overlay-root overlay-root? overlay-source set-overlay-source! overlay-view overlay-top overlay-focus close-overlay-root!
           on-overlay-open! on-overlay-scope! overlay-controls
           tooltip popover dialog anchor placement fallback dismiss-on focus-scope
           push-overlay! pop-overlay! overlay-command! overlay-pointer!)
@@ -60,7 +60,7 @@
       (spec spec) (group group) (rect location set-location!))
     (define-record-type <root>
       (root source view entries stop capture listeners) overlay-root?
-      (source overlay-source) (view overlay-view set-view!)
+      (source overlay-source set-source!) (view overlay-view set-view!)
       (listeners listeners set-listeners!)
       (entries entries set-entries!) (stop stop set-stop!) (capture capture set-capture!))
     (define (top r) (and (pair? (entries r)) (car (entries r))))
@@ -162,13 +162,21 @@
                         ((not (equal? rect (location e)))
                          (set-location! e rect) (redraw! r)))
                   (loop (cdr xs))))))))
+    ;;> Transfer an empty overlay layer to another live view.
+    (define (set-overlay-source! r source)
+      (unless (and (stop r) (not (top r))) (error "expected empty live overlay root"))
+      (let ((cancel (on-ui-layout! source (lambda (event)
+                      (cond ((eq? event 'close) (close-overlay-root! r))
+                            ((top r) (follow! r)))))))
+        ((stop r))
+        (set-capture! r #f)
+        (set-source! r source)
+        (set-stop! r cancel)))
     ;;> Mount above the source. Optional arguments are the minimum canvas
     ;;> dimensions and display order, as for mount-ui-sync!.
     (define (overlay-root app source . options)
-      (let ((r (root source #f '() #f #f '())))
-        (set-stop! r (on-ui-layout! source (lambda (event)
-                       (cond ((eq? event 'close) (close-overlay-root! r))
-                             ((top r) (follow! r))))))
+      (let ((r (root source #f '() (lambda () #f) #f '())))
+        (set-overlay-source! r source)
         (guard (reason (else ((stop r)) (raise reason)))
           (set-view! r (apply mount-ui-sync! app (lambda (w h) (build r w h))
                          (case (length options)
