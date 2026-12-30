@@ -16,7 +16,8 @@ The bare import check needs no graphics libraries.
 | `make test` | Run deterministic Node browser-driver tests, then each `tests/test_*.scm` with Ocotillo and SRFI 64 in its own process |
 | `make menu` | Play [The Last Beacon](menu.md) with a gamepad, keyboard or mouse |
 | `make island` | Start directly on [Bell Island](menu.md#bell-island) |
-| `make check-menu` | Play both journeys offscreen, capture thirteen screens in `dist/` and verify progress and controls after a restart |
+| `make check-menu` | Cancel and retry a crossing, play both journeys offscreen, capture fourteen screens in `dist/` and verify progress and controls after a restart |
+| `make check-walk-west` | Exercise the built wheel in a [temporary Walk West checkout](migration.md) with the game's native tests and a real terrain transition |
 | `make benchmark-menu` | Measure [Inventory preparation, first open and returns](benchmarks.md#the-last-beacon) in a native window |
 | `make benchmark-menu-updates` | Measure the same sequence offscreen without rendering frames |
 | `make ridgepack` | Play the layout demo with a mouse or keyboard |

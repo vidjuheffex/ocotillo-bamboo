@@ -1,11 +1,11 @@
 # How Walk West uses Bamboo
 
-Walk West runs on Bamboo and Panda3D. It opens a Bamboo application, registers
-its frame callbacks and uses Bamboo to upload packed triangle meshes. The game
-also calls Panda directly through the native objects Bamboo returns.
+Walk West uses Bamboo for its application, scene root, screen layers,
+diagnostics, action map and packed triangle meshes. The game also calls
+Panda directly through the native objects Bamboo returns.
 
-This audit reflects Walk West 0.2.2 at `5ae3bf2` with local edits on
-December 28, 2026. Its desktop project pins Bamboo 0.5.1 and Panda3D 1.10.16.
+This audit reflects Walk West 0.3.1 at `c345903`. Its desktop project pins
+Bamboo 0.5.9, Ocotillo Scheme 0.16.5 and Panda3D 1.10.16.
 The file paths below are relative to the Walk West checkout.
 
 ## Follow a frame
@@ -14,9 +14,9 @@ The file paths below are relative to the Walk West checkout.
 2. `src/world_native_host.sld` creates an owned application with
    `(coordinate-system 'y-up-left)`. It selects the output size and mode,
    opens the application and obtains the native ShowBase with
-   `application-host`. The game attaches its persistent scene to ShowBase's
-   render root. It sets up an orthographic UI camera and display region.
-3. The game registers `Size cameras` and `World` with `on-frame!`.
+   `application-host`. The game attaches its persistent scene beneath
+   Bamboo's application scene and creates a screen layer for the UI.
+3. The game registers `Size player camera` and `World` with `on-frame!`.
    The first updates the lenses when the aspect ratio changes. The second
    runs the game's frame handler. Bamboo dispatches them in registration
    order. The [profiler](profiling.md) can time each callback by name.
@@ -52,10 +52,19 @@ the game. See the [geometry contract](geometry.md) for the engine inputs.
 | Area | Bamboo supplies | Walk West owns |
 | --- | --- | --- |
 | Application | ShowBase lifetime, frame dispatch, stop and close | World setup, simulation order, camera rig and UI regions |
-| Input | Keyboard state and bindings | Actions, text entry, gamepads, player movement and pause rules |
+| Input | Action routing, held sources, rebinding and conflicts | Action definitions, device sampling, text entry, movement and pause rules |
 | Geometry | Validated triangle buffers and native paths | Generation, packet interpretation, visibility, streaming and retirement |
 | Profiling | Timer scopes and named callbacks | Which gameplay phases to instrument and which routes to measure |
 | Browser | Scheme libraries usable in the page | Game packaging, canvas, worker scheduling, browser controls and sound |
+
+## Streaming
+
+`src/world_streaming.scm` submits named jobs to `(world mesh)` in an
+isolated pool. Desktop completion observers queue tickets for the scene
+thread. Walk West prioritizes chunks by position, limits work per frame
+and evicts terrain as the player travels. The [scene director](transitions.md)
+can use the same kind of pool for finite loads. Keep the continuous
+streaming scheduler in the game.
 
 ## Desktop and browser evidence
 

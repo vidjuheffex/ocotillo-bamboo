@@ -121,6 +121,10 @@ dist:
 check-wheel: dist
 	sh tools/check-wheel.sh
 
+.PHONY: check-walk-west
+check-walk-west: dist
+	sh tools/check-walk-west.sh
+
 check: test docs check-wheel
 
 release-initial release-patch release-minor release-major:
