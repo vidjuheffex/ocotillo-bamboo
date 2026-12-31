@@ -279,7 +279,13 @@ the library names rebuilt successfully, in order.
 Errors also go to the current Scheme error port. After a failed batch,
 save a correction to retry. An idle frame does not repeat an unchanged error.
 
-If compilation or a top-level initializer fails, Bamboo restores the
+Bamboo orders the batch and runs it in one Ocotillo 0.16.7 reload
+transaction. Ocotillo manages generated helpers, retained code and imports.
+A library can use `(ocotillo reload)` to register `reload-on-commit!` or
+`reload-on-rollback!` during a reload. Hooks run after the transaction
+closes. A failing commit hook leaves the new bindings installed.
+
+If compilation or a top-level initializer fails, Ocotillo restores the
 previous Scheme bindings for the batch. **Side effects remain.** A reload
 cannot undo mutations of shared objects, files, native scene changes or
 new subscriptions. Keep top-level forms declarative. Refresh callbacks
@@ -290,7 +296,7 @@ A registered cooperative callback keeps its original body and captured
 state across reloads. Its global references use the updated module, so
 keep the names it calls available. During initialization a saved snapshot
 procedure can still read fields before their replacements are defined.
-Bamboo drops obsolete fields after compilation. Keep long-lived state in
+Ocotillo drops obsolete fields after compilation. Keep long-lived state in
 a separate library outside the reload batch.
 
 Each watch returns a cancellation procedure. Call `(stop-math!)` to stop

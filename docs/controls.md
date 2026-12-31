@@ -60,6 +60,7 @@ keyboard focus. Multiple invalidations in a frame coalesce.
 | --- | --- |
 | `button` | Zero-argument callback |
 | `toggle`, `checkbox` | Boolean binding |
+| `number-field` | Numeric binding and [editing options](widgets.md#numeric-fields-and-inspectors) |
 | `slider` | Numeric binding, minimum, maximum, positive step |
 | `radio-group`, `dropdown` | Zero-based index binding and list of strings |
 | `scroll-list` | Index binding, strings and number of visible entries |
@@ -411,7 +412,16 @@ Closing the scene or source releases the entire stack. Use
 
 Use `night-theme`, `paper-theme` or pass eight colors to `control-theme`
 in the order base, panel, well, hover, ink, muted, accent and on-accent.
+An optional ninth color sets the text selection background. The built-in
+themes use blue highlights so selections remain visible under the pointer.
+Eight-color themes keep their previous hover-based highlight.
 The standard widgets read `control-motion?` when building the view.
+
+For a numeric field, `control-value` reads the committed number and
+`(control-display-text group item)` reads the formatted value or active
+draft. Test the `invalid` state for feedback. Use the field ID on its
+text area and keys `(id less)`, `(id more)` and optionally `(id scrub)`
+on the step buttons and draggable label.
 
 A custom presenter can read `control-label`, `control-value` and
 `control-state?`. Use the ID as the actionable box's key, or a list of

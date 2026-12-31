@@ -238,8 +238,17 @@
             (set-host! app
               (call/kw constructor (windowType (str (symbol->string (setting app 'mode 'onscreen))))))))
         (call-method (host-of app) 'disable-mouse)
-        ;; A close event should return from run! and allow Scheme cleanup.
-        (attribute-set! (host-of app) 'finalizeExit (lambda () (request-stop! app)))))
+        ;; Cocoa may process Quit inside renderFrame. Defer closing the
+        ;; native window until the owner has stepped out of the draw loop.
+        (let* ((host (host-of app)) (win (attribute-ref host 'win)))
+          (define (finish!)
+            (request-stop! app)
+            ;; Returning from userExit does not end the current Panda step.
+            (call-method (attribute-ref host 'taskMgr) 'remove "igLoop"))
+          (attribute-set! host 'finalizeExit finish!)
+          (when (and (string=? platform "darwin") (hasattr win "set_close_request_event"))
+            (call-method host 'accept "bamboo-close-request" (lambda () (call-method host 'userExit)))
+            (call-method win 'set-close-request-event "bamboo-close-request")))))
 
     (define (validate-axes! app)
       (let ((axes (setting app 'axes (if (setting app 'borrow #f) #f 'z-up))))

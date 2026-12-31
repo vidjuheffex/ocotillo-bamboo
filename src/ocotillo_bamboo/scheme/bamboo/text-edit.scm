@@ -1,6 +1,6 @@
 ;; Included by (bamboo controls). A field holds its configuration, a focus
 ;; group owns the edit session, and the application owns the actual string.
-(define (field? c) (memq (control-kind c) '(text-field text-area)))
+(define (field? c) (memq (control-kind c) '(number-field text-field text-area)))
 (define (placeholder s)
   (unless (string? s) (error "expected placeholder text"))
   (cons 'placeholder s))
@@ -53,7 +53,7 @@
 
 (define-record-type <editor>
   (editor field initial value stops point mark preview past future dismiss screen) editor?
-  (field edited) (initial original set-original!) (value contents set-contents!)
+  (field edited set-edited!) (initial original set-original!) (value contents set-contents!)
   (stops stops set-stops!) (point point set-point!) (mark mark set-mark!)
   (preview preview set-preview!) (past past set-past!) (future future set-future!)
   (dismiss dismiss set-dismiss!) (screen screen set-screen!))
@@ -83,7 +83,8 @@
   (set-point! e i)
   (unless extend? (set-mark! e i)))
 (define (current-edit g)
-  (let* ((e (editing g)) (s (control-value (edited e))))
+  (let* ((e (editing g)) (s (if (and (numeric? (edited e)) (not (string=? (original e) (contents e))))
+                                  (contents e) (field-string (edited e)))))
     ;; An external model replacement starts a fresh history. A late undo
     ;; or Escape must not resurrect an older application value.
     (unless (string=? s (contents e))
@@ -96,7 +97,7 @@
   (let ((s (car state)))
     (set-contents! e s) (set-stops! e (boundaries s))
     (set-point! e (cadr state)) (set-mark! e (caddr state))
-    (put! (edited e) s)))
+    (unless (numeric? (edited e)) (put! (edited e) s))))
 (define (replace-range! e start end incoming)
   (let* ((c (edited e)) (s (contents e)) (part (clean-text c incoming))
          (next (string-append (substring s 0 start) part (substring s end (string-length s))))
@@ -111,7 +112,7 @@
              (set-future! e '()))
            (set-contents! e next) (set-stops! e points)
            (move-point! e (find (lambda (i) (>= i (+ start (string-length part)))) points) #f)
-           (unless (string=? s next) (put! c next))
+           (unless (or (numeric? c) (string=? s next)) (put! c next))
            #t))))
 (define (replace! e s)
   (let ((range (selection e))) (replace-range! e (car range) (cadr range) s)))
@@ -123,10 +124,10 @@
   (define (finish! result)
     (when (pending?)
       (set-dismiss! e #f)
-      (cond ((or (not result) (not (string=? (contents e) (control-value (edited e)))))
+      (cond ((or (not result) (not (string=? (contents e) (field-string (edited e)))))
              (end-edit! g))
             ((replace-range! e 0 (string-length (contents e)) result)
-             (when (eq? e (editing g)) (end-edit! g))))
+             (when (eq? e (editing g)) (blur-edit! g))))
       ((notify g))))
   (set-dismiss! e 'pending)
   (guard (ex (else (when (pending?) (end-edit! g)) (raise ex)))
@@ -136,11 +137,12 @@
         (set-dismiss! e cancel)))))
 (define (open-editor! g c provider)
   (end-edit! g)
-  (let* ((s (control-value c)) (n (string-length s))
+  (let* ((s (field-string c)) (n (string-length s))
          (e (editor c s s (boundaries s) n n "" '() '() #f #f)))
     (set-focus! g (control-id c))
     (set-popup! g #f) (set-choice! g #f)
     (set-editing! g e)
+    (when (and (numeric? c) (field-option c 'select #t)) (set-mark! e 0))
     (when provider (request-keyboard! g e provider))
     e))
 ;;> Activate a focused field, trying the platform provider first. The
@@ -214,14 +216,17 @@
                 (restore! e state))))
     ((enter) (if (eq? 'text-area (control-kind (edited e))) (replace! e "\n") (end-edit! g)))
     ((submit) (end-edit! g))
-    ((cancel) (end-edit! g) (unless (string=? s (original e)) (put! (edited e) (original e))))
+    ((cancel) (end-edit! g) (unless (or (numeric? (edited e)) (string=? s (original e))) (put! (edited e) (original e))))
     (else (error "unknown text command" cmd))))
 (define (control-edit! g cmd . extend)
   (and (editing g)
        (begin
          (if (control-keyboard-active? g)
              (when (eq? cmd 'cancel) (end-edit! g))
-             (edit-command! g (current-edit g) cmd (and (pair? extend) (car extend))))
+             (let ((c (edited (editing g))))
+               (if (and (numeric? c) (memq cmd '(enter submit up down)))
+                   (commit-number! g c (case cmd ((up) 1) ((down) -1) (else 0)))
+                   (edit-command! g (current-edit g) cmd (and (pair? extend) (car extend))))))
          (edit-changed! g) #t)))
 
 ;; Keyboard edges drive commands. Only committed text events insert characters,
@@ -230,7 +235,7 @@
   (and (editing g)
     (begin
       (case event
-        ((blur) (unless (control-keyboard-active? g) (control-compose! g "")))
+        ((blur) (unless (control-keyboard-active? g) (if (numeric? (edited (editing g))) (begin (blur-edit! g) ((notify g))) (control-compose! g ""))))
         ((text) (control-text! g data))
         ((preedit) (control-compose! g data))
         ((key repeat-key)

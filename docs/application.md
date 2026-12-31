@@ -45,6 +45,11 @@ Bamboo, 800 × 600, with Panda's Z-up axes. Choose
 objects such as a directional light after opening the application.
 A light's initial forward direction depends on the current convention.
 
+On macOS, Bamboo routes Command-Q and the close button through the owned
+window’s close request. The draw task stops and `run!` returns. Keep
+`close-application!` in the cleanup path so scene resources are released
+before the host destroys the window. Borrowed hosts retain their own policy.
+
 Only one ShowBase can own the process at a time. An application opens once.
 Closing it removes the frame task, releases the [scene](geometry.md),
 destroys the owned host and unloads the session's window settings.

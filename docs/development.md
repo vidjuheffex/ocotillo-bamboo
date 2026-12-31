@@ -3,7 +3,7 @@
 ## Work from a checkout
 
 Use uv, Make and Python 3.12–3.14. Bamboo requires Ocotillo Reactive
-0.7.0 or later and Ocotillo Scheme 0.16.6 or later. The default environment
+0.8.0 or later and Ocotillo Scheme 0.16.7 or later. The default environment
 is headless.
 Run `uv sync --locked` from the repository root. Use
 `uv sync --locked --group native` for [desktop development](#desktop-panda-builds).
@@ -13,6 +13,8 @@ The bare import check needs no graphics libraries.
 
 | Command | Result |
 | --- | --- |
+| `make check-edits` | Test slider transactions and the [inspector](widgets.md#cancellable-slider-edits) against the locked Reactive package. |
+| `make check-widgets check-weather` | Exercise both widget demos offscreen and capture the gallery and sample forecasts in `dist/` |
 | `make test` | Run deterministic Node browser-driver tests, then each `tests/test_*.scm` with Ocotillo and SRFI 64 in its own process |
 | `make check-resources` | Reload the shared leaf mesh offscreen, verify 21 leaf placements and save `dist/autumn.png` |
 | `make menu` | Play [The Last Beacon](menu.md) with a gamepad, keyboard or mouse |
@@ -674,10 +676,9 @@ fallback base. No CDN fallback, downloader or arbitrary wheel scanning is used.
 
 `examples/browser/runtime.mjs` defines schema **1** of `bamboo-runtime.json`:
 Pyodide **314.1.0.dev0**, build **30373fb51ecf**, Python **3.14.2**, ABI **2026_0**,
-platform **emscripten_5_0_3**, Ocotillo **0.16.6**, custom Panda **1.11.0**.
+platform **emscripten_5_0_3**, Ocotillo **0.16.7**, custom Panda **1.11.0**.
 Required declared features are `webgl2`, `css-pixel-framebuffer`,
-`cooperative-scheme`, `null-panda-audio` (in that canonical order). This is the
-one locally exercised build contract, **not arbitrary Panda/Pyodide compatibility**.
+`cooperative-scheme`, `null-panda-audio` (in that canonical order). Reassemble older runtime directories with the matching Ocotillo archive.
 Desktop remains **1.10.16**; matching source/features are not promised.
 
 The exact HTTP file allowlist is:
@@ -962,3 +963,10 @@ cached dependencies/runtime artifacts were reused; desktop remains 1.10.16.
 No runtime bundle/downloader, dependency change, game edit, authored Python,
 autonomous input/focus/permission/audio-device operation or audible-output
 validation is implied by these checks or the unqualified user report.
+
+## Native macOS quit check
+
+Run `make check-macos-quit` in a macOS desktop session. It opens its own
+window, invokes the AppKit Quit action and checks draw task retirement,
+window lifetime and scene cleanup. The test loads PyObjC through uv for
+this command only.

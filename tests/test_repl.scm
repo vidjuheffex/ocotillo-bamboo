@@ -35,6 +35,7 @@
 (repl-reload! game '(repl game))
 (repl-reload! game '(repl game))
 (test-assert "removed definitions are discarded" (not (contains env "temporary")))
+(test-assert "Ocotillo commits the reload transaction" (repl-eval! game "committed?"))
 (test-equal "initializer can call the previous snapshot" 3 (repl-eval! game "revision"))
 (test-equal "preserves module filename" original-path (getitem env "__file__"))
 (test-assert "same world after two reloads" (eq? world (repl-eval! game "world")))

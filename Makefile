@@ -195,3 +195,20 @@ check-browser-example:
 .PHONY: browser-runtime
 browser-runtime:
 	bash runtime/build.sh
+
+.PHONY: widgets weather inspector check-widgets check-weather check-edits
+widgets weather inspector:
+	uv run --locked --group native ocotillo demos/$@.scm
+
+check-widgets check-weather:
+	mkdir -p dist
+	uv run --locked --group native ocotillo demos/$(@:check-%=%).scm --check
+
+check-edits:
+	mkdir -p dist
+	uv run --locked --group native ocotillo tests/test_widget_edits.scm
+	uv run --locked --group native ocotillo demos/inspector.scm --check
+
+.PHONY: check-macos-quit
+check-macos-quit:
+	uv run --locked --group native --with pyobjc-framework-Cocoa ocotillo tests/macos-quit.scm

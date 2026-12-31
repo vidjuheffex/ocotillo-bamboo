@@ -26,6 +26,7 @@ nav:
       - The Last Beacon: menu.md
       - Screen navigation and world labels: navigation.md
       - Layout and presentation: layout.md
+      - Widgets: widgets.md
       - Controls and styling: controls.md
       - Actions and rebinding: actions.md
       - Audio mixer: audio.md
@@ -41,6 +42,7 @@ nav:
       - API reference: api-reference.md
   - Design:
       - Walk West audit: audit.md
+      - Widget and editing proposal: editor-proposal.md
       - Architecture and API: architecture.md
       - Walk West integration checks: migration.md
   - Development:

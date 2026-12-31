@@ -172,10 +172,19 @@
 (step! second)
 (test-equal "new host after teardown" 48 (call-method (application-output second) 'get-x-size))
 (test-equal "no stale callbacks" 3 frames)
-(call-method (application-host second) 'userExit)
+;; Close while Panda is dispatching input, before the normal render task.
+(define mgr (attribute-ref (application-host second) 'taskMgr))
+(test-assert "owned host draws before close" (call-method mgr 'hasTaskNamed "igLoop"))
+(call-method mgr 'add
+  (lambda (task)
+    (call-method (application-host second) 'userExit)
+    (attribute-ref task 'done))
+  "test-window-close" -1)
 (define stopped-frames 0)
 (on-frame! second (lambda (dt) (set! stopped-frames (+ 1 stopped-frames))))
 (step! second)
+(test-assert "window close retires draw in the same step"
+  (not (call-method mgr (quote hasTaskNamed) "igLoop")))
 (test-equal "window close stops updates and returns to Scheme" 0 stopped-frames)
 (on-dispose! (application-scene second) (lambda () (error "owned cleanup probe")))
 (test-error "owned cleanup error reported" #t (close-application! second))

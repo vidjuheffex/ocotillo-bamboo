@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- Add `(bamboo widgets)` for keyed interactive layouts with shared rendering
+  and hit testing. Preserve focus and pointer capture across rebuilds.
+- Compose toolbars, tabs, segmented choices, labeled property rows and
+  collapsible inspector sections. Try `make widgets` and `make weather`
+  to explore the Night and Paper themes and improved text selection.
+- Edit numbers with local drafts, bounds, steppers and drag scrubbing.
+  Link XYZ fields to move all three axes in one undo step.
+- Add `(bamboo edits)` for cancellable slider and numeric gestures.
+  Run `make inspector` to try live previews, undo and redo.
+- Fix a macOS Command-Q crash by keeping the native window alive until
+  Bamboo stops rendering and cleans up its owned Panda host.
+- Require Ocotillo Reactive 0.8.0+ and Ocotillo Scheme 0.16.7+. Use Scheme
+  reload transactions for library batches, retained callbacks and rollback.
+  Update the offline browser runtime contract to match.
+
 ## 0.9.1 - 2026-12-31
 
 - Fix hot reload losing runtime bindings needed by scheduled frame callbacks

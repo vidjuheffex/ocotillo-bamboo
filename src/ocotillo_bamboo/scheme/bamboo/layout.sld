@@ -1,7 +1,7 @@
 ;;> Pure flow objects and top-left logical rectangles. No renderer or global tree.
 (define-library (bamboo layout)
   (export row column stack grid wrap flow radial canvas space box text custom-layout
-          flow-object? flow-kind flow-children property style define-style
+          flow-object? flow-kind flow-children flow-slot map-flow-slots property style define-style
           width height min-width min-height max-width max-height fill percent
           gap padding align justify align-self tracks row-tracks minmax auto-tracks radius start-angle offset
           responsive aspect-ratio paragraph span strong inline-image
@@ -114,6 +114,21 @@
     (define (property obj name . fallback)
       (let ((entry (assq name (properties obj))))
         (if entry (cdr entry) (and (pair? fallback) (car fallback)))))
+    ;;> Embed a value in a flow for substitution before measurement.
+    (define (flow-slot value) (make-flow 'slot (list (cons 'value value)) '()))
+    ;;> Replace slots with flows, retaining untouched subtrees by identity.
+    (define (map-flow-slots tree render)
+      (define (visit obj)
+        (if (eq? (flow-kind obj) 'slot)
+            (let ((replacement (render (property obj 'value))))
+              (unless (flow-object? replacement) (error "expected flow for slot"))
+              replacement)
+            (let ((kids (flow-children obj)))
+              (if (null? kids) obj
+                  (let ((next (map visit kids)))
+                    (if (every eq? kids next) obj
+                        (make-flow (flow-kind obj) (properties obj) next)))))))
+      (visit tree))
     ;; Bind inherited text properties to a particular occurrence. A shared
     ;; flow may appear under different parents in the same presentation.
     (define (type-style obj)
@@ -315,6 +330,8 @@
       ;; work for this layout only, since the branch can read reactive state.
       (define choices '())
       (define (expand obj w)
+        (when (eq? (flow-kind obj) (quote slot))
+          (error "unresolved flow slot, use mount-widgets! for widgets"))
         (if (not (eq? 'responsive (flow-kind obj))) obj
             (let* ((key (cons obj w)) (entry (assoc key choices)))
               (if entry (cdr entry)
