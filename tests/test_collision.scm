@@ -110,17 +110,21 @@
 (call-method reversed 'set-collide-mask 8)
 (define coordinate-query (make-ray-query owner coordinate-parent host))
 (define local-query (make-ray-query owner coordinate-parent coordinate-pivot))
-(define (check-vector label expected actual tolerance)
-  (for-each (lambda (axis value)
+(define (check-vector label expected actual tolerance . offsets)
+  ;; A world point goes through Panda's inverse and forward transforms.
+  ;; Allow three float32 steps at each translation's scale. Subtracting
+  ;; the origin later cannot restore precision lost in those transforms.
+  (for-each (lambda (axis value shift)
               (test-approximate (string-append label " " (symbol->string axis))
-                value (attribute-ref actual axis) tolerance))
-            '(x y z) expected))
-(define (check-contact label hit path point normal distance tolerance)
+                value (attribute-ref actual axis)
+                (max tolerance (* 3.0 (expt 2 -23) (abs shift)))))
+            '(x y z) expected (if (null? offsets) '(0 0 0) (car offsets))))
+(define (check-contact label hit path point normal distance tolerance . offsets)
   (test-assert (string-append label " hit") (ray-hit? hit))
   ;; Keep a native miss diagnostic useful instead of aborting the whole suite.
   (when (ray-hit? hit)
     (test-native (string-append label " path") path (ray-hit-path hit))
-    (check-vector (string-append label " point") point (ray-hit-point hit) tolerance)
+    (apply check-vector (string-append label " point") point (ray-hit-point hit) tolerance offsets)
     (check-vector (string-append label " normal") normal (ray-hit-normal hit) 0.00001)
     (test-approximate (string-append label " distance") distance
       (ray-hit-distance hit) tolerance)))
@@ -173,9 +177,8 @@
   (raycast coordinate-query -2 24 30 1 0 0 8 8) reversed
   '(6 24 30) '(-1 0 0) 8 0.00001)
 (set-scale! coordinate-pivot 1 1 1)
-;; Float32 has ~0.002-unit spacing here: these binary-exact placements and
-;; half-unit contacts are representable. This is not a double-precision or
-;; arbitrary-large-world guarantee. A 512-multiple origin shift is caller policy.
+;; The offsets are exact powers of two. At 16384 the float32 spacing
+;; is 0.001953125. Windows Panda reports about 0.00488 of Z error here.
 (define far-offset '(8192 4096 -16384))
 (define far-contact #f)
 (for-each
@@ -185,14 +188,14 @@
       (let ((contact (raycast coordinate-query (+ x 10) (+ y 23.5) (+ z 33)
                              -1 0 0 4 4)))
         (check-contact placement contact asymmetric
-          (list (+ x 6) (+ y 23.5) (+ z 33)) '(1 0 0) 4 0.004)
+          (list (+ x 6) (+ y 23.5) (+ z 33)) '(1 0 0) 4 0.004 offset)
         (when (string=? placement "far origin") (set! far-contact contact))
         (when (and (string=? placement "rebased origin") far-contact contact)
           (check-vector "same contact after subtracting origin shift"
             (map (lambda (axis shift)
                    (- (attribute-ref (ray-hit-point far-contact) axis) shift))
                  '(x y z) far-offset)
-            (ray-hit-point contact) 0.004)
+            (ray-hit-point contact) 0.004 far-offset)
           (check-vector "rebase leaves normal unchanged"
             (map (lambda (axis) (attribute-ref (ray-hit-normal far-contact) axis)) '(x y z))
             (ray-hit-normal contact) 0.00001)
@@ -205,7 +208,7 @@
         (not (raycast coordinate-query (+ x 10) (+ y 24.5) (+ z 35) -1 0 0 8 4)))
       (check-contact (string-append placement " back-side contact")
         (raycast coordinate-query (+ x 2) (+ y 23.5) (+ z 33) 1 0 0 4 4) asymmetric
-        (list (+ x 6) (+ y 23.5) (+ z 33)) '(1 0 0) 4 0.004)
+        (list (+ x 6) (+ y 23.5) (+ z 33)) '(1 0 0) 4 0.004 offset)
       (test-assert (string-append placement " short reach miss")
         (not (raycast coordinate-query (+ x 10) (+ y 23.5) (+ z 33) -1 0 0 3.9 4)))))
   '("near origin" "far origin" "rebased origin")
