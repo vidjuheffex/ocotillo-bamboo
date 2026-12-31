@@ -184,7 +184,11 @@
 (call-method listener 'set-pos 1 2 3)
 (call-method emitter 'set-pos 5 4 6)
 (place-voice! bell emitter listener)
-(test-equal "relative to explicit listener" '(4.0 2.0 3.0 0.0 0.0 0.0) native.coords)
+;; Panda transforms the position in float32. Velocity is supplied directly.
+(test-approximate "listener-relative x" 4.0 (list-ref native.coords 0) 1e-6)
+(test-approximate "listener-relative y" 2.0 (list-ref native.coords 1) 1e-6)
+(test-approximate "listener-relative z" 3.0 (list-ref native.coords 2) 1e-6)
+(test-equal "stationary emitter velocity" '(0.0 0.0 0.0) (list-tail native.coords 3))
 (call-method listener 'set-h 180)
 (place-voice! bell emitter listener)
 (test-approximate "listener facing away flips right" -4. (car native.coords) .00001)
