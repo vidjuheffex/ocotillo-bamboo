@@ -577,9 +577,9 @@ lifecycle, not speaker output. Audible output and browser playback remain
 
 The initial investigation established a boundary that still applies to native voices. The local Panda
 WebAssembly build used by the browser probe has no registered audio backend:
-`../walk-west/web/panda3d/build.sh` selects `--nothing` and enables Python,
+`runtime/panda3d/build.sh` selects `--nothing` and enables Python,
 zlib, FreeType, PNG, Direct and GLES2, but no audio backend; its side-module
-link contains no audio plugin. `web/panda3d/p3dweb.c` registers image types and
+link contains no audio plugin. `runtime/panda3d/p3dweb.c` registers image types and
 WebGL only. Bamboo's `tests/browser.scm` also explicitly selects
 `audio-library-name null`. A successful null sound operation is not playback
 or activation evidence. These are checked-in build/source findings, not runtime

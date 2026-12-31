@@ -178,3 +178,7 @@ serve-browser-example:
 check-browser-example:
 	uv run --locked --python 3.14 --group native ocotillo build -o dist/browser-example examples/browser/app.scm
 	node tools/check-browser-audio.mjs --example
+
+.PHONY: browser-runtime
+browser-runtime:
+	bash runtime/build.sh

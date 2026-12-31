@@ -19,8 +19,8 @@ if(metadata.version!=='314.1.0-dev.20261220'||!metadata.description.includes(sup
 const archive=join(source,'python.zip');
 const patterns=['ocotillo/*','ocotillo_scheme.dist-info/*','urllib3/*','pywhatwgurl/*','idna/*'];
 const {stdout:ocotilloMetadata}=await run('unzip',['-p',archive,'ocotillo_scheme.dist-info/METADATA']);
-if(!/^Version: 0\.15\.2$/m.test(ocotilloMetadata))throw new Error('Unsupported Ocotillo archive version');
-const dependencyChecks=[['urllib3/_version.py',/2\.8\.0/],['pywhatwgurl/_version.py',/0\.1\.2/],['idna/package_data.py',/3\.22/]];
+if (!ocotilloMetadata.split(/\r?\n/).includes("Version: " + supportedRuntime.ocotillo)) throw new Error("Unsupported Ocotillo archive version");
+const dependencyChecks=[['urllib3/_version.py',/2\.8\.1/],['pywhatwgurl/_version.py',/0\.1\.2/],['idna/package_data.py',/3\.22/]];
 for(const [name,version]of dependencyChecks){const {stdout}=await run('unzip',['-p',archive,name]);if(!version.test(stdout))throw new Error('Unsupported dependency '+name);}
 const {stdout:pandaMetadata}=await run('unzip',['-p',join(source,supportedRuntime.pandaWheel),'panda3d-1.11.0.dist-info/METADATA']);
 if(!/^Version: 1\.11\.0$/m.test(pandaMetadata))throw new Error('Unsupported Panda wheel metadata');
@@ -40,6 +40,6 @@ for(const name of ['LICENSE','LICENSE-Python','LICENSE-Pillow'])await copyFile(j
  */
 const digest=data=>createHash('sha256').update(data).digest('hex'),files={};
 for(const name of runtimeFiles)files[name]=digest(await readFile(join(target,name)));
-const manifest={...supportedRuntime,files,provenance:{sourceDirectory:source,pyodidePackage:metadata,sourcePythonZipSHA256:digest(await readFile(archive)),selection:patterns,archiveEntries:entries.length,dependencies:{urllib3:'2.8.0',pywhatwgurl:'0.1.2',idna:'3.22'},note:'Selected local build artifacts; no game code or game runtime.js copied. Native Panda remains separate.'}};
+const manifest={...supportedRuntime,files,provenance:{sourceDirectory:source,pyodidePackage:metadata,sourcePythonZipSHA256:digest(await readFile(archive)),selection:patterns,archiveEntries:entries.length,dependencies:{urllib3:'2.8.1',pywhatwgurl:'0.1.2',idna:'3.22'},note:'Selected local build artifacts; no game code or game runtime.js copied. Native Panda remains separate.'}};
 await writeFile(join(target,'bamboo-runtime.json'),JSON.stringify(manifest,null,2)+'\n');
 await loadRuntime(target);console.log(`Offline runtime assembled: ${target}; ${entries.length} selected archive entries; exact manifest SHA256 allowlist. No downloads.`);

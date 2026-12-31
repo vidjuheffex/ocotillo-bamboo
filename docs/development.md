@@ -227,7 +227,7 @@ source/wheel builds and isolated installed-wheel suites. These checks are headle
 ## Browser audio activation prerequisite
 
 The post-0.1.0 source investigation found no real Panda browser playback context
-to borrow: the sibling `web/panda3d/build.sh` enables no audio backend, its
+to borrow: this checkout’s `runtime/panda3d/build.sh` enables no audio backend, its
 `p3dweb.c` registers only image/WebGL plugins, and `tests/browser.scm` explicitly
 uses null audio. Walk West's `world_web.sld` privately owns the context used by
 its `browser-clip` playback; `web/runtime.js` does not expose it. See the
@@ -271,9 +271,9 @@ and no OpenAL/FMOD manager or WebAudio/HTMLMedia context strings.
 In the inspected game snapshot, `src/world_assets.sld` selects `web-sound` and
 `src/world_web.sld` privately creates and owns the Web Audio context, master
 gain, wake listeners and clips. That private context is not handed to Bamboo.
-Walk West's `web/panda3d/build.sh:25,76–79,91–97` pins Panda
+Bamboo’s `runtime/panda3d/build.sh:25,76–79,91–97` pins Panda
 `ec9ea0a93a7de249efea3f41b4fdf878f5e1650b` and enables no audio backend;
-`web/panda3d/p3dweb.c:4–15` registers only image types and WebGL. Cached pinned
+`runtime/panda3d/p3dweb.c:4–15` registers only image types and WebGL. Cached pinned
 Panda sources `panda/src/audio/config_audio.cxx:42–43`,
 `audioManager.cxx:49–118` and `nullAudioManager.cxx:38–56,135–145` document the
 null default, null fallback, invalid/inactive observation and no-op activation.
@@ -670,7 +670,7 @@ fallback base. No CDN fallback, downloader or arbitrary wheel scanning is used.
 
 `examples/browser/runtime.mjs` defines schema **1** of `bamboo-runtime.json`:
 Pyodide **314.1.0.dev0**, build **30373fb51ecf**, Python **3.14.2**, ABI **2026_0**,
-platform **emscripten_5_0_3**, Ocotillo **0.15.2**, custom Panda **1.11.0**.
+platform **emscripten_5_0_3**, Ocotillo **0.16.6**, custom Panda **1.11.0**.
 Required declared features are `webgl2`, `css-pixel-framebuffer`,
 `cooperative-scheme`, `null-panda-audio` (in that canonical order). This is the
 one locally exercised build contract, **not arbitrary Panda/Pyodide compatibility**.
@@ -712,16 +712,29 @@ UV_OFFLINE=1 make check-browser-example check-browser-lifecycle check-browser-au
 
 Assembly is opt-in, offline, output-must-not-exist and never edits its input.
 It needs existing `zip`/`unzip`, checks source Pyodide/Panda/Ocotillo metadata and
-selects only `ocotillo/`, `ocotillo_scheme.dist-info/`, `urllib3/` **2.8.0**,
+selects only `ocotillo/`, `ocotillo_scheme.dist-info/`, `urllib3/` **2.8.1**,
 `pywhatwgurl/` **0.1.2**, `idna/` **3.22** from the existing `python.zip`.
 It excludes game packages, templates and assets.
 Third-party notices within those trees and supplied Pyodide/Python/Pillow
-licenses are retained. For this validation only, the existing sibling build's
-`web/dist` was accessed read-only. That is artifact provenance, **not a startup
-prerequisite**. Its staged Ocotillo really is 0.15.2;
-the game's newer lockfile version is not substituted. Obtaining/rebuilding these
-custom artifacts independently remains the host's responsibility; no download or
-unverified build recipe is invented here.
+licenses are retained.
+
+### Build a standalone runtime
+
+Run `make browser-runtime` from this checkout with Bash, uv, Node 24, git,
+rsync, tar, shasum, zip and unzip. Use a new output directory for each build
+with `bash runtime/build.sh dist/my-runtime`. The default is `dist/browser-runtime`.
+The build also writes a ZIP beside the directory. The manual Browser runtime workflow archives the ZIP by commit.
+
+The build verifies the Pyodide snapshot and packages the Python dependencies
+from the Bamboo lockfile in a temporary environment. To reuse a trusted
+matching Panda wheel set `BAMBOO_PANDA_WHEEL` to its absolute path. Otherwise
+the builder uses `runtime/vendor` and runs the pinned Panda cross-build on a
+cache miss. Rebuild the wheel after changing the patch or toolchain. Use a
+dedicated `PANDA_WEB_WORK` directory for the compiler and source cache.
+
+Set `BAMBOO_BROWSER_RUNTIME` to the absolute output path for browser checks.
+Keep the manifest local. Distribute only the listed payloads and licenses
+with applications. A matching hash checks integrity, not publisher identity.
 
 ### Installed-wheel example outside a checkout
 

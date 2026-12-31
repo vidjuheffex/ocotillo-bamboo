@@ -88,3 +88,9 @@ test('portable CLI executes through a symlinked path rather than silently exitin
  const env={...process.env};delete env.BAMBOO_BROWSER_RUNTIME;
  await assert.rejects(promisify(execFile)(process.execPath,[join(dir,'linked','serve.mjs')],{env,timeout:5000}),/BAMBOO_BROWSER_RUNTIME/);
 }));
+
+test('the shared browser runtime matches the Scheme runtime used by Bamboo', async () => {
+  const lock = await (await import('node:fs/promises')).readFile(new URL('../uv.lock', import.meta.url), 'utf8');
+  const version = /name = "ocotillo-scheme"\nversion = "([^"]+)"/.exec(lock)[1];
+  assert.equal(supportedRuntime.ocotillo, version);
+});

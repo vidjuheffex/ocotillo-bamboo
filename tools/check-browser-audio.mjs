@@ -37,7 +37,7 @@ if (process.argv.includes('--serve')) {
       executable=join(cache,builds[0],'chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing');
     }
     profile=await mkdtemp(join(tmpdir(),'bamboo-audio-cdp-'));
-    browser=spawn(executable,['--headless=new','--use-angle=swiftshader','--enable-unsafe-swiftshader','--enable-gpu','--ignore-gpu-blocklist','--force-device-scale-factor=2','--no-first-run','--no-default-browser-check','--disable-background-networking','--autoplay-policy=user-gesture-required','--remote-debugging-port=0',`--user-data-dir=${profile}`,'about:blank'],{stdio:['ignore','ignore','pipe']});
+    browser=spawn(executable,['--headless=new','--use-mock-keychain','--password-store=basic','--use-angle=swiftshader','--enable-unsafe-swiftshader','--enable-gpu','--ignore-gpu-blocklist','--force-device-scale-factor=2','--no-first-run','--no-default-browser-check','--disable-background-networking','--autoplay-policy=user-gesture-required','--remote-debugging-port=0',`--user-data-dir=${profile}`,'about:blank'],{stdio:['ignore','ignore','pipe']});
     const endpoint=await new Promise((resolve,reject)=>{
       let output=''; browser.stderr.on('data',chunk=>{output+=chunk; const match=output.match(/DevTools listening on (ws:\/\/[^\s]+)/); if(match) resolve(match[1]);});
       browser.once('error',reject); browser.once('exit',code=>reject(new Error(`Chromium exited ${code}: ${output}`)));

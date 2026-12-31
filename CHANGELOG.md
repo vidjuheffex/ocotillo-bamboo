@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Build a standalone browser runtime with `make browser-runtime`. The offline
+  example and runtime assembler now use Ocotillo 0.16.6 and urllib3 2.8.1.
+- Run Chromium probes with a temporary profile and mock Keychain. Verify
+  late screen layers and native pointer coordinates in the Retina check.
+
 ## 0.7.0 - 2026-12-30
 
 - Add `(bamboo transitions)` for asynchronous scene preparation, preloading,

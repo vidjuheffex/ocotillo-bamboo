@@ -1,7 +1,7 @@
 ;; Opt-in native test. Run on macOS with the development build.
 (import (scheme base) (scheme process-context) (srfi 64) (ocotillo python)
         (only panda3d.core ConfigVariableBool loadPrcFileData)
-        (bamboo application) (bamboo ui) (bamboo layout))
+        (bamboo application) (bamboo screen) (bamboo ui) (bamboo layout))
 (test-begin "macOS display scale")
 (define results (test-runner-current))
 (loadPrcFileData "" "audio-library-name null")
@@ -19,6 +19,15 @@
           (test-approximate "logical height" 360 h .01)
           (stack (text "Retina" (key 'word) (offset 120 70) (width 80) (height 36))))))
       (step! app)
+      ;; A console can be opened long after the first frame.
+      (let* ((layer (make-screen-layer app 90)) (region (screen-layer-region layer)))
+        (step! app)
+        (test-equal "late overlay covers the framebuffer"
+          (list (call-method output 'get-fb-x-size) (call-method output 'get-fb-y-size))
+          (list (call-method region 'get-pixel-width) (call-method region 'get-pixel-height)))
+        (test-equal "native pointer still hits overlay centre" '(0.0 0.0)
+          (screen-point layer (* 320 zoom) (* 180 zoom)))
+        (close-screen-layer! layer))
       (test-equal "DPI setting" enabled? (call-method dpi 'get-value))
       (test-approximate "display scale" (if enabled?
         (call-method (attribute-ref (application-host app) 'pipe) 'get-display-zoom) 1.) zoom .01)

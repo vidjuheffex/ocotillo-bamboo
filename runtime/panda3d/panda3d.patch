@@ -1,0 +1,326 @@
+diff --git a/makepanda/makepanda.py b/makepanda/makepanda.py
+index d78766e..aec0f38 100755
+--- a/makepanda/makepanda.py
++++ b/makepanda/makepanda.py
+@@ -1732,6 +1732,10 @@ def CompileLib(lib, obj, opts):
+ ########################################################################
+
+ def CompileLink(dll, obj, opts):
++    if GetTarget() == 'emscripten' and GetOrigExt(dll) == '.exe' and os.environ.get('MAKEPANDA_SKIP_EXE'):
++        # Pyodide side-module build: executables cannot link without libpython.
++        open(dll, 'w').close()
++        return
+     if (COMPILER=="MSVC"):
+         if not BOOUSEINTELCOMPILER:
+             cmd = "link /nologo "
+diff --git a/panda/src/express/virtualFileSystem.cxx b/panda/src/express/virtualFileSystem.cxx
+index f90b54c..0e85360 100644
+--- a/panda/src/express/virtualFileSystem.cxx
++++ b/panda/src/express/virtualFileSystem.cxx
+@@ -860,7 +860,12 @@ get_global_ptr() {
+ #ifdef __EMSCRIPTEN__
+     // Unless we're running in node.js, we don't have a filesystem, and instead
+     // mount the current server root as our filesystem root.
++#ifdef P3D_EMSCRIPTEN_HOST_FS
++    // The host runtime (Pyodide) owns the Emscripten filesystem; use it as-is.
++    bool is_node = true;
++#else
+     bool is_node = (bool)EM_ASM_INT(return (typeof process === 'object' && typeof process.versions === 'object' && typeof process.versions.node === 'string'));
++#endif
+     if (!is_node) {
+       _global_ptr->mount(new VirtualFileMountHTTP(URLSpec("/")), "/", MF_read_only);
+
+diff --git a/panda/src/glstuff/glGraphicsStateGuardian_src.cxx b/panda/src/glstuff/glGraphicsStateGuardian_src.cxx
+index 0c59c4f..1918a3d 100644
+--- a/panda/src/glstuff/glGraphicsStateGuardian_src.cxx
++++ b/panda/src/glstuff/glGraphicsStateGuardian_src.cxx
+@@ -586,6 +586,16 @@ copy_image(unsigned char *new_image, const unsigned char *orig_image,
+                         orig_image_size / 6);
+       return;
+     }
++    if (num_components == 3 && component_width == 4) {
++      const uint32_t *in = (const uint32_t *)orig_image;
++      uint32_t *out = (uint32_t *)new_image;
++      for (size_t i = orig_image_size / 12; i > 0; --i, in += 3, out += 3) {
++        out[0] = in[2];
++        out[1] = in[1];
++        out[2] = in[0];
++      }
++      return;
++    }
+     break;
+
+   case GL_BGRA:
+@@ -629,6 +639,17 @@ copy_image(unsigned char *new_image, const unsigned char *orig_image,
+                           orig_image_size / 8);
+       return;
+     }
++    if (num_components == 4 && component_width == 4) {
++      const uint32_t *in = (const uint32_t *)orig_image;
++      uint32_t *out = (uint32_t *)new_image;
++      for (size_t i = orig_image_size / 16; i > 0; --i, in += 4, out += 4) {
++        out[0] = in[2];
++        out[1] = in[1];
++        out[2] = in[0];
++        out[3] = in[3];
++      }
++      return;
++    }
+     break;
+
+   default:
+@@ -14300,6 +14321,41 @@ upload_texture(CLP(TextureContext) *gtc, bool force, bool uses_mipmaps,
+   GLint external_format = get_external_image_format(tex);
+   GLenum component_type = get_component_type(tex->get_component_type());
+
++#if defined(OPENGLES) && !defined(OPENGLES_1)
++  // OpenGL ES 3 accepts each depth format with one component type only, and
++  // has no unsized or 32-bit integer depth format.
++  if (is_at_least_gles_version(3, 0)) {
++    switch (tex->get_format()) {
++    case Texture::F_depth_component:
++    case Texture::F_depth_component16:
++    case Texture::F_depth_component24:
++    case Texture::F_depth_component32:
++      if (tex->get_component_type() == Texture::T_float) {
++        internal_format = 0x8CAC;  // GL_DEPTH_COMPONENT32F
++        component_type = GL_FLOAT;
++      } else if (tex->get_format() == Texture::F_depth_component16) {
++        internal_format = 0x81A5;  // GL_DEPTH_COMPONENT16
++        component_type = GL_UNSIGNED_SHORT;
++      } else {
++        internal_format = 0x81A6;  // GL_DEPTH_COMPONENT24
++        component_type = GL_UNSIGNED_INT;
++      }
++      break;
++    case Texture::F_depth_stencil:
++      if (tex->get_component_type() == Texture::T_float) {
++        internal_format = 0x8CAD;  // GL_DEPTH32F_STENCIL8
++        component_type = 0x8DAD;   // GL_FLOAT_32_UNSIGNED_INT_24_8_REV
++      } else {
++        internal_format = 0x88F0;  // GL_DEPTH24_STENCIL8
++        component_type = 0x84FA;   // GL_UNSIGNED_INT_24_8
++      }
++      break;
++    default:
++      break;
++    }
++  }
++#endif
++
+   if (GLCAT.is_debug()) {
+     if (image.is_null()) {
+       GLCAT.debug()
+@@ -15096,6 +15152,86 @@ upload_texture_view(CLP(TextureContext) *gtc, int view, bool needs_reload,
+     }
+ #endif
+
++#if defined(OPENGLES) && !defined(OPENGLES_1)
++    // OpenGL ES 3 reads depth texels in the one type its format allows.
++    // That may be wider than the texels the Texture holds, as for the
++    // byte-wide image a shadow map is cleared with.
++    if (image_ptr != nullptr && !compressed && num_components == 1) {
++      size_t texel_size = 0;
++      switch (external_format) {
++      case GL_DEPTH_COMPONENT:
++      case GL_DEPTH_STENCIL:
++        switch (component_type) {
++        case GL_UNSIGNED_SHORT:
++          texel_size = 2;
++          break;
++        case GL_UNSIGNED_INT:
++        case 0x84FA:  // GL_UNSIGNED_INT_24_8
++          texel_size = 4;
++          break;
++        case 0x8DAD:  // GL_FLOAT_32_UNSIGNED_INT_24_8_REV
++          texel_size = 8;
++          break;
++        default:
++          break;
++        }
++        break;
++      default:
++        break;
++      }
++
++      if (texel_size != 0 && texel_size != (size_t)component_width) {
++        size_t num_texels = orig_page_size * depth / component_width;
++        bool is_float = tex->get_component_type() == Texture::T_float;
++        PTA_uchar new_image = PTA_uchar::empty_array(num_texels * texel_size);
++        unsigned char *out = &new_image[0];
++
++        for (size_t i = 0; i < num_texels; ++i, out += texel_size) {
++          const unsigned char *in = image_ptr + i * component_width;
++          double value;
++          if (component_width == 1) {
++            value = in[0] / 255.0;
++          } else if (component_width == 2) {
++            uint16_t texel;
++            memcpy(&texel, in, 2);
++            value = texel / 65535.0;
++          } else if (is_float) {
++            float texel;
++            memcpy(&texel, in, 4);
++            value = texel;
++          } else {
++            uint32_t texel;
++            memcpy(&texel, in, 4);
++            value = texel / 4294967295.0;
++          }
++          value = (value < 0.0) ? 0.0 : (value > 1.0) ? 1.0 : value;
++
++          if (component_type == GL_UNSIGNED_SHORT) {
++            uint16_t texel = (uint16_t)(value * 65535.0 + 0.5);
++            memcpy(out, &texel, 2);
++          } else if (component_type == GL_UNSIGNED_INT) {
++            uint32_t texel = (uint32_t)(value * 4294967295.0 + 0.5);
++            memcpy(out, &texel, 4);
++          } else if (component_type == 0x84FA) {
++            uint32_t texel = (uint32_t)(value * 16777215.0 + 0.5) << 8;
++            memcpy(out, &texel, 4);
++          } else {
++            float texel = (float)value;
++            uint32_t stencil = 0;
++            memcpy(out, &texel, 4);
++            memcpy(out + 4, &stencil, 4);
++          }
++        }
++
++        ptimage = std::move(new_image);
++        image_ptr = ptimage;
++        orig_page_size = num_texels * texel_size / depth;
++        orig_view_size = num_texels * texel_size;
++        page_size = orig_page_size;
++      }
++    }
++#endif
++
+     // Don't need to update the padded area at the bottom.
+     int sub_height = height;
+     if (n == 0 && (target == GL_TEXTURE_2D || target == GL_TEXTURE_CUBE_MAP)) {
+diff --git a/panda/src/pnmimage/pnmImageHeader.cxx b/panda/src/pnmimage/pnmImageHeader.cxx
+index 8f22f14..a68cc21 100644
+--- a/panda/src/pnmimage/pnmImageHeader.cxx
++++ b/panda/src/pnmimage/pnmImageHeader.cxx
+@@ -31,7 +31,7 @@ using std::istream;
+ using std::ostream;
+ using std::string;
+
+-#ifdef __EMSCRIPTEN__
++#if defined(__EMSCRIPTEN__) && !defined(P3D_EMSCRIPTEN_HOST_FS)
+ /**
+  * Returns true and sets width/height if the given path is in the emscripten
+  * preload image cache.
+@@ -125,7 +125,7 @@ make_reader(const Filename &filename, PNMFileType *type,
+     owns_file = true;
+     PT(VirtualFile) file = vfs->get_file(filename, false);
+     if (file != nullptr) {
+-#ifdef __EMSCRIPTEN__
++#if defined(__EMSCRIPTEN__) && !defined(P3D_EMSCRIPTEN_HOST_FS)
+       // Is this a real file, and do we have that in the Emscripten cache?
+       SubfileInfo info;
+       if (file->get_system_info(info) && info.get_start() == 0) {
+diff --git a/panda/src/webgldisplay/webGLGraphicsStateGuardian.cxx b/panda/src/webgldisplay/webGLGraphicsStateGuardian.cxx
+index 564a8df..e49ba5f 100644
+--- a/panda/src/webgldisplay/webGLGraphicsStateGuardian.cxx
++++ b/panda/src/webgldisplay/webGLGraphicsStateGuardian.cxx
+@@ -148,12 +148,12 @@ get_extra_extensions() {
+  * otherwise.  The extension name is case-sensitive.
+  */
+ bool WebGLGraphicsStateGuardian::
+-has_extension(const std::string &extension) const {
++has_extension(std::string_view extension) const {
+   nassertr(_context != 0, false);
+
+   // If the GSG asks for it, that is probably a good reason to activate the
+   // extension.
+-  EM_BOOL result = emscripten_webgl_enable_extension(_context, extension.c_str());
++  EM_BOOL result = emscripten_webgl_enable_extension(_context, std::string(extension).c_str());
+ #ifndef NDEBUG
+   if (result) {
+     webgldisplay_cat.info() << "Activated extension: " << extension << "\n";
+diff --git a/panda/src/webgldisplay/webGLGraphicsStateGuardian.h b/panda/src/webgldisplay/webGLGraphicsStateGuardian.h
+index 57d993a..1453eb1 100644
+--- a/panda/src/webgldisplay/webGLGraphicsStateGuardian.h
++++ b/panda/src/webgldisplay/webGLGraphicsStateGuardian.h
+@@ -44,7 +44,7 @@ protected:
+   void context_lost();
+
+   virtual void get_extra_extensions();
+-  virtual bool has_extension(const std::string &extension) const;
++  virtual bool has_extension(std::string_view extension) const override;
+   virtual void *do_get_extension_func(const char *name);
+
+ public:
+diff --git a/panda/src/webgldisplay/webGLGraphicsWindow.cxx b/panda/src/webgldisplay/webGLGraphicsWindow.cxx
+index 05eb52f..3eff03c 100644
+--- a/panda/src/webgldisplay/webGLGraphicsWindow.cxx
++++ b/panda/src/webgldisplay/webGLGraphicsWindow.cxx
+@@ -210,10 +210,26 @@ set_properties_now(WindowProperties &properties) {
+     }
+   }
+
+-  if (properties.has_mouse_mode() &&
+-      properties.get_mouse_mode() != _properties.get_mouse_mode()) {
++  // A page cannot confine the pointer, only lock it, so a request to confine
++  // it is a request for pointer lock too.  A request for the state the page
++  // is already in changes nothing: answering it again would leave the mouse
++  // mode out of step with the lock, with no pointerlockchange to correct it.
++  bool wants_lock = properties.has_mouse_mode() &&
++    (properties.get_mouse_mode() == WindowProperties::M_relative ||
++     properties.get_mouse_mode() == WindowProperties::M_confined);
++  EmscriptenPointerlockChangeEvent lock_status;
++  emscripten_get_pointerlock_status(&lock_status);
++
++  if (properties.has_mouse_mode() && wants_lock == (bool)lock_status.isActive) {
++    properties.clear_mouse_mode();
++    if (wants_lock && properties.has_cursor_hidden() && properties.get_cursor_hidden()) {
++      properties.clear_cursor_hidden();
++    }
++  }
++
++  if (properties.has_mouse_mode()) {
+
+-    if (properties.get_mouse_mode() == WindowProperties::M_relative) {
++    if (wants_lock) {
+       EMSCRIPTEN_RESULT result = emscripten_request_pointerlock(target, true);
+
+       if (result == EMSCRIPTEN_RESULT_SUCCESS) {
+@@ -279,7 +295,7 @@ close_window() {
+   // Clear the assigned callbacks.
+   const char *target = "#canvas";
+   emscripten_set_fullscreenchange_callback(target, nullptr, false, nullptr);
+-  emscripten_set_pointerlockchange_callback(target, nullptr, false, nullptr);
++  emscripten_set_pointerlockchange_callback(EMSCRIPTEN_EVENT_TARGET_DOCUMENT, nullptr, false, nullptr);
+   emscripten_set_visibilitychange_callback(nullptr, false, nullptr);
+
+   emscripten_set_focus_callback(target, nullptr, false, nullptr);
+@@ -386,7 +402,9 @@ open_window() {
+
+   // Set callbacks.
+   emscripten_set_fullscreenchange_callback(target, (void *)this, false, &on_fullscreen_event);
+-  emscripten_set_pointerlockchange_callback(target, (void *)this, false, &on_pointerlock_event);
++  // The browser reports a change of pointer lock to the document, not to
++  // the element that holds the lock.
++  emscripten_set_pointerlockchange_callback(EMSCRIPTEN_EVENT_TARGET_DOCUMENT, (void *)this, false, &on_pointerlock_event);
+   emscripten_set_visibilitychange_callback((void *)this, false, &on_visibility_event);
+
+   emscripten_set_focus_callback(target, (void *)this, false, &on_focus_event);
+@@ -417,7 +435,7 @@ open_window() {
+           var width = entry.contentRect.width;
+           var height = entry.contentRect.height;
+           if (width != 0 && height != 0) {
+-            __canvas_resized($0, entry.contentRect.width, entry.contentRect.height);
++            wasmTable.get($1)($0, entry.contentRect.width, entry.contentRect.height);
+           }
+         }
+       });
+@@ -427,7 +445,7 @@ open_window() {
+       }
+       canvas._p3d_resizeObserver = observer;
+     }
+-  }, this);
++  }, this, &_canvas_resized);
+
+   if (!_properties.has_foreground() || _properties.get_foreground()) {
+     _properties.set_foreground(EM_ASM_INT({
