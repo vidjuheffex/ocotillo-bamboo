@@ -72,8 +72,10 @@ void main() {
               (guard (reason (else #f)) (coverage-shader gsg))))))
 
 (define (text-face app shader . paths)
-  (define filename (if (pair? paths)
-    (call-method (core 'Filename) 'from-os-specific (str (car paths))) (font-filename)))
+  (define filename
+    (cond ((null? paths) (font-filename))
+          ((integer? (car paths)) (font-filename (car paths)))
+          (else (call-method (core 'Filename) 'from-os-specific (str (car paths))))))
   (if shader
       ;; Keep the same FreeType raster size as Panda's default 40 x 2.
       ;; Store all 80 pixels and filter at draw time. A private font keeps

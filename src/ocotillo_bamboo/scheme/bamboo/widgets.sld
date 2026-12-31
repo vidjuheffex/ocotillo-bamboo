@@ -42,7 +42,7 @@
           button toggle checkbox slider radio-group dropdown scroll-list progress-bar
           text-field text-area bind-value value-binding
           widget-bindings widget-contexts widget-view mount-widgets!)
-  (import (scheme base) (scheme char) (scheme cxr)
+  (import (bamboo icons) (bamboo private icons) (scheme base) (scheme char) (scheme cxr)
           (only (bamboo actions) on-action!)
           (only (srfi 152) string-contains) (bamboo layout) (bamboo ui)
           (prefix (bamboo interaction) c:)
@@ -59,7 +59,6 @@
     (define widget-enabled? (make-parameter #t))
     (define widget-pointer-filter control-pointer-filter)
     (define widget-minimum-size (make-parameter '()))
-    (define widget-theme (make-parameter night-theme))
     (define-syntax with-theme
       (syntax-rules ()
         ((_ palette body ...) (parameterize ((widget-theme palette)) body ...))))
@@ -106,7 +105,7 @@
               (stack (key id)
                 (apply widget-resolved-style palette 'custom 'root
                   (filter (lambda (state) (widget-state? group c state))
-                          '(focused pressed hover disabled dragging)) rules)
+                          '(focused focus-visible pressed hover disabled dragging)) rules)
                 (render group c)))
             (widget-enabled?) #f))))
     (define (slot-widget node)

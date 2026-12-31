@@ -14,7 +14,7 @@
         (sxml sxpath) (sxml sxml-tools)
         (only panda3d.core Texture SamplerState PNMImage Filename loadPrcFileData)
         (bamboo application) (bamboo scene) (bamboo input) (bamboo actions) (bamboo action-input)
-        (bamboo layout) (bamboo stylesheet) (bamboo ui))
+        (bamboo layout) (prefix (bamboo icons) glyph:) (bamboo stylesheet) (bamboo ui))
 (include "ridge-art.scm")
 
 ;; Window setup
@@ -150,7 +150,7 @@
     (template 'gear (n)
       (grid (tracks 'fill 'fill 'fill) (gap 12) (apply-templates (items n))))
     (template packed-items (n) (tile n (label "IN" 14 mint)))
-    (template 'item (n) (tile n (label "+" 14 quiet)))))
+    (template 'item (n) (tile n (glyph:icon (@ (name 'plus) (size 14) (style (color quiet))))))))
 
 ;; The same items can take equal shares of the list's available height.
 (define ledger-view
@@ -163,7 +163,8 @@
             (label (sxml:attr n 'index) 15 quiet)
             (locker-icon n 44) (label (sxml:text n) 17 cream)
             (space) (badges n)
-            (label (if (sxml:attr n 'packed) "IN" "+") 16 mint)))))))
+            (if (sxml:attr n 'packed) (label "IN" 16 mint)
+                (glyph:icon (@ (name 'plus) (size 16) (style (color mint)))))))))))
 
 ;; Layer the ring of items over a centered counter.
 (define wheel-view
@@ -219,7 +220,7 @@
       (box (background tint) (width (percent (min 100 (* 100 (/ value target)))))))))
 
 ;; XPath returns document order. Restore the player's selection order before
-;; handing the nodes to slot-view, then fill the remaining spaces with "+".
+;; handing the nodes to slot-view, then fill the remaining spaces with plus icons.
 (define pack-view
   (stylesheet
     (template 'gear (n)
@@ -227,7 +228,7 @@
       (define (lookup id) (find (lambda (item) (eq? (item-id item) id)) selected))
       (row (gap 8) (height 64)
         (apply-templates (map lookup packed) slot-view)
-        (map (lambda (i) (row (width 'fill) middle (background ink) (label "+" 23 quiet)))
+        (map (lambda (i) (row (width 'fill) middle (background ink) (glyph:icon (@ (name 'plus) (size 23) (style (color quiet))))))
              (iota (- 3 (length packed))))))))
 (define (pack-panel narrow?)
   (column (width (if narrow? 'fill 330)) (background surface) (padding 24) (gap 15)

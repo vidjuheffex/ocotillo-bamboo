@@ -28,7 +28,7 @@
 (define (section id title expanded . children)
   (let ((open? (c:binding-value expanded)))
     (column (gap 6) (if open? (component-style 'section 'root 'open) (component-style 'section 'root))
-      (child-widget 'section 'header raw-button id (string-append (if open? "-   " "+   ") title)
+      (child-widget 'section 'header action-button id (cons (if open? 'collapse 'expand) title)
               (lambda () (c:set-binding-value! expanded (not (c:binding-value expanded)))))
       (and open? children))))
 (define (linked binding) (cons 'linked binding))

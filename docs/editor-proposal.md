@@ -127,7 +127,8 @@ limits and labels. Bamboo starts and ends slider gestures. The existing
 `batch` and `call-with-undo-group` APIs remain available.
 
 Keep the history and its cells outside the panel and the reload batch.
-Use transient cells for view state. Walk West owns pose mathematics and
+Create view cells outside the document history. Wrap discrete document
+writes in `undoable` and keep UI updates outside the command. Walk West owns pose mathematics and
 snapshot formats. Revisit a snapshot adapter only if immutable values in
 Reactive cells prove insufficient for those models.
 

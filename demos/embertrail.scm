@@ -16,7 +16,7 @@
         (only (srfi 1) iota find filter fold) (reactive) (ocotillo python)
         (sxml sxpath) (sxml sxml-tools)
         (only panda3d.core loadPrcFileData Texture SamplerState PNMImage Filename)
-        (bamboo application) (bamboo scene) (bamboo layout) (bamboo ui) (bamboo stylesheet)
+        (bamboo application) (bamboo scene) (bamboo layout) (prefix (bamboo icons) glyph:) (bamboo ui) (bamboo stylesheet)
         (bamboo actions) (bamboo action-input) (bamboo interaction))
 (include "ridge-art.scm")
 (include "ember-art.scm")
@@ -161,7 +161,7 @@
          (match? (and drag (eq? k (slot drag)))))
     (column (key k) (width 'fill) (background (well)) (radius 12)
       (if match? (border 2 (mint)) (edge k)) center (gap 4)
-      (if old (icon old 44) (row (height 44) center (label "+" 24 (muted))))
+      (if old (icon old 44) (row (height 44) center (glyph:icon (@ (name 'plus) (size 24) (style (color (muted)))))))
       (label title 13 (muted)))))
 
 ;; Left panel. A stack paints the portrait and name over the landscape.

@@ -7,7 +7,7 @@
           (ocotillo python) (only queue SimpleQueue) (only threading Event get-ident)
           (only (ocotillo executors) make-bounded-executor executor-submit! executor-shutdown!)
           (only (ocotillo futures) future? future-ready? touch)
-          (only (reactive) define-transient batch)
+          (only (reactive) define-reactive batch current-history)
           (bamboo scene) (only (bamboo application) application-scene on-frame-sync!))
   (begin
     (define-record-type <definition>
@@ -101,14 +101,17 @@
 
     ;;> Own one active child scene and at most one pending destination.
     (define (make-scene-director app)
+      ;; The director can outlive any document edit open during scene changes.
+      (parameterize ((current-history #f)) (new-director app)))
+    (define (new-director app)
       (define owner (get-ident))
       (define parent (application-scene app))
       (define pool (make-bounded-executor 1 0))
-      (define-transient active #f)
-      (define-transient state 'idle)
-      (define-transient progress 0.)
-      (define-transient opacity 0.)
-      (define-transient failure #f)
+      (define-reactive active #f)
+      (define-reactive state 'idle)
+      (define-reactive progress 0.)
+      (define-reactive opacity 0.)
+      (define-reactive failure #f)
       (define pending #f)
       (define duration #f)
       (define unsubscribe #f)

@@ -1,0 +1,43 @@
+(define-library (bamboo private icons)
+  (export icon-names icon-set icon-node icon-source?)
+  (import (scheme base) (scheme char) (bamboo layout))
+  (begin
+    (define icon-names
+      '(square square-check chevron-up chevron-down chevron-left chevron-right
+        plus minus x check search square-plus square-minus
+        undo-2 redo-2 save settings calendar ellipsis panel-right-open panel-right-close
+        maximize minimize copy trash-2 pencil folder folder-open file menu arrow-up arrow-down
+        external-link eye eye-off lock lock-open info triangle-alert refresh-cw download upload))
+    (define roles '((expand . chevron-right) (collapse . chevron-down)
+                    (close . x) (clear . x) (increment . plus) (decrement . minus)
+                    (open-menu . chevron-down) (hide-menu . chevron-up)
+                    (undo . undo-2) (redo . redo-2) (undock . external-link)
+                    (dock . panel-right-close)))
+    (define (validate source)
+      (unless (or (memq source icon-names)
+                  (and (string? source) (> (string-length source) 4)
+                       (member (string-downcase (substring source (- (string-length source) 4)
+                                                           (string-length source))) '(".svg" ".png"))))
+        (error "expected bundled icon or SVG/PNG filename" source))
+      source)
+    (define-syntax icon-set
+      (syntax-rules ()
+        ((_ (role value) ...)
+         (cons 'icons (list (cons 'role (validate value)) ...)))))
+    (define (icon-source? obj) (and (pair? obj) (eq? (car obj) 'bamboo-icon)))
+    (define (icon-node palette props)
+      (define name (property-ref props 'name #f))
+      (define file (property-ref props 'source #f))
+      (define n (property-ref props 'size 18))
+      (define id (property-ref props 'key #f))
+      (define (lookup ts)
+        (and (pair? ts) (or (and (eq? 'icons (caar ts)) (assq name (cdar ts))) (lookup (cdr ts)))))
+      (for-each (lambda (p) (unless (memq (car p) '(name source size key))
+                              (error "unknown icon property" (car p)))) (property-entries props))
+      (unless (or (and (symbol? name) (not file)) (and (not name) (string? file)))
+        (error "choose one icon name or source"))
+      (unless (and (real? n) (> n 0)) (error "invalid icon size" n))
+      (let ((source (validate (or file (cdr (or (lookup palette) (assq name roles) (cons #f name)))))))
+        (apply box (width n) (height n) (and id (key id))
+               (texture (cons 'bamboo-icon source))
+               (and (symbol? source) (color (cdr (assq 'ink palette)))) (property-styles props))))))

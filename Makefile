@@ -215,7 +215,7 @@ check-gallery-examples:
 	  uv run --locked --group native sh -ec 'for example in "$$BAMBOO_TEST_DIR"/story-*.scm; do ocotillo "$$example"; done'
 
 check-gallery-visual: check-widgets
-	@set -e; for mode in night day slider; do \
+	@set -e; for mode in night day slider icons; do \
 	  magick compare -metric AE -fuzz 2% docs/assets/gallery-$$mode.png dist/gallery-$$mode.png dist/diff-$$mode.png; \
 	done
 
@@ -248,4 +248,4 @@ check-windows:
 
 .PHONY: benchmark-workbench
 benchmark-workbench:
-	uv run --locked --group native ocotillo demos/workbench.scm --check --benchmark
+	uv run --locked --group native ocotillo demos/workbench.scm --check --benchmark $(ARGS)

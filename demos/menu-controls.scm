@@ -12,7 +12,7 @@
     ((west) "X") ((north) "Y") ((start) "Menu")
     (else (binding-label gesture))))
 (define guidance "Select a binding to change it.")
-(define-transient advice guidance)
+(define-reactive advice guidance)
 (define focused-theme (control-theme deep slate slate "#a97637" deep mist deep ink))
 
 ;; Ask before displacing another action. The swap edits both rows at

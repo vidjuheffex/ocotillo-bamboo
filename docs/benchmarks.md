@@ -5,6 +5,22 @@ packets and [`make benchmark-frame`](#whole-frame-benchmark) for complete
 offscreen steps. Run `make benchmark-compendium` to measure interactive
 UI frames. These targets run from a Bamboo checkout.
 
+## Atlas scrolling
+
+Run `make benchmark-workbench ARGS=--trace` to time 60 scroll updates
+and 30 updates each for a floating panel drag and splitter resize. The
+trace prints the zero-based frame index, elapsed milliseconds and UI
+statistics for each paint. Timing includes input and application updates
+and excludes GPU drawing and vsync.
+
+In three local macOS runs of the 360-material table, the median of the
+per-run means fell from 8.35 to 6.82 ms after the layout changes. Median
+p95 fell from 87.93 to 68.19 ms. Each run had 56 buffered translations
+and four paints. During a typical refill Bamboo arranged 101 objects,
+down from 238, by preserving the surrounding layout and measured sidebars.
+The paints still exceed a 16.7 ms frame budget. Check individual paints
+when comparing changes, since the mean hides these stalls.
+
 ## The Last Beacon
 
 Run `make benchmark-menu` to measure [The Last Beacon](menu.md) in a

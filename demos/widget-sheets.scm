@@ -43,9 +43,9 @@
     (sheet "Autocomplete" (combo-box
                             (@ (key 'city) (value (bind-value city))
                                (choices '("Chicago" "Cleveland" "Denver" "Phoenix" "Seattle")))))))
-(define-transient page 'basic)
-(define-transient expanded? #t)
-(define-transient joined? #f)
+(define-reactive page 'basic)
+(define-reactive expanded? #t)
+(define-reactive joined? #f)
 (define (composites)
   (property-inspector
     (@ (key 'properties))

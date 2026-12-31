@@ -74,7 +74,7 @@
            (let ((form (cdr (assq x fixtures))))
              (set! seen (cons x seen)) (visit form)
              (display (snippet form) out) (newline out)))))
-  (display "(import (scheme base) (reactive) (bamboo layout) (bamboo theme) (bamboo widgets))\n" out)
+  (display "(import (scheme base) (reactive) (bamboo layout) (bamboo icons) (bamboo theme) (bamboo widgets))\n" out)
   (visit expr)
   (display "(define (build w h)\n  " out) (display (snippet expr) out) (display ")\n" out)
   (get-output-string out))
@@ -90,8 +90,10 @@
         (button (@ (key 'run) (label "Run preview") (on-click preview!))))
       (story "Action button" "A compact action with a persistent selection." clicks
         (action-button (@ (key 'run) (label "Pin") (selected (odd? clicks)) (on-click preview!))))
-      (story "Icon button" "A single glyph for a compact toolbar." clicks
-        (icon-button (@ (key 'add) (label "+") (on-click preview!))))
+      (story "Icons" "Choose an icon, then adjust Size and the accent color." 'search
+        (icon (@ (name 'search) (size 24))))
+      (story "Icon button" "A single icon for a compact toolbar." clicks
+        (icon-button (@ (key 'add) (icon 'plus) (on-click preview!))))
       (story "Button group" "Place related actions side by side." clicks
         (button-group (@ (key 'actions))
           (action-button (@ (key 'run) (label "Run") (on-click preview!)))

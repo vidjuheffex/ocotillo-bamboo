@@ -2,60 +2,48 @@
 
 ## Unreleased
 
-- Keep slider ends circular when the theme radius exceeds half the track height.
+### Migration
 
-- Fix the widget gallery startup crash caused by a sample callback shadowing `run!`.
-
-- Explore 43 widget stories with a live style inspector, two palettes,
-  state samples and copyable Scheme examples. Keep the comparison sheets
-  under `make widget-sheets`.
-- Select fonts per widget or text part, set normal or bold weight and
-  add letter spacing. Measure styled text for selection and pointer placement.
-- Move backward with Shift-Tab and prefer aligned spatial navigation targets.
-  Custom action maps need the new `previous` command.
-
-- Apply theme rounding to option frames, switch tracks, color swatches,
-  keyboard surfaces and prompt keycaps. Keep thumb shapes independently configurable.
-- Support local compound part styles and nested child rules. Limit hover and
-  pressed styles to the targeted option and refresh retained data row styles.
-- **Breaking**. Widget constructors take one `@` property block with nested
-  `style` declarations. Buttons can contain custom layout children.
-- Switch the root font without keeping stale measurements. Size rounded
-  corner masks by display scale. Replace the Material sample with new
-  Fantasy and Terminal artwork and distinct layouts.
-
+- **Breaking**. Widget constructors take one `@` property block. Put
+  visual declarations inside `style` and children after the block.
+  Use `(autofocus #t)` for a search field. Add `previous` to custom
+  input maps for Shift-Tab.
 - **Breaking**. Replace the controls and control-input libraries with
-  `(bamboo interaction)`. Low-level constructors now use the `-behavior`
-  suffix. Move palettes and default presentations from control-style to
-  `(bamboo theme)`. Use `(bamboo widgets)` for layout-ready constructors.
-- Style widgets with layout declarations, variants, size rules, scoped
-  overrides and named parts. Add custom widget pointer capture, keyboard
-  handling and spatial navigation. Try all four themes with `make themes`.
+  `(bamboo interaction)`. Its constructors use the `-behavior` suffix.
+  Import `(bamboo theme)` for palettes and default presentations and
+  `(bamboo widgets)` for layout-ready constructors.
+- Require Ocotillo Reactive 0.9.0 or later. Replace `define-transient`
+  with `define-reactive`. Record document edits explicitly and keep
+  UI, input and transitions outside undo gestures.
 
-- Fix a crash when pressing the docked inspector title. Drag the Material
-  group to either edge, reorder Inspector and Notes, and restore saved
-  layouts. Preview splitter movement until release.
-- Add date and time pickers, table focus outlines, F2 name editing,
-  nested menus, delayed tooltips and multi-selection in the Atlas tree.
-  Try the Pickers tab in `make widgets`.
+### Widgets and themes
 
-- Add `open-tool-window!` for native tool windows with window-local keyboard
-  and pointer input. Detach the Atlas inspector and edit the same materials
-  with shared undo across windows.
+- Browse 44 stories with two palettes, live styles, interaction states
+  and copyable examples in `make widgets`. Run `make themes` for four
+  themes including the new Fantasy and Terminal artwork.
+- Customize named parts, child widgets, variants, sizes, scopes and state
+  rules. Buttons can contain layout children. Use `focus-visible` for
+  keyboard and controller outlines. Pointer feedback is more restrained.
+- Add `(bamboo icons)` with 42 Lucide icons, theme overrides and cached
+  SVG and PNG textures. Desktop installs include resvg-py.
+- Bundle Lexend Deca Medium, SemiBold and Bold alongside Regular.
+  Support font weights 400, 500, 600 and 700, custom files and letter
+  spacing. Measure styled text for selection and pointer placement.
+- Keep rounded option frames and slider ends aligned at different
+  display scales. Fix stale font measurements and gallery startup.
+- Add command menus, a searchable palette, date and time pickers,
+  range and color controls, virtual tables and grids, and selection helpers.
+  Navigate rows and cards with arrows, Page Up, Page Down, Home and End.
+- Accept `item-version` directly on data views and tables. Retain unchanged
+  rows across rebuilds and reuse surrounding geometry on scroll refills.
 
-- Move the Atlas inspector and its clipped contents during drag without
-  rebuilding the workspace for each pointer move. Escape cancels the drag.
+### Windows and workspace
 
-- Navigate virtual tables and cards with arrows, Page Up, Page Down, Home
-  and End. Reveal offscreen items as selection moves.
-  Reuse buffered Atlas rows during wheel scrolling and preserve selection
-  when the wheel reaches the edge of the list.
-
-- Prototype command menus, a searchable palette, virtualized tables and cards,
-  selection helpers, range and color controls and an interactive workspace.
-  Run `make workbench` to try the Atlas material library.
-- Keep Atlas sidebar controls inside the scroll area and fit the floating
-  inspector to the window with a scrollable property list.
+- Add `open-tool-window!` for native windows with independent input.
+  Run `make workbench` to edit the same materials across windows with
+  shared undo, dockable panels, reorderable tabs and saved layouts.
+- Preview inspector drags and splitter motion without rebuilding the
+  workspace on every move. Fix inspector title presses and sidebar clipping.
 
 ## 0.10.0 - 2026-12-31
 

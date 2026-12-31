@@ -84,6 +84,15 @@ Rounded surfaces cap their radius at half the shorter side so slider ends stay c
 Switch tracks, color previews, keyboard keys and prompt keycaps follow the theme.
 Round switch and slider thumbs keep their shape until explicitly styled.
 
+A pointer press keeps logical focus and hides the ring. Navigation commands
+and explicit focus requests reveal it. Use `(when-state 'focus-visible ...)`
+for a keyboard or controller outline and `focused` for logical focus.
+Default buttons blend 7% toward the foreground on hover and 14% toward
+black on press, with an 80 ms transition. Selection keeps its accent.
+Use `(button-tone base ink 'hover)` or `(button-tone base ink 'pressed)`
+to derive matching colors for custom fills. See [icons](widgets.md#icons)
+to replace artwork across a theme.
+
 Rules apply in this order.
 
 1. Built-in appearance and theme tokens
@@ -149,12 +158,13 @@ its render procedure. Style the strip on the tab bar.
 | toolbar, button-group, property-inspector | — | Caller supplies children |
 | tab-bar | — | strip (radio-group) |
 | property-row | label | Caller supplies editor |
-| section | root accepts open | header (button) |
+| section | root accepts open | header (action-button) |
 | xyz-field | — | axis, then x, y or z (number-field) |
 | date-picker, time-picker | — | field (number-field) |
 | color-picker | swatch, label | channel, then red, green or blue (slider) |
 | range-slider | rail, fill, thumb | — |
-| icon-button | — | button (action-button) |
+| action-button | label, icon | — |
+| icon-button | icon | button (action-button) |
 | split-button | — | primary, menu |
 | command-menu | — | item |
 | command-palette | — | search (search-field), menu (command-menu) |

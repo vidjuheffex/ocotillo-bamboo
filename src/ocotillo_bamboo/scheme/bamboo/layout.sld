@@ -62,7 +62,8 @@
     (declarations positive font-size aspect-ratio)
     (declarations distance letter-spacing)
     (define (font-weight weight)
-      (unless (memq weight '(normal bold)) (error "expected normal or bold" weight))
+      (unless (memv weight '(normal bold 400 500 600 700))
+        (error "expected normal, bold, 400, 500, 600 or 700" weight))
       (prop 'font-weight weight))
     ;; Keep the three-argument metrics contract for application measurers.
     (define current-text-run (make-parameter #f))
@@ -169,8 +170,11 @@
     ;; Bind inherited text properties to a particular occurrence. A shared
     ;; flow may appear under different parents in the same presentation.
     (define (type-style obj)
-      (filter identity (map (lambda (name) (assq name (properties obj)))
-                            '(font-size color font-weight font-file letter-spacing))))
+      (let ((props (properties obj)))
+        (let loop ((names '(letter-spacing font-file font-weight color font-size)) (out '()))
+          (if (null? names) out
+              (let ((p (assq (car names) props)))
+                (loop (cdr names) (if p (cons p out) out)))))))
     (define (cascade obj inherited)
       (let* ((extra (if (null? inherited) '()
                         (filter (lambda (p) (not (assq (car p) (properties obj)))) inherited)))
@@ -336,27 +340,47 @@
                        (same-geometry? (cdr a) (cdr b))))))
     ;; Rebind paint to existing rectangles. Custom arrangers may depend on
     ;; external state, so always ask them again on an explicit invalidation.
+    ;; A viewport measures independently of its contents. Delay refreshing
+    ;; it until all siblings match, so a failed reuse attempt never advances
+    ;; the scroll resolver or renders a card twice.
+    (define (refresh-branch branch refill)
+      (if (procedure? branch) (branch refill) branch))
     (define (reuse obj old)
-      (let ((prior (placement-object old)) (kids (flow-children obj))
-            (before (placement-children old)))
-        (and (eq? (flow-kind obj) (flow-kind prior))
-             (not (memq (flow-kind obj) '(custom scroll-view virtual-grid)))
-             (let ((same? (same-value? (properties obj) (properties prior))))
-               (and (or same? (same-geometry? (properties obj) (properties prior)))
-                    ;; Stop at the first miss. Fresh placement will visit
-                    ;; remaining siblings with their actual new rectangles.
-                    (let loop ((ks kids) (ps before) (next '()) (unchanged? same?))
-                      (cond
-                        ((null? ks)
-                         (and (null? ps)
-                              (if unchanged? old
-                                  (placed obj (placement-rect old) (reverse next)))))
-                        ((null? ps) #f)
-                        (else
-                          (let ((child (reuse (car ks) (car ps))))
-                            (and child
-                                 (loop (cdr ks) (cdr ps) (cons child next)
-                                       (and unchanged? (eq? child (car ps))))))))))))))
+      (let ((kind (flow-kind obj)) (prior (placement-object old)))
+        (and (eq? kind (flow-kind prior))
+             (case kind
+               ((custom) #f)
+               ((scroll-view virtual-grid)
+                (and (every (lambda (k) (same-value? (property obj k) (property prior k)))
+                            '(width height min-width max-width min-height max-height
+                              padding align-self aspect-ratio offset))
+                     (lambda (refill) (refill obj old))))
+               (else
+                (let ((same? (same-value? (properties obj) (properties prior))))
+                  (and (or same? (same-geometry? (properties obj) (properties prior)))
+                       (reuse-children obj old same?))))))))
+    (define (reuse-children obj old same?)
+      ;; Stop at the first miss. Fresh placement will visit remaining
+      ;; siblings with their actual new rectangles.
+      (let loop ((ks (flow-children obj)) (ps (placement-children old))
+                 (next '()) (unchanged? same?) (pending? #f))
+        (cond
+          ((null? ks)
+           (and (null? ps)
+                (cond (unchanged? old)
+                      (pending?
+                       (lambda (refill)
+                         (placed obj (placement-rect old)
+                           (map (lambda (branch) (refresh-branch branch refill))
+                                (reverse next)))))
+                      (else (placed obj (placement-rect old) (reverse next))))))
+          ((null? ps) #f)
+          (else
+           (let ((child (reuse (car ks) (car ps))))
+             (and child
+                  (loop (cdr ks) (cdr ps) (cons child next)
+                        (and unchanged? (eq? child (car ps)))
+                        (or pending? (procedure? child)))))))))
 
     ;;> Reuse matching branches of a previous layout with the same metrics.
     ;;> Call on-arrange for each object whose child positions are recomputed.
@@ -563,7 +587,13 @@
       (define (place-root styled)
         (let place ((obj styled) (x 0) (y 0) (w (distance width)) (h height) (old previous))
           (let ((resolved (expand obj w)))
-            (or (and old (equal? (placement-rect old) (list x y w h)) (reuse resolved old))
+            (or (and old (equal? (placement-rect old) (list x y w h))
+                     (refresh-branch (reuse resolved old)
+                       (lambda (viewport prior)
+                         (on-arrange viewport)
+                         (let ((r (placement-rect prior)))
+                           (place-scroll viewport (car r) (cadr r) (caddr r) (cadddr r)
+                                         measure place resolve-scroll prior measure-text on-arrange)))))
                 (begin (on-arrange resolved)
                        (cond
                          ((memq (flow-kind resolved) '(scroll-view virtual-grid))

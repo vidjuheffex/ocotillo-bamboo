@@ -4,7 +4,7 @@
           ui-scroll! ui-scroll-by! ui-scroll-pointer! ui-reveal! set-ui-visible! ui-visible?
           make-ui-mounter prepare-ui! discard-ui-content!
           ui-stats ui-changes ui-node ui-text-mode ui-text-method ui-text-metrics ui-motion? set-ui-motion!)
-  (import (scheme base) (scheme cxr) (scheme inexact)
+  (import (only (scheme char) string-ci=?) (only (bamboo private icons) icon-source?) (scheme base) (scheme cxr) (scheme inexact)
           (only (scheme hash-table) make-hash-table hash-table-ref/default hash-table-set!
                 hash-table-size hash-table-contains? hash-table-clear! hash-table->alist)
           (only (srfi 1) filter find every) (only (srfi 69) hash) (only (reactive) watch)
@@ -37,6 +37,13 @@
 
     (define (core name) (attribute-ref (import-module "panda3d.core") name))
     (include "bundled-font.scm")
+    (include "icon-renderer.scm")
+    ;; A false key denotes the shared Regular face. A custom file selects
+    ;; its own face, independent of the bundled family.
+    (define (font-key obj)
+      (or (property obj 'font-file)
+          (case (property obj 'font-weight)
+            ((500) 500) ((600) 600) ((700 bold) 700) (else #f))))
     (include "text-renderer.scm")
     (define (interpolate timing time start end speed velocity?)
       (let-values (((progress carry slope drift) (motion-weights timing time)))
@@ -131,7 +138,7 @@
 
     ;; Build a replacement index and stage new paths detached. Live edits
     ;; are deferred until every color, texture and text node has been checked.
-    (define (paint! ui tree metrics shader art make-surface set-run! w h pixels-x pixels-y resized? measured arranged font-change?)
+    (define (paint! icons pot? ui tree metrics shader art make-surface set-run! w h pixels-x pixels-y resized? measured arranged font-change?)
       (define layer (layer-of ui))
       (define root (root-of ui))
       (define old (nodes ui))
@@ -182,9 +189,10 @@
       ;; save-path!. Restore its wrapping and content on a rejected update.
       (define (replace-label! path before after)
         (define node (call-method path 'node))
+        (define same-face? (equal? (list-ref before 4) (list-ref after 4)))
         (define (install model)
           (call-method node 'clear-wordwrap)
-          (set-run! node (cadr model) (caddr model) (cadddr model) (list-ref model 4)))
+          (set-run! node (cadr model) (caddr model) (cadddr model) (list-ref model 4) same-face?))
         (save! (lambda () (install before)))
         (unless (= (caddr before) (caddr after))
           (call-method path 'set-scale (inexact (caddr after))))
@@ -419,12 +427,13 @@
       (define (paint-label obj group id rect scissor alpha seconds)
         (define value (property obj 'string))
         (define size (property obj 'font-size 16))
-        (define font (property obj 'font-file))
+        (define font (font-key obj))
         (define (render key bounds string)
           (define (ink role)
             (draw! (cons role key) group bounds scissor (property obj 'color "#ffffff")
                    #f string size #f alpha seconds font))
-          (when (eq? (property obj 'font-weight) 'bold) (ink 'emphasis))
+          (when (and (string? font) (memv (property obj 'font-weight) '(bold 700)))
+            (ink 'emphasis))
           (ink 'text))
         (if (zero? (property obj 'letter-spacing 0))
             (render id rect value)
@@ -440,7 +449,12 @@
       (define (paint-body p bounds parent address animated? opacity-in card?)
         (let* ((obj (placement-object p)) (rect (placement-rect p))
                (x (car rect)) (y (cadr rect)) (cw (caddr rect)) (ch (cadddr rect))
-               (bg (property obj 'background)) (tex (property obj 'texture))
+               (source (property obj 'texture)) (icon? (icon-source? source))
+               (bg (if icon? (property obj 'color "#ffffff") (property obj 'background)))
+               (tex (if (and icon? (> cw 0) (> ch 0))
+                        (cached-icon icons (cdr source)
+                          (min 2048 (max 1 (exact (round (max (* cw (/ pixels-x w)) (* ch (/ pixels-y h))))))) pot?)
+                        source))
                (alpha (* opacity-in (property obj 'opacity 1.)))
                (fade-seconds (if (ui-motion? ui) (property obj 'transition-color 0) 0))
                (edge (property obj 'border)) (shade (property obj 'shadow))
@@ -694,14 +708,15 @@
       (let ((pool (resources app)))
         (lambda (build . options) (mount app build options on-frame-sync! pool))))
     (define-record-type <resources>
-      (pool shader face method art surface runs labels) pool?
+      (pool shader face method art surface runs labels faces icons) pool?
+      (icons pool-icons)
       (shader pool-shader) (face pool-face) (method pool-method) (art pool-art)
-      (surface pool-surface) (runs pool-runs) (labels pool-labels))
+      (surface pool-surface) (runs pool-runs) (labels pool-labels) (faces pool-faces))
     (define (resources app)
       (let ((shader (text-shader (application-output app))))
         (pool shader (text-face app shader)
               (cond (shader 'coverage) ((eq? (ui-text-mode) 'classic) 'classic) (else 'bitmap))
-              (surface-art (application-display-scale app)) (make-surface-builder) (table) (table))))
+              (surface-art (application-display-scale app)) (make-surface-builder) (table) (table) (table) (table))))
     (define (mount app build options subscribe pool)
       (define min-w (if (pair? options) (car options) 0))
       (define min-h (if (>= (length options) 2) (cadr options) 0))
@@ -722,7 +737,9 @@
              (stop-build #f) (stop-layout #f) (flow #f) (layout-dirty? #f)
              (probe (type "Measure")) (cache (pool-runs pool)) (fixed (pool-labels pool))
              (measured 0) (arranged 0) (last-w 0) (last-h 0))
-        (define faces (table))
+        (define faces (pool-faces pool))
+        (define pot? (not (pool-shader pool)))
+        (define probe-font #f)
         (define (face-for font)
           (cond ((equal? font path) face)
                 ((not font) (pool-face pool))
@@ -743,12 +760,14 @@
             (hash-table-set! store id result)
             result))
         (define (measure-run value limit)
-          (let* ((run (current-text-run)) (font (if run (property run 'font-file path) path))
+          (let* ((run (current-text-run)) (font (if run (font-key run) path))
                  (id (run-id font (if limit (cons value limit) value))))
             (or (lookup cache id)
                 (and (not limit) (lookup fixed id))
                 (begin
-                  (call-method probe 'set-font (face-for font))
+                  (unless (equal? font probe-font)
+                    (call-method probe 'set-font (face-for font))
+                    (set! probe-font font))
                   (if limit (call-method probe 'set-wordwrap limit)
                       (call-method probe 'clear-wordwrap))
                   (call-method probe 'set-text (str value))
@@ -762,8 +781,9 @@
         ;; Consult the measured width first. A fixed-size label may have
         ;; skipped measurement altogether. Cache its natural dimensions
         ;; before wrapping so a returning label can skip shaping it again.
-        (define (set-run! node value size w font)
-          (call-method node 'set-font (face-for font))
+        (define (set-run! node value size w font . reuse)
+          (unless (and (pair? reuse) (car reuse))
+            (call-method node 'set-font (face-for font)))
           (call-method node 'set-text (str value))
           (let ((limit (wrap-limit size w)) (value (run-id font value)))
             (when (and limit (> (car (or (lookup cache value) (lookup fixed value)
@@ -782,6 +802,7 @@
           (unless (equal? next path)
             (let ((new (face-for next)))
               (call-method probe 'set-font new)
+              (set! probe-font next)
               (set! face new)
               (set! path next)
               (set! cache (if next (table) (pool-runs pool)))
@@ -793,7 +814,7 @@
             (when stop-build (stop-build) (set! stop-build #f))
             (set! stop-build (track! (lambda () (set! flow (build w h)))
                                      (lambda () (invalidate-ui! ui)))))
-          (select-font! (property flow 'font-file))
+          (select-font! (font-key flow))
           (let ((result #f))
             (set! stop-layout
               (track! (lambda ()
@@ -832,7 +853,7 @@
                                               (preview-x preview) (preview-y preview))))
                       (clear-preview! ui)
                       (guard (reason (else (restore-preview!) (raise reason)))
-                        (paint! ui tree metrics shader art make-surface set-run! w h
+                        (paint! (pool-icons pool) pot? ui tree metrics shader art make-surface set-run! w h
                                 (call-method output 'get-fb-x-size) (call-method output 'get-fb-y-size)
                                 (or resize? font-change?) measured arranged font-change?))
                       (set! font-change? #f)

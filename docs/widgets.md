@@ -157,7 +157,7 @@ region. Painting and pointer input share that rectangle.
 ```scheme
 (define (save-face group item)
   (box (key (widget-id item)) (padding 12)
-       (background (if (widget-state? group item 'focused)
+       (background (if (widget-state? group item 'focus-visible)
                        "#126650" "#243443"))
        (text (widget-label item) (color "#ffffff"))))
 
@@ -169,13 +169,63 @@ For a palette change, import `(bamboo theme)` and construct the
 panel inside `(parameterize ((widget-theme paper-theme)) ...)`. Preserve
 the part keys used by the default view when customizing a choice widget.
 
+## Icons
+
+Import `(bamboo icons)` alongside `(bamboo layout)`, `(bamboo widgets)`
+and `(bamboo theme)`. The list `icon-names` contains 42 bundled Lucide
+names. Run `make widgets` and open **Actions → Icons** to preview them.
+Choose the sprout for a custom SVG. Change the accent or icon size and
+use **Copy code** to copy the current example.
+
+![The gallery showing a custom sprout and the Lucide collection](assets/gallery-icons.png)
+
+```scheme
+(icon (@ (name 'search) (size 20) (style (color "#489afa"))))
+(icon (@ (source "assets/badge.png") (size 24)))
+
+(button (@ (key 'save) (label "Save") (on-click save!))
+  (row (align 'center) (gap 8)
+    (icon (@ (name 'save)))
+    (text "Save")))
+
+(icon-button (@ (key 'dismiss) (icon 'close) (on-click dismiss!)))
+(action-button (@ (key 'export) (icon 'download) (label "Export")
+                  (on-click export!) (style (part 'icon (color "#489afa")))))
+```
+
+Use exactly one of `name` or `source`. The default size is 18 logical
+pixels. Use a square SVG with a viewBox and `currentColor` for tintable
+artwork. PNGs and fixed SVG colors multiply by the tint. Set white for
+original colors. Use trusted local, self-contained artwork. The desktop
+renderer uses resvg with system fonts disabled. Convert lettering to paths.
+A UI mounter shares up to 256 cached textures by source and raster size.
+Software rendering rounds the texture up to a power of two. Tint changes
+reuse the texture. The browser sample does not load desktop icons.
+
+Override roles across a theme, or introduce a new name for your own art.
+
+```scheme
+(define studio
+  (theme night-theme
+    (icon-set (expand 'square-plus) (collapse 'square-minus)
+              (close "assets/close.svg") (badge "assets/badge.png"))))
+(with-theme studio (icon (@ (name 'badge))))
+```
+
+Built-in roles include `expand`, `collapse`, `increment`, `decrement`,
+`clear`, `close`, `open-menu`, `hide-menu`, `undo`, `redo`, `dock` and
+`undock`. The dropdown exposes its `arrow` part. Style the `icon` part
+of either button directly. The `button` part of an icon button also
+accepts nested action button rules.
+
 ## Run the demos
 
 Run `make widgets` for the [widget gallery](https://github.com/vidjuheffex/ocotillo-bamboo/blob/main/demos/widgets.scm).
-Browse 43 stories in seven categories. Type a name in Search, then choose a
+Browse 44 stories in seven categories. Type a name in Search, then choose a
 result. Try the canvas and watch the value below it. The style inspector
 sets the accent, radius, font, size, weight and letter spacing for themed
-parts in the preview. Reset restores sample values and style settings.
+parts in the preview. Select Sans to try 400, 500, 600 and 700.
+Reset restores sample values and style settings.
 The Night switch changes the gallery between two simple palettes. Use
 `make themes` for Studio, Terminal and Fantasy.
 
@@ -224,11 +274,13 @@ Create the document and its cells once, outside the builder.
 
 ```scheme
 (define document (make-history (history-limit 50)))
+(define ui-history (current-history))
 (current-history document)
 (define-reactive position '(5 10 15))
-(define-transient joined? #f)
-(define-transient expanded? #t)
-(define-transient page 'position)
+(current-history ui-history)
+(define-reactive joined? #f)
+(define-reactive expanded? #t)
+(define-reactive page 'position)
 
 (define (geometry)
   (section
@@ -294,12 +346,12 @@ Use a scalar field for a single number.
 Run `make inspector` to move and resize a shape. Drag a slider, press
 Escape before releasing, then try Reset shape followed by Undo. Reset
 restores position, size, roundness and fill in a single step. The buttons show the number
-of available steps and the next action. The Night switch is transient,
+of available steps and the next action. The Night switch uses a separate UI cell,
 so flipping it after Undo preserves Redo.
 
 ![Inspector with a live preview and labeled undo and redo steps](assets/inspector.png)
 
-The inspector uses Ocotillo Reactive 0.8.0 or later. Run `make check-edits`
+The inspector uses Ocotillo Reactive 0.9.0 or later. Run `make check-edits`
 to exercise the slider gestures and capture the inspector offscreen.
 
 Add `(bamboo edits)` and `(reactive)` to the widget imports. Keep the
@@ -326,10 +378,17 @@ removal and panel close cancel the edit. Undo during a drag cancels the drag
 and consumes the command. A late release cannot reinstate the preview.
 Keyboard and wheel adjustments outside a drag commit individually.
 
-All assignments on that history during a gesture join the edit. Use
-`define-transient` for interface state. Use `call-with-edit` for grouped
-commands such as resetting multiple properties. The history restores cell
-values, so replace mutable values instead of changing them in place.
+Reactive 0.9 makes undo opt-in. Use `define-reactive` for both document and
+interface state. Cells capture the current history when created. Create
+interface cells outside the document history because every assignment on
+that history during a gesture joins the edit.
+
+Outside an active edit, ordinary writes and `batch` preserve undo and redo.
+Wrap discrete document changes in `undoable`, for example
+`(undoable (set! position '(0 0 0)))`. Use `(undoable (batch ...))` to
+defer watchers too. Keep selection and panel updates outside that block.
+Use `call-with-edit` for named commands with rollback. Replace mutable
+values instead of changing them in place.
 
 ## Atlas workbench prototype
 
@@ -339,6 +398,11 @@ synthetic materials. Start around 1280 × 820. The inspector scrolls on
 shorter displays. The sample data resets on exit.
 
 ![Atlas with material filters, sortable table and docked inspector](assets/workbench.png)
+
+Choose **Day** or **Night** in the upper-right corner to switch palettes.
+The [day view](assets/workbench-day.png) keeps the same inspector and
+selection. See the [Atlas benchmark](benchmarks.md#atlas-scrolling)
+for scrolling and panel update timings.
 
 ### Try these interactions
 
@@ -375,11 +439,13 @@ for composition and input routing.
   active context. `connect-commands!` returns an unsubscribe procedure.
   `command-menu` and `command-palette` use the same command list.
 - `action-button`, `icon-button`, `split-button` and `button-group`
-  use text labels or glyphs. Parameterize `widget-density` with
+  use text labels or icons. With an `icon` property, `icon-button` keeps
+  `label` as its logical name. Use `action-button` to display both. Parameterize `widget-density` with
   `compact`, `normal` or `large` for action buttons. Construct widgets
   under `(widget-enabled? #f)` to disable interaction. Wrap a field in
   `autofocus` to start typing on entry.
-- `search-field` and `combo-box` bind strings. The editable combo shows
+- `search-field` and `combo-box` bind strings. Add `(autofocus #t)` to
+  the search field to start editing on entry. The editable combo shows
   matching suggestions. `multi-select` binds a list of choice strings.
   `tri-state` reads a boolean or `mixed` and writes booleans.
 - `range-slider` binds an ordered pair of values as a two-element list.
@@ -388,10 +454,13 @@ for composition and input routing.
 - `select-items` and `move-item` operate on stable IDs. `data-view`
   virtualizes a list or thumbnail grid. Its renderer receives an item,
   selection membership and hover state and returns ordinary layout nodes.
-  `data-table` adds a fixed header. To reuse rows during scrolling, set
-  `data-item-version` to a procedure of one item while building the view.
+  `data-table` adds a fixed header. For either widget, put
+  `(item-version version-of)` in `@` to reuse rows while scrolling.
+  The procedure takes one item. The `data-item-version` parameter
+  supplies a shared default. Use `(item-version #f)` to opt out locally.
   Return an immutable snapshot of every display dependency. The view
-  adds item identity, selection and hover. Keep clipping on the viewport
+  adds item identity, selection and hover. Reuse the same renderer and
+  style rules across rebuilds so unchanged rows can stay mounted. Keep clipping on the viewport
   so the buffered rows can move together. `tree-view` takes nested lists of
   the form `(id title child ...)` and a binding for expanded IDs.
 - `splitter`, `tooltip-label`, `notice` and `dialog-panel` provide

@@ -15,3 +15,9 @@ copyright 2026 Julián Herrera, under the [MIT license](assets/ocotillo-LICENSE.
 
 Lexend Deca from Fontsource 5.3.1 is copyright 2019 The Lexend Project Authors,
 under the [SIL Open Font License](assets/lexend-deca-LICENSE.txt).
+The bundled Medium, SemiBold and Bold faces were exported from the
+manual’s variable font using FontTools at weights 500, 600 and 700.
+
+Bamboo bundles a subset of [Lucide](https://lucide.dev/) from
+`lucide-static` 1.98.0. The package includes the
+[ISC and MIT notices](https://lucide.dev/license) in `icons/LICENSE`.

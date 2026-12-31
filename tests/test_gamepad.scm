@@ -89,7 +89,7 @@
 (end-text)
 (test-assert "device changes never enter game undo history" (not can-undo?))
 (define-reactive setting 1)
-(set! setting 2)
+(undoable (set! setting 2))
 (undo)
 (set! labels '())
 (batch

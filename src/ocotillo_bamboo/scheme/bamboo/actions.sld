@@ -9,7 +9,7 @@
           replace-bindings! swap-bindings! reset-bindings!
           binding-overrides load-binding-overrides!)
   (import (scheme base) (scheme case-lambda) (scheme inexact) (only (scheme cxr) caddr)
-          (only (reactive) define-transient batch)
+          (only (reactive) define-reactive batch current-history)
           (only (srfi 1) filter find every any last drop-right delete-duplicates))
   (begin
     (define-record-type <actions>
@@ -30,8 +30,9 @@
     ;; Prompts read live bindings and device changes without adding input
     ;; events to the application's undo history.
     (define (input-cell initial)
-      (define-transient state initial)
-      (case-lambda (() state) ((next) (set! state next))))
+      (parameterize ((current-history #f))
+        (define-reactive state initial)
+        (case-lambda (() state) ((next) (set! state next)))))
     (define (overrides-of m) ((override-cell m)))
     ;;> Return the last device used for an action, capture or text entry.
     (define (action-device m) ((device-cell m)))

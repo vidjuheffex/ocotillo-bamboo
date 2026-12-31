@@ -1,10 +1,10 @@
 ;;> Widget palettes, named parts, state rules and presentation defaults.
 (define-library (bamboo theme)
-  (export theme theme-token corner-radius widget-defaults widget-scope widget-variant widget-size-defaults
+  (export widget-theme button-tone theme theme-token corner-radius widget-defaults widget-scope widget-variant widget-size-defaults
           widget-size variant part part-view when-state widget-resolved-style widget-child-rules widget-instance-rules style-rule?
           control-theme night-theme paper-theme theme-color state-style control-view control-motion?
           editor-preview)
-  (import (scheme base) (scheme cxr) (only (srfi 1) iota drop take find every filter)
+  (import (bamboo private icons) (scheme base) (scheme cxr) (only (srfi 1) iota drop take find every filter)
           (bamboo layout) (bamboo private behavior))
   (begin
     (include "theme-rules.scm")
@@ -19,6 +19,17 @@
                                        "#fff2d7" "#b5c8dc" "#89e3bd" "#102b2a" "#1264b0"))
     (define paper-theme (control-theme "#e8e3d7" "#fff9ed" "#dedacd" "#ccd8d0"
                                        "#192f33" "#435659" "#146e66" "#fff9ed" "#81bfff"))
+    (define widget-theme (make-parameter night-theme))
+    ;; Blend toward the foreground on hover and toward black on press.
+    (define (button-tone base ink state)
+      (define target (if (eq? state 'pressed) "#000000" ink))
+      (define amount (if (eq? state 'pressed) .14 .07))
+      (define (channel i)
+        (define (read s) (string->number (substring s i (+ i 2)) 16))
+        (let ((v (exact (round (+ (* (- 1 amount) (read base)) (* amount (read target)))))))
+          (if (< v 16) (string-append "0" (number->string v 16)) (number->string v 16))))
+      (if (and (memq state '(hover pressed)) (= (string-length base) 7) (= (string-length target) 7))
+          (string-append "#" (channel 1) (channel 3) (channel 5)) base))
     (define (theme-color theme role)
       (let ((p (assq role theme)))
         (unless p (error "unknown theme color" role)) (cdr p)))
@@ -44,7 +55,7 @@
       (define styled? (or (pair? rules) (assq 'rules theme) (assq 'corner-radius theme)))
       (define states
         (if styled? (filter (lambda (k) (control-state? g c k))
-                      '(hover pressed focused disabled checked dragging open invalid editing)) '()))
+                      '(hover pressed focused focus-visible disabled checked dragging open invalid editing)) '()))
       (define (resolve name . extra)
         (if styled?
             (apply widget-resolved-style theme public-kind name (append extra states) rules)
@@ -57,22 +68,25 @@
       (define active? (not (control-state? g c 'disabled)))
       (define accent (t (if active? 'accent 'muted)))
       (define ink (t (if active? 'ink 'muted)))
-      (define (caption s) (text s (color ink) (font-size 16) (resolve 'label)))
+      (define (caption s) (text s (color ink) (font-weight 500) (font-size 16) (resolve 'label)))
       (define (centered s tint) (row (align 'center) (justify 'center)
                                    (text s (font-size 15) (color tint) (resolve 'label))))
       (define face
-        (style (state-style g c (style (background (t 'well)) (radius 7) (transition-color (if (control-motion?) .12 0)))
-          (list 'hover (background (t 'hover)))
-          (list 'pressed (background (if (eq? kind 'button) (t 'accent) (t 'hover))))
-          (list 'disabled (background (t 'panel)))) (resolve 'face)))
+        (style (background
+                 (if active?
+                     (button-tone (t 'well) ink
+                       (cond ((control-state? g c 'pressed) 'pressed)
+                             ((control-state? g c 'hover) 'hover) (else #f)))
+                     (t 'panel)))
+               (radius 7) (transition-color (if (control-motion?) .08 0)) (resolve 'face)))
       (define frame
         (state-style g c (style (padding 2) (radius 9) (background (t 'panel)))
-          (list 'focused (background accent))
+          (list 'focus-visible (background accent))
           (list 'disabled (background (t 'panel)))))
       (define (option i)
         (let* ((k (list id i))
                (chosen (= i (if (control-state? g c 'open) (control-choice g) value)))
-               (tint (cond (chosen accent) ((equal? k (control-hover g)) (t 'hover))
+               (tint (cond (chosen accent) ((equal? k (control-hover g)) (button-tone (t 'well) ink 'hover))
                            (else (t 'well)))))
           (define (option-style name)
             (and styled?
@@ -86,7 +100,7 @@
           (stack (key k) (height 34) (width 'fill) (radius 6) (background tint)
             (option-style 'option)
             (row (align 'center) (justify 'center)
-              (text (list-ref opts i) (font-size 15) (color (if chosen (t 'on-accent) ink))
+              (text (list-ref opts i) (font-weight 500) (font-size 15) (color (if chosen (t 'on-accent) ink))
                 (resolve 'label) (option-style 'option-label))))))
       (define (range-view)
         (let* ((r (control-range c)) (lo (car r)) (hi (cadr r))
@@ -109,32 +123,32 @@
                      (row (padding 0 (property thumb 'width 18) 0 0) (align 'center)
                        (box (width amount)) thumb)))))))
       (define (stepper name title)
-        (stack (key (list id name)) (width 23) (height 'fill) face (resolve (if (eq? name 'less) 'decrement 'increment)) (centered title accent)))
+        (stack (key (list id name)) (width 23) (height 'fill) face (resolve (if (eq? name 'less) 'decrement 'increment)) (row (align 'center) (justify 'center) (icon-node theme (@ (name title) (size 15) (style (color accent) (resolve 'icon)))))))
       (define root (resolve 'root))
       (case kind
         ((number-field)
          (row (height 44) (align 'center) (gap 3) (padding 2) (radius 9)
-           (and (control-state? g c 'focused) (border 2 accent)) root
+           (and (control-state? g c 'focus-visible) (border 2 accent)) root
            (and (not (string=? label ""))
                 (row (and (control-scrub c) (key (list id 'scrub)))
                      (padding 0 4) (align 'center) (height 'fill)
                      (text label (font-size 14) (color (if (control-scrub c) accent ink)) (resolve 'label))))
-           (stepper 'less "-")
+           (stepper 'less 'decrement)
            (stack (key id) (width 'fill) (height 'fill) face (padding 0 4)
              (and (control-state? g c 'invalid) (border 2 "#e96659")) (resolve 'input)
              (editor-lines g c (control-display-text g c) ink (t 'muted) accent (t 'selection) 1 resolve))
            (and (not (string=? (control-suffix c) "")) (text (control-suffix c) (font-size 16) (color ink) (resolve 'suffix)))
-           (stepper 'more "+")))
+           (stepper 'more 'increment)))
         ((text-field text-area)
          (stack (key id) (height (+ 22 (* 22 (control-rows c)))) frame root
            (stack face (padding 0 10) (resolve 'input)
              (editor-lines g c value ink (t 'muted) accent (t 'selection) (control-rows c) resolve))))
         ((button)
          (stack (key id) (height 44) frame root
-           (stack face (color (if (control-state? g c 'pressed) (t 'on-accent) ink))
-             (font-size 15) (resolve 'label)
+           (stack face (color ink)
+             (font-size 15) (font-weight 500) (resolve 'label)
              (render-part 'content
-               (centered label (if (control-state? g c 'pressed) (t 'on-accent) ink))))))
+               (centered label ink)))))
         ((toggle checkbox)
          (row (key id) frame (height 44) (align 'center) root
            (row (width 'fill) (height 'fill) face (padding 0 12) (align 'center)
@@ -146,7 +160,7 @@
                  (stack (width 22) (height 22) (radius 4) (padding 4) (background (t 'base)) (resolve 'box)
                    (and value (box (radius 2) (background accent) (resolve 'indicator))))))))
         ((slider progress) (stack frame (padding 5 9)
-                             (background (if (control-state? g c 'focused) (t 'well) (t 'panel)))
+                             (background (if (control-state? g c 'focus-visible) (t 'well) (t 'panel)))
                              root (range-view)))
         ((radio)
          (column (gap 5) root (and (not (string=? label "")) (caption label))
@@ -158,8 +172,8 @@
                (caption label) (space)
                (text (list-ref opts value) (font-size 16) (color ink) (resolve 'value))
                (render-part 'arrow
-                 (text (if (control-state? g c 'open) "-" "+")
-                       (font-size 16) (color ink) (resolve 'arrow)))))
+                 (icon-node theme (@ (name (if (control-state? g c 'open) 'hide-menu 'open-menu))
+                                      (style (color ink) (resolve 'arrow)))))))
            (and (control-state? g c 'open) (map option (iota (length opts))))))
         ((list)
          (let* ((n (control-rows c)) (start (min (max 0 (- value (quotient n 2))) (- (length opts) n))))

@@ -1,7 +1,7 @@
 ;; Scripted gallery captures use advance! and bypass the desktop event loop.
 (import (scheme base) (scheme cxr) (scheme write) (scheme process-context)
         (srfi 64) (reactive) (only panda3d.core loadPrcFileData)
-        (bamboo application) (bamboo theme) (bamboo widgets) (bamboo layout))
+        (bamboo application) (bamboo theme) (bamboo widgets) (bamboo layout) (bamboo icons))
 (define (tone role) (theme-color night-theme role))
 (include "../demos/gallery-stories.scm")
 (test-begin "gallery startup")

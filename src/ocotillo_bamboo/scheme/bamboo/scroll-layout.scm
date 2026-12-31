@@ -4,9 +4,13 @@
 (declarations positive item-height)
 ;;> Opt into retaining a card while its key and version are unchanged.
 ;;> Read all state affecting its appearance in the version procedure.
-(define (item-version version)
+;;> A wrapper may supply its underlying renderer as the stable identity.
+(define (item-version version . renderer)
   (unless (procedure? version) (error "expected an item version procedure"))
-  (prop 'item-version version))
+  (cond ((null? renderer) (prop 'item-version version))
+        ((and (null? (cdr renderer)) (procedure? (car renderer)))
+         (style (prop 'item-version version) (prop 'renderer-id (car renderer))))
+        (else (error "expected one item renderer"))))
 (define (overscan rows)
   (unless (and (exact-integer? rows) (>= rows 0)) (error "expected extra row count"))
   (prop 'overscan rows))
@@ -49,17 +53,26 @@
   (let ((prior (and old (placement-object old))))
     (and prior (property obj 'item-version) (eq? 'virtual-grid (flow-kind prior))
          (equal? (property obj 'key) (property prior 'key))
-         (eq? (property obj 'render) (property prior 'render))
+         (eq? (or (property obj 'renderer-id) (property obj 'render))
+              (or (property prior 'renderer-id) (property prior 'render)))
          (equal? (type-style obj) (type-style prior))
          (cons (filter (lambda (p) (property (placement-object p) 'card-version))
                        (placement-children (car (placement-children old))))
                (property prior card-history '())))))
 
+;; Translation never changes a descendant's transform function. Skip
+;; the general per-node selector and avoid allocating iterators at leaves.
+(define (translate-tree p move reject-clip!)
+  (let visit ((node p))
+    (let ((obj (placement-object node)) (kids (placement-children node)))
+      (when (and reject-clip! (property obj 'clip)) (reject-clip!))
+      (placed obj (move (placement-rect node))
+              (if (null? kids) kids (map visit kids))))))
 (define (move-card p x y)
   (let* ((r (placement-rect p)) (dx (- x (car r))) (dy (- y (cadr r))))
     (define (shift b) (cons (+ dx (car b)) (cons (+ dy (cadr b)) (cddr b))))
     (if (and (zero? dx) (zero? dy)) p
-        (map-layout-rects p (lambda (child) shift)))))
+        (translate-tree p shift #f))))
 
 ;; Nested keys and clips participate in scene-wide ordering and input.
 ;; Let the normal traversal handle them and any custom arrangers.
@@ -87,7 +100,10 @@
            (label? (eq? kind 'text)))
       (and (null? (flow-children child)) (pair? props)
            (or (and label? (eq? (caar props) 'string))
-               (and (eq? kind 'box) (eq? (caar props) 'texture) (cdar props)))
+               ;; Deferred icon sources need the regular painter to
+               ;; resolve their size, tint and cached Panda texture.
+               (and (eq? kind 'box) (eq? (caar props) 'texture)
+                    (cdar props) (not (pair? (cdar props)))))
            (every (lambda (p) (memq (car p) '(align-self width height offset font-size color)))
                   (cdr props))
            (let ((style (cdr props)) (align (property child 'align-self))
@@ -198,6 +214,15 @@
          (h (max 0 (- height (vpad pad) (if (and bar? across?) 14 0))))
          (page (if across? w h))
          (child (and (not virtual?) (car (flow-children obj))))
+         ;; Repainting a neighboring grid should not remeasure a static
+         ;; sidebar. Reuse only at the same viewport size and direction.
+         (prior-pane (and child old (eq? (flow-kind (placement-object old)) 'scroll-view)
+                          (eq? across? (eq? 'horizontal (property (placement-object old) 'scroll-direction)))
+                          (car (placement-children old))))
+         (previous (and prior-pane (equal? (placement-rect prior-pane) (list left top w h))
+                        (car (placement-children prior-pane))))
+         (candidate (and previous (reuse child previous)))
+         (retained (and candidate (not (procedure? candidate)) candidate))
          (g (property obj 'gap 0)) (minimum (property obj 'tracks))
          (count (and virtual? (vector-length (property obj 'data))))
          (columns (if (and virtual? minimum)
@@ -205,7 +230,8 @@
          (stride (and virtual? (+ (property obj 'item-height) g)))
          (total (if virtual?
                     (max 0 (- (* (exact (ceiling (/ count columns))) stride) g))
-                    ((if across? car cadr) (measure child w))))
+                    (if retained (+ page (property (placement-object old) 'scroll-limit))
+                        ((if across? car cadr) (measure child w)))))
          (limit (max 0 (- total page)))
          (info (with-properties obj
                  (list (cons 'scroll-page page) (cons 'scroll-limit limit)
@@ -219,9 +245,10 @@
          (prior (and virtual? (previous-cards obj old)))
          (kids (if virtual?
                    (place-cards obj place left (- top pos) w columns first end prior measure-text on-arrange)
-                   (list (if across?
-                             (place child (- left pos) top (+ page limit) h #f)
-                             (place child left (- top pos) w (+ page limit) #f)))))
+                   (list (cond
+                           ((and retained (= pos (property (placement-object old) 'scroll-position))) retained)
+                           (across? (place child (- left pos) top (+ page limit) h previous))
+                           (else (place child left (- top pos) w (+ page limit) previous))))))
          (show? (and bar? (> limit 0) (> page 0)))
          (track (and show? (if across? (list left (+ top h 5) page 8)
                                (list (+ left w 5) top 8 page))))
@@ -277,11 +304,8 @@
               (cons (+ (cadr r) (if across? 0 offset)) (cddr r))))
       (define (move-child child)
         (define (move r) (translate r shift))
-        (map-layout-rects child
-          (lambda (p)
-            ;; Panda's scissor is in screen space, independent of the parent.
-            (when (property (placement-object p) 'clip) (set! valid? #f))
-            move)))
+        ;; Panda's scissor is in screen space, independent of the parent.
+        (translate-tree child move (lambda () (set! valid? #f))))
       (cond
         ((and step (or (and (> shift 0) (positive? (property obj 'scroll-start))
                             (< (- pos lead) (* (quotient (property obj 'scroll-start) cols) step)))

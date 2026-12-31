@@ -121,6 +121,8 @@
       (@ (key 'props))
       (toolbar
         (@ (key 'tools))
+        (icon-button (@ (key 'pin) (icon 'plus) (label "Pin") (on-click values)
+                        (style (part 'icon (color "#fe1234")))))
         (button (@ (key 'clear) (label "Clear")
                                  (on-click (lambda () (set! axes '(0 0 0)))))))
       (tab-bar
@@ -142,6 +144,10 @@
   (aim! id) (tap '(pointer-button mouse1)) (refresh!))
 (define (painted-prop id name)
   (property (placement-object (find-placement (ui-layout view) id)) name))
+(define pin (find-placement (ui-layout view) 'pin))
+(test-equal "icon button keeps its logical label out of the narrow face" 1
+  (length (placement-children pin)))
+(test-equal "direct icon part" "#fe1234" (property (placement-object (first-child pin)) 'color))
 (test-equal "nested selected tab" 13 (painted-prop '(pages 0) 'radius))
 (test-equal "other tab keeps default" 6 (painted-prop '(pages 1) 'radius))
 (test-equal "axis-specific increment" 1 (painted-prop '(pos-x more) 'radius))
@@ -182,6 +188,11 @@
 (test-equal "one shared track" '(25 75) span-value)
 (close-ui! view)
 (define search "")
+(test-assert "search uses standard autofocus property"
+  (flow-object? (search-field (@ (key 'query) (value (bind-value search)) (autofocus #t)))))
+(test-assert "per-view version property"
+  (flow-object? (data-view (@ (key 'local) (items '(1 2)) (selection '()) (on-select values)
+                             (render values) (height 90) (row-height 30) (item-version values)))))
 (set! view (mount-widgets! app inputs
   (lambda (w h)
     (column (button (@ (key 'ignore) (label "First") (on-click (lambda () #f))))
@@ -198,6 +209,7 @@
 (define chosen 0)
 (define columns? #f)
 (define painted 0)
+(define selected-row (part 'row (when-state 'selected (radius 3))))
 (define (paint-row i selected hover)
   (set! painted (+ painted 1))
   (box (background (if selected "#eeeeee" "#123456"))))
@@ -205,7 +217,7 @@
   (lambda (w h)
     (column
       (parameterize ((data-item-version values))
-        (data-view (@ (key 'rows) (style (part 'row (when-state 'selected (radius 3)))) (items (iota 80)) (selection (list chosen))
+        (data-view (@ (key 'rows) (style selected-row) (items (iota 80)) (selection (list chosen))
                        (on-select (lambda (i) (set! chosen i))) (render paint-row)
                        (height 96) (row-height 28) (tile (and columns? 120)))))
       (button (@ (key 'last) (label "Last") (on-click (lambda () (set! chosen -1)))))))
@@ -213,7 +225,9 @@
 (refresh!)
 (test-equal "local virtual row selection" 3 (painted-prop '(rows 0) 'radius))
 (define (arrow k) (tap (list 'key k)) (refresh!))
+(define before-change painted)
 (set! chosen 1) (refresh!)
+(test-equal "only former and new selections repaint" 2 (- painted before-change))
 (aim! '(rows 0))
 (advance! app .016)
 (tap '(wheel up))

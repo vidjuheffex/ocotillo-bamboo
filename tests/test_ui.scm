@@ -24,7 +24,7 @@
 (define mixed (mount-ui! app (lambda (w h)
   (row (text "iiii" (key 'base))
        (column (width 'fit) (font-file local-face)
-         (text "iiii" (key 'local) (font-weight 'bold)))))))
+         (text "iiii" (key 'local)))))))
 (advance! app .1)
 (test-equal "same face advances" (run-width mixed 'base) (run-width mixed 'local))
 (when (file-exists? mono)

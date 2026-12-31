@@ -86,7 +86,8 @@
     ;; A group is a focus scope. Applications can switch to a different
     ;; group for a dialog and resume the previous group at its saved focus.
     (define-record-type <group>
-      (group controls notify focus hover pressed gesture disabled popup choice drop mode wrap edit keyboard clipboard) controls?
+      (group controls notify focus hover pressed gesture disabled popup choice drop mode wrap edit keyboard clipboard ring) controls?
+      (ring ring? set-ring!)
       (edit editing set-editing!) (keyboard keyboard set-keyboard!) (clipboard clipboard set-clipboard!)
       (mode mode) (wrap wrapping)
       (controls members set-members!) (notify notify) (focus control-focus set-focus!)
@@ -113,7 +114,7 @@
         (error "invalid or duplicate focus options" options))
       (let* ((mode (cdr (or (assq 'navigation options) (navigation 'linear))))
              (wrap (cdr (or (assq 'wrap options) (wrap-focus 'none))))
-             (g (group controls changed! #f #f #f #f '() #f #f #f mode wrap #f #f #f)) (ids (targets g)))
+             (g (group controls changed! #f #f #f #f '() #f #f #f mode wrap #f #f #f #f)) (ids (targets g)))
         (when (and (eq? mode 'linear) (assq 'wrap options))
           (error "wrap-focus requires spatial navigation"))
         (when (pair? ids) (set-focus! g (car ids))) g))
@@ -129,6 +130,7 @@
           ((invalid) (and (numeric? c) (not (draft-value g c))))
           ((disabled) (and (memq id (disabled g)) #t))
           ((hover) (eq? id (owner (control-hover g))))
+          ((focus-visible) (and (ring? g) (eq? id (control-focus g))))
           ((focused) (eq? id (control-focus g)))
           ((pressed) (eq? id (owner (pressed g))))
           ((open) (eq? id (control-popup g)))
@@ -157,7 +159,7 @@
       (release-controls! g))
     (define (focus-control! g id)
       (unless (active? g id) (error "not focusable" id))
-      (blur-edit! g) (set-focus! g id) (cancel-controls! g))
+      (set-ring! g #t) (blur-edit! g) (set-focus! g id) (cancel-controls! g))
     (define (set-control-enabled! g id enabled?)
       (unless (and (lookup g id) (boolean? enabled?)) (error "invalid control" id))
       ;; Retire only this target's state. Disabling a dependent control
@@ -256,10 +258,11 @@
              (not (pressed g)) (not (control-popup g))
              (let ((next (grid-next-index p (control-value c) direction)))
                (and next
-                    (begin (set-hover! g #f) (put! c next) ((notify g)) next))))))
+                    (begin (set-ring! g #t) (set-hover! g #f) (put! c next) ((notify g)) next))))))
     ;;> Tab always follows declaration order. Spatial arrows use the latest
     ;;> placement tree. Open lists and horizontal value edits take precedence.
     (define (control-command! g command . layout)
+      (set-ring! g #t)
       (let ((c (lookup g (control-focus g))))
         (when c
           (when (and (pressed g) (custom? c) (memq command '(next previous)))
@@ -338,6 +341,7 @@
                      (not (equal? over (control-hover g))))
              (set-hover! g over) ((notify g))))
           ((down)
+           (set-ring! g #f)
            (when held (drop-press! g))
            (cond ((not over) (blur-edit! g) (cancel-controls! g))
                  (else (unless (eq? id (control-editing g)) (blur-edit! g))

@@ -305,7 +305,7 @@ The first binding for the device wins. Keyboard and pointer can fall back
 to each other. A missing binding returns `#f`, which layouts omit. The
 view chooses which actions to show in each context. Reading prompts also
 tracks binding edits, including resets. Device and override state use
-Reactive's `define-transient`. A batch updates watchers with the final
+Reactive cells created outside document history. A batch updates watchers with the final
 prompt and leaves the application's undo and redo steps intact.
 
 ### Custom readers

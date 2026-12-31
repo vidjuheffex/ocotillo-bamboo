@@ -459,8 +459,7 @@ A `paragraph` accepts strings, nested `span` and `strong` runs, and
 baseline. Adjacent spaces and tabs collapse to a single 0.3 em space.
 Newlines force breaks. A change of style inside a word keeps the word
 together. Long unbroken words can overflow. `gap` adds space between lines.
-The bundled font has one weight, so `strong` draws a second impression
-slightly to the right. A custom text measurer receives width zero for
+`strong` selects bold. A custom text measurer receives width zero for
 unwrapped runs.
 
 ## Typefaces and spacing
@@ -471,9 +470,13 @@ the bundled face. Each mount caches the faces it loads. Text measurement
 and painting use the same face. A custom three-argument measurer can read
 `(current-text-run)` to inspect the current layout object.
 
-Weight accepts `'normal` or `'bold`. Bold uses the same synthetic emphasis as
-`strong`. For a designed heavy weight, supply the bold font file and choose
-normal. Letter spacing is a nonnegative distance in logical pixels.
+Bundled Lexend Deca supports 400 (Regular), 500 (Medium), 600 (SemiBold)
+and 700 (Bold). Use `(font-weight 600)` for a section heading. The aliases
+`'normal` and `'bold` select 400 and 700. A custom file selects one face.
+Bold adds a second impression to that face. For a dedicated custom bold
+file, set its weight to 400 to avoid extra emphasis.
+
+Letter spacing is a nonnegative distance in logical pixels.
 Zero preserves Panda's shaping and word wrapping. Positive spacing paints
 individual grapheme clusters and can wrap between them. Reserve it for
 short display labels. Keep zero spacing for connected scripts and body text.

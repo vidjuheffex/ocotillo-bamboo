@@ -12,7 +12,7 @@
     (widget-defaults 'button (height height-px))
     (widget-variant 'button 'primary
       (background (theme-color palette 'accent)) (color (theme-color palette 'on-accent))
-      (when-state 'hover (opacity .84)) (when-state 'pressed (opacity .63)))
+      (when-state 'hover (opacity .94)) (when-state 'pressed (opacity .86)))
     (widget-defaults 'slider
       (part 'rail (height track))
       (part 'thumb (width thumb) (height thumb) (radius (/ thumb 2))))
@@ -99,7 +99,7 @@
          (style (width 300)
                 (height 32)
                 (background (tone 'well))
-                (when-state 'focused (border 2 (tone 'accent)))))))
+                (when-state 'focus-visible (border 2 (tone 'accent)))))))
   (define (channel)
     (column (gap (if studio? 8 14))
       (text-field (@ (key 'name) (label "Channel name") (value (bind-value title-text))))
