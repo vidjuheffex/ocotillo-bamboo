@@ -1,5 +1,5 @@
 (define-library (bamboo application)
-  (export make-application title size output-mode coordinate-system borrow-host
+  (export open-tool-window! tool-window? application-button-throwers application-key-prefix make-application title size output-mode coordinate-system borrow-host
           open-application! close-application! application-host application-scene
           application-output application-camera application-lens application-display-scale
           on-update! on-frame! on-frame-sync! set-paused! advance! request-stop! step! run!
@@ -36,8 +36,9 @@
       (option 'borrow host))
 
     (define-record-type <application>
-      (new-app options state host scene page scale task subscriptions paused stopped dispatching stepping failure)
+      (new-app options state host scene page scale task subscriptions paused stopped dispatching stepping failure children)
       application?
+      (children children set-children!)
       (options options set-options!)
       (state state set-state!)
       (host host-of set-host!)
@@ -64,7 +65,7 @@
         (when (and (assq 'borrow config)
                    (or (assq 'size config) (assq 'title config) (assq 'mode config)))
           (error "borrowed host owns its window settings"))
-        (new-app config 'new #f #f #f 1. #f '() #f #f #f #f #f)))
+        (new-app config 'new #f #f #f 1. #f '() #f #f #f #f #f '())))
 
     (define (setting app name fallback)
       (let ((item (assq name (options app))))
@@ -73,11 +74,16 @@
       (unless (eq? 'open (state app)) (error "application is not open")))
     (define (application-host app) (require-open app) (host-of app))
     (define (application-scene app) (require-open app) (scene-of app))
-    (define (application-output app) (attribute-ref (application-host app) 'win))
+    (define (application-output app)
+      (require-open app)
+      (or (setting app 'tool-output #f) (attribute-ref (host-of app) 'win)))
     ;;> Native window pixels per logical unit at startup, before UI fitting.
     (define (application-display-scale app) (require-open app) (scale-of app))
-    (define (application-camera app) (attribute-ref (application-host app) 'camera))
+    (define (application-camera app)
+      (when (tool-window? app) (error "tool windows have no default camera"))
+      (attribute-ref (application-host app) 'camera))
     (define (application-lens app)
+      (when (tool-window? app) (error "tool windows have no default lens"))
       (call-method (attribute-ref (application-host app) 'camNode) 'get-lens))
     (define (set-paused! app value)
       (require-open app)
@@ -256,6 +262,7 @@
                                 (core (if (eq? axes 'z-up) 'CS-zup-right 'CS-yup-left)))))
           (error "incompatible host coordinate system" axes))))
 
+    (include "tool-window.scm")
     (define (open-application! app)
       (unless (eq? (state app) 'new) (error "application already opened or closed"))
       (let ((borrowed (setting app 'borrow #f)))
@@ -265,7 +272,8 @@
           (validate-axes! app)
           (let ((host (host-of app)))
             (when (none? (attribute-ref host 'win)) (error "host has no graphics output"))
-            (set-scene! app (make-scene (attribute-ref host 'render) "bamboo"))
+            (set-scene! app (make-scene (if (tool-window? app) ((core 'NodePath) "Window")
+                                             (attribute-ref host 'render)) "bamboo"))
             (unless borrowed
               ;; After Panda input events and before the normal draw task.
               (let ((clock (attribute-ref (attribute-ref host 'taskMgr) 'globalClock)))
@@ -293,6 +301,8 @@
                     (subscriptions app))
           (set-subscriptions! app '())
           (when (task-of app) (attempt (lambda () (call-method (task-of app) 'remove))))
+          (for-each (lambda (child) (attempt (lambda () (close-application! child)))) (children app))
+          (set-children! app '())
           (when (scene-of app) (attempt (lambda () (dispose! (scene-of app)))))
           (when (and (host-of app) (not (setting app 'borrow #f)))
             (attempt (lambda () (call-method (host-of app) 'destroy))))

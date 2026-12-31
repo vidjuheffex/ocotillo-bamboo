@@ -463,6 +463,22 @@ The bundled font has one weight, so `strong` draws a second impression
 slightly to the right. A custom text measurer receives width zero for
 unwrapped runs.
 
+## Typefaces and spacing
+
+`font-file`, `font-size`, `font-weight`, `letter-spacing` and `color`
+inherit through the layout tree. Use a local font filename or `#f` for
+the bundled face. Each mount caches the faces it loads. Text measurement
+and painting use the same face. A custom three-argument measurer can read
+`(current-text-run)` to inspect the current layout object.
+
+Weight accepts `'normal` or `'bold`. Bold uses the same synthetic emphasis as
+`strong`. For a designed heavy weight, supply the bold font file and choose
+normal. Letter spacing is a nonnegative distance in logical pixels.
+Zero preserves Panda's shaping and word wrapping. Positive spacing paints
+individual grapheme clusters and can wrap between them. Reserve it for
+short display labels. Keep zero spacing for connected scripts and body text.
+The renderer snaps baselines and origins to framebuffer pixels after scaling.
+
 ## Mount and update
 
 ```scheme

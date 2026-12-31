@@ -1,6 +1,6 @@
 ;;> Scene-owned screen presentation. Create native resources only on mount.
 (define-library (bamboo ui)
-  (export mount-ui! mount-ui-sync! close-ui! invalidate-ui! on-ui-paint! on-ui-layout! ui-layout ui-hit ui-point ui-outlines!
+  (export mount-ui! mount-ui-sync! close-ui! invalidate-ui! on-ui-paint! on-ui-layout! ui-preview-offset! ui-layout ui-hit ui-point ui-outlines!
           ui-scroll! ui-scroll-by! ui-scroll-pointer! ui-reveal! set-ui-visible! ui-visible?
           make-ui-mounter prepare-ui! discard-ui-content!
           ui-stats ui-changes ui-node ui-text-mode ui-text-method ui-text-metrics ui-motion? set-ui-motion!)
@@ -15,7 +15,8 @@
     (define-record-type <ui>
       (view layer cancel root dirty tree scale debug outlines nodes motions counts changes fades
             scrolls gliding grab baseline cards observers followers method metrics enabled effects exits
-            visible entrances untrack prepare) ui?
+            visible entrances untrack prepare preview) ui?
+      (preview panel-preview set-panel-preview!)
       (prepare prepare set-prepare!)
       (untrack untrack set-untrack!)
       (visible ui-visible? set-visible!) (entrances entrances set-entrances!)
@@ -77,7 +78,50 @@
       (let ((item (lookup (nodes ui) (list 'key k (if (null? occurrence) 0 (car occurrence))))))
         (and item (path-of item))))
 
+    ;; A captured panel moves as one native parent. Its descendants with
+    ;; screen-space scissors need the same displacement in normalized units.
+    (define-record-type <preview>
+      (make-preview key move x y) preview?
+      (key preview-key) (move preview-move)
+      (x preview-x set-preview-x!) (y preview-y set-preview-y!))
+    (define (panel-mover ui parent)
+      (define root (placement-rect (target ui)))
+      (define clips '())
+      (for-each
+        (lambda (pair)
+          (let* ((e (cdr pair)) (model (model-of e)))
+            (when (and (pair? model) (memq (car model) '(text surface))
+                       (cadr (paint-of e)) (call-method parent 'is-ancestor-of (path-of e)))
+              (set! clips (cons (cons (path-of e) (cadr (paint-of e))) clips)))))
+        (hash-table->alist (nodes ui)))
+      (lambda (dx dy)
+        (call-method parent 'set-pos
+          (screen-position (layer-of ui) (inexact dx) (inexact (- dy))))
+        (let ((u (/ dx (caddr root))) (v (/ (- dy) (cadddr root))))
+          (for-each (lambda (pair)
+                      (let ((r (cdr pair)))
+                        (call-method (car pair) 'set-scissor
+                          (+ (car r) u) (+ (cadr r) u)
+                          (+ (caddr r) v) (+ (cadddr r) v)))) clips))))
+    (define (clear-preview! ui)
+      (when (panel-preview ui)
+        ((preview-move (panel-preview ui)) 0 0)
+        (set-panel-preview! ui #f)))
+    ;;> Preview one unanimated top-level keyed panel at a logical offset.
+    ;;> Pass zeroes to cancel or before committing the final layout.
+    (define (ui-preview-offset! ui key dx dy)
+      (let ((old (panel-preview ui)))
+        (when (and old (not (equal? key (preview-key old)))) (clear-preview! ui))
+        (if (and (zero? dx) (zero? dy)) (clear-preview! ui)
+            (let ((p (or (panel-preview ui)
+                         (let ((node (ui-node ui key)))
+                           (and node (make-preview key (panel-mover ui node) 0 0))))))
+              (when p
+                (set-panel-preview! ui p)
+                (set-preview-x! p dx) (set-preview-y! p dy)
+                ((preview-move p) dx dy))))))
     (include "ui-motion.scm")
+
     ;;> Return counts for the last successful update and the live motion count.
     (define (ui-stats ui)
       (cons (cons 'nodes (if (target ui)
@@ -87,7 +131,7 @@
 
     ;; Build a replacement index and stage new paths detached. Live edits
     ;; are deferred until every color, texture and text node has been checked.
-    (define (paint! ui tree face shader art make-surface set-run! w h pixels-x pixels-y resized? measured arranged)
+    (define (paint! ui tree metrics shader art make-surface set-run! w h pixels-x pixels-y resized? measured arranged font-change?)
       (define layer (layer-of ui))
       (define root (root-of ui))
       (define old (nodes ui))
@@ -140,7 +184,7 @@
         (define node (call-method path 'node))
         (define (install model)
           (call-method node 'clear-wordwrap)
-          (set-run! node (cadr model) (caddr model) (cadddr model)))
+          (set-run! node (cadr model) (caddr model) (cadddr model) (list-ref model 4)))
         (save! (lambda () (install before)))
         (unless (= (caddr before) (caddr after))
           (call-method path 'set-scale (inexact (caddr after))))
@@ -155,8 +199,9 @@
                                (equal? (cddr before) (cddr after)) 'surface))
                (else #f))))
       (define (retain! id parent model paint make configure prior)
-        (let* ((unchanged? (and prior (equal? (model-of prior) model)))
-               (binding (and prior (not unchanged?) (rebind-kind (model-of prior) model)))
+        (let* ((new-text? (and font-change? (pair? model) (eq? (car model) 'text)))
+               (unchanged? (and (not new-text?) prior (equal? (model-of prior) model)))
+               (binding (and (not new-text?) prior (not unchanged?) (rebind-kind (model-of prior) model)))
                (same (and prior (or unchanged? binding
                                     (and (eq? 'group model) (eq? 'card (model-of prior)))
                                     (and (eq? 'card model) (eq? 'group (model-of prior))))))
@@ -252,19 +297,19 @@
       (define (label-rect bounds size bold?)
         (cons (+ (snap (car bounds) pixels-x w) (if bold? (* size .045) 0))
               (cons (snap (+ (cadr bounds) (* size .92)) pixels-y h) (cddr bounds))))
-      (define (draw! id parent bounds scissor tint tex string size slice alpha seconds)
-        (let* ((rect (if string (label-rect bounds size (eq? 'emphasis (car id))) bounds))
+      (define (draw! id parent bounds scissor tint tex string size slice alpha seconds . fonts)
+        (let* ((font (and (pair? fonts) (car fonts)))
+               (rect (if string (label-rect bounds size (eq? 'emphasis (car id))) bounds))
                (x (car rect)) (y (cadr rect)) (cw (caddr rect)) (ch (cadddr rect))
                (order index) (reset-bin? reordered?)
-               (model (if string (list 'text string size cw) (list 'surface tex slice (and slice (list cw ch)))))
+               (model (if string (list 'text string size cw font) (list 'surface tex slice (and slice (list cw ch)))))
                (paint (list rect scissor tint order alpha seconds)))
           (set! index (+ index 1))
           (retain! id parent model paint
             (lambda ()
               (if string
                   (let ((node (text-type "Text")))
-                    (call-method node 'set-font face)
-                    (set-run! node string size cw)
+                    (set-run! node string size cw font)
                     (let ((path (path-type node)))
                       (when shader (call-method path 'set-shader shader))
                       path))
@@ -371,12 +416,26 @@
       ;; The stack placer has verified that each child is a plain label
       ;; or texture. All share the card's clip, opacity and keyed parent.
       ;; Keep draw! responsible for ordering, text snapping and rollback.
+      (define (paint-label obj group id rect scissor alpha seconds)
+        (define value (property obj 'string))
+        (define size (property obj 'font-size 16))
+        (define font (property obj 'font-file))
+        (define (render key bounds string)
+          (define (ink role)
+            (draw! (cons role key) group bounds scissor (property obj 'color "#ffffff")
+                   #f string size #f alpha seconds font))
+          (when (eq? (property obj 'font-weight) 'bold) (ink 'emphasis))
+          (ink 'text))
+        (if (zero? (property obj 'letter-spacing 0))
+            (render id rect value)
+            (measure-text-run obj metrics value size (caddr rect)
+              (lambda (i ch x y width height)
+                (render (cons i id) (list (+ x (car rect)) (+ y (cadr rect)) width height) ch)))))
       (define (paint-leaf p group id scissor alpha)
         (let ((obj (placement-object p)) (rect (placement-rect p)))
           (when (and (> (caddr rect) 0) (> (cadddr rect) 0))
             (if (eq? (flow-kind obj) 'text)
-                (draw! (cons 'text id) group rect scissor (property obj 'color "#ffffff")
-                       #f (property obj 'string) (property obj 'font-size 16) #f alpha 0)
+                (paint-label obj group id rect scissor alpha 0)
                 (draw! (cons 'box id) group rect scissor #f (property obj 'texture) #f 0 #f alpha 0)))))
       (define (paint-body p bounds parent address animated? opacity-in card?)
         (let* ((obj (placement-object p)) (rect (placement-rect p))
@@ -385,7 +444,11 @@
                (alpha (* opacity-in (property obj 'opacity 1.)))
                (fade-seconds (if (ui-motion? ui) (property obj 'transition-color 0) 0))
                (edge (property obj 'border)) (shade (property obj 'shadow))
-               (r (if (eq? 'radial (flow-kind obj)) 0 (property obj 'radius 0)))
+               ;; Use one radius on both axes before generating the corner mask.
+               ;; Independent nine-slice cuts stretch the ends of narrow rails.
+               (radius-px (property obj 'radius 0))
+               (r (if (or (zero? radius-px) (eq? 'radial (flow-kind obj))) 0
+                      (min radius-px (/ cw 2) (/ ch 2))))
                (tones (property obj 'gradient))
                (k (and (not card?) (property obj 'key)))
                (ordinal (and k (or (lookup seen k) 0)))
@@ -425,14 +488,7 @@
                     (if edge (list (+ x in) (+ y in) (- cw in in) (- ch in in)) rect)
                     (max 0 (- r in)) tex tones)))
               (when (eq? 'text (flow-kind obj))
-                ;; The bundled face has one weight. A second, slightly
-                ;; offset impression keeps emphasis on the same baseline.
-                (when (eq? (property obj 'font-weight) 'bold)
-                  (draw! (cons 'emphasis id) group rect
-                         scissor (property obj 'color "#ffffff") #f (property obj 'string)
-                         (property obj 'font-size 16) #f alpha fade-seconds))
-                (draw! (cons 'text id) group rect scissor (property obj 'color "#ffffff")
-                       #f (property obj 'string) (property obj 'font-size 16) #f alpha fade-seconds)))
+                (paint-label obj group id rect scissor alpha fade-seconds)))
             (unless (null? (placement-children p))
               (let ((plain? (and card? (property obj 'card-leaves)))
                     (scroll? (property obj 'scroll-limit)))
@@ -566,6 +622,7 @@
         (set-visible! ui visible?)
         (cond
           ((not visible?)
+           (clear-preview! ui)
            (ui-scroll-pointer! ui 'cancel 0 0)
            (when (or (pair? (motions ui)) (pair? (exits ui)))
              (advance-motion! ui +inf.0)))
@@ -609,6 +666,7 @@
         (set-baseline! ui #f)))
     (define (close-ui! ui)
       (when (cancel-of ui)
+        (clear-preview! ui)
         ((cancel-of ui))
         (set-cancel! ui #f)
         (set-visible! ui #f)
@@ -643,7 +701,7 @@
       (let ((shader (text-shader (application-output app))))
         (pool shader (text-face app shader)
               (cond (shader 'coverage) ((eq? (ui-text-mode) 'classic) 'classic) (else 'bitmap))
-              (surface-art) (make-surface-builder) (table) (table))))
+              (surface-art (application-display-scale app)) (make-surface-builder) (table) (table))))
     (define (mount app build options subscribe pool)
       (define min-w (if (pair? options) (car options) 0))
       (define min-h (if (>= (length options) 2) (cadr options) 0))
@@ -655,16 +713,25 @@
       (let* ((owner (application-scene app)) (output (application-output app))
              (zoom (application-display-scale app))
              (shader (pool-shader pool))
-             (face (pool-face pool))
+             (face (pool-face pool)) (path #f) (font-change? #f)
              (type (core 'TextNode)) (layer (make-screen-layer app order))
              (root (attach-node! (screen-anchor layer 'top-left) "Layout"))
              (ui (view layer #f root #t #f 1. #f #f (table) '() '() '() '() (table) #f #f #f '() '() '()
-                       (pool-method pool) #f #t '() '() #t '() #f #f))
+                       (pool-method pool) #f #t '() '() #t '() #f #f #f))
              (art (pool-art pool)) (make-surface (pool-surface pool))
              (stop-build #f) (stop-layout #f) (flow #f) (layout-dirty? #f)
              (probe (type "Measure")) (cache (pool-runs pool)) (fixed (pool-labels pool))
              (measured 0) (arranged 0) (last-w 0) (last-h 0))
-        ;; The view has one face. Panda measures in font units, so a string
+        (define faces (table))
+        (define (face-for font)
+          (cond ((equal? font path) face)
+                ((not font) (pool-face pool))
+                ((lookup faces font))
+                (else (let ((loaded (text-face app shader font)))
+                        (hash-table-set! faces font loaded) loaded))))
+        (define (run-id font value)
+          (if (equal? path font) value (list 'font font value)))
+        ;; Panda measures in font units, so a string
         ;; that fits can share dimensions across all sizes and box widths.
         ;; Only a wrapped run needs its line limit in the cache key.
         ;; One-off fixed labels such as serial numbers should not evict
@@ -676,10 +743,12 @@
             (hash-table-set! store id result)
             result))
         (define (measure-run value limit)
-          (let ((id (if limit (cons value limit) value)))
+          (let* ((run (current-text-run)) (font (if run (property run 'font-file path) path))
+                 (id (run-id font (if limit (cons value limit) value))))
             (or (lookup cache id)
                 (and (not limit) (lookup fixed id))
                 (begin
+                  (call-method probe 'set-font (face-for font))
                   (if limit (call-method probe 'set-wordwrap limit)
                       (call-method probe 'clear-wordwrap))
                   (call-method probe 'set-text (str value))
@@ -693,9 +762,10 @@
         ;; Consult the measured width first. A fixed-size label may have
         ;; skipped measurement altogether. Cache its natural dimensions
         ;; before wrapping so a returning label can skip shaping it again.
-        (define (set-run! node value size w)
+        (define (set-run! node value size w font)
+          (call-method node 'set-font (face-for font))
           (call-method node 'set-text (str value))
-          (let ((limit (wrap-limit size w)))
+          (let ((limit (wrap-limit size w)) (value (run-id font value)))
             (when (and limit (> (car (or (lookup cache value) (lookup fixed value)
                                          (remember-run! fixed value node))) limit))
               (call-method node 'set-wordwrap limit))))
@@ -706,16 +776,28 @@
           (let ((initial? #t))
             (watch (and initial? (begin (set! initial? #f) (run!) #t))
                    (lambda (first?) (unless first? (mark!))))))
+        ;; A root font change invalidates geometry, shaping and retained
+        ;; TextNodes together. Other mounts may still use the default pool.
+        (define (select-font! next)
+          (unless (equal? next path)
+            (let ((new (face-for next)))
+              (call-method probe 'set-font new)
+              (set! face new)
+              (set! path next)
+              (set! cache (if next (table) (pool-runs pool)))
+              (set! fixed (if next (table) (pool-labels pool)))
+              (set! font-change? #t))))
         (define (tracked-layout w h resolver rebuild-flow?)
           (when stop-layout (stop-layout) (set! stop-layout #f))
           (when rebuild-flow?
             (when stop-build (stop-build) (set! stop-build #f))
             (set! stop-build (track! (lambda () (set! flow (build w h)))
                                      (lambda () (invalidate-ui! ui)))))
+          (select-font! (property flow 'font-file))
           (let ((result #f))
             (set! stop-layout
               (track! (lambda ()
-                        (set! result (relayout flow w h metrics (target ui)
+                        (set! result (relayout flow w h metrics (and (not font-change?) (target ui))
                                        (lambda (obj) (set! arranged (+ arranged 1))) resolver)))
                       (lambda () (set! layout-dirty? #t))))
             result))
@@ -742,10 +824,18 @@
                   (guard (reason (else (set-dirty! ui #t) (raise reason)))
                     (let* ((next (table)) (moving? #f)
                            (resolver (scroll-resolver ui next dt (lambda () (set! moving? #t))))
-                           (tree (tracked-layout w h resolver rebuild-flow?)))
-                      (paint! ui tree face shader art make-surface set-run! w h
-                              (call-method output 'get-fb-x-size) (call-method output 'get-fb-y-size)
-                              resize? measured arranged)
+                           (tree (tracked-layout w h resolver rebuild-flow?))
+                           (preview (panel-preview ui)))
+                      (define (restore-preview!)
+                        (when preview
+                          (ui-preview-offset! ui (preview-key preview)
+                                              (preview-x preview) (preview-y preview))))
+                      (clear-preview! ui)
+                      (guard (reason (else (restore-preview!) (raise reason)))
+                        (paint! ui tree metrics shader art make-surface set-run! w h
+                                (call-method output 'get-fb-x-size) (call-method output 'get-fb-y-size)
+                                (or resize? font-change?) measured arranged font-change?))
+                      (set! font-change? #f)
                       (set-tree! ui tree)
                       (set-baseline! ui tree)
                       (hash-table-clear! (scrolls ui))
@@ -755,7 +845,8 @@
                         (set-grab! ui #f))
                       (set-scale! ui s)
                       (set! last-w pw)
-                      (set! last-h ph))))
+                      (set! last-h ph)
+                      (restore-preview!))))
                 (for-each (lambda (notify!) (notify!)) (observers ui)))
               (when (pair? (followers ui))
                 (let ((event (cond (rebuild? 'paint) (slide? 'scroll) (else 'motion))))

@@ -15,7 +15,7 @@ cp tests/test_*.scm tests/test_browser_*.mjs tests/repl_state.sld "$consumer/tes
 mkdir -p "$consumer/tests/repl"
 cp tests/repl/game.sld "$consumer/tests/repl/"
 mkdir -p "$consumer/demos"
-cp demos/ember-gear.scm demos/menu-journey.scm demos/menu-profile.scm demos/menu-input.scm "$consumer/demos/"
+cp demos/gallery-stories.scm demos/ember-gear.scm demos/menu-journey.scm demos/menu-profile.scm demos/menu-input.scm "$consumer/demos/"
 cp benchmarks/frame-work.scm benchmarks/panda-mesh.scm "$consumer/benchmarks/"
 cp examples/browser/policy.scm examples/browser/visibility.mjs "$consumer/examples/browser/"
 cp tools/browser-assets-path.scm tools/browser-lifecycle-doubles.mjs "$consumer/tools/"

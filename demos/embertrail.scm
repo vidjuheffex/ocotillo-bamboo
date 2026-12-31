@@ -17,7 +17,7 @@
         (sxml sxpath) (sxml sxml-tools)
         (only panda3d.core loadPrcFileData Texture SamplerState PNMImage Filename)
         (bamboo application) (bamboo scene) (bamboo layout) (bamboo ui) (bamboo stylesheet)
-        (bamboo actions) (bamboo action-input) (bamboo controls) (bamboo control-input))
+        (bamboo actions) (bamboo action-input) (bamboo interaction))
 (include "ridge-art.scm")
 (include "ember-art.scm")
 (include "ember-gear.scm")
@@ -80,7 +80,7 @@
 ;; (key 'bow) on the outer card makes its icon and caption clickable too.
 ;; The order of this list is the order Tab visits the controls.
 (define buttons
-  (map (lambda (k) (button k (symbol->string k) (lambda () (choose! k))))
+  (map (lambda (k) (button-behavior k (symbol->string k) (lambda () (choose! k))))
        (append ids slots '(go theme reset))))
 ;; Arrows follow the card rectangles after each resize. Tab still uses
 ;; the list above, and a held arrow keeps moving after a short pause.

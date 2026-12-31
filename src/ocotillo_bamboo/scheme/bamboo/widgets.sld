@@ -1,24 +1,114 @@
 ;;> Compose keyed widgets directly inside ordinary layout containers.
 (define-library (bamboo widgets)
-  (export number-field minimum maximum step scrub precision integer-mode suffix select-all-on-focus parse-number format-number rounding on-delta
-          widget-theme toolbar tab tab-bar segmented property-inspector property-row section xyz-field linked
+  (export copy-text! @ widget-minimum-size with-theme with-widget-style
+          (rename component-custom-widget custom-widget) widget-navigation widget-wrap-focus widget-state? widget-label widget-id widget-value widget-focus focus-widget! widget-hover
+          month-days
+          (rename component-date-picker date-picker)
+          (rename component-time-picker time-picker) dock-target move-items
+          (rename component-dock-tabs dock-tabs)
+          (rename component-editable-cell editable-cell)
+          autofocus data-item-version
+          (rename component-data-table data-table)
+          (rename component-tooltip-label tooltip-label) command command-id command-title command-bindings connect-commands! invoke-command!
+          (rename component-command-menu command-menu)
+          (rename component-command-palette command-palette)
+          (rename component-icon-button icon-button)
+          (rename component-button-group button-group)
+          (rename component-split-button split-button)
+          (rename component-tri-state tri-state)
+          (rename component-search-field search-field)
+          (rename component-combo-box combo-box)
+          (rename component-multi-select multi-select)
+          (rename component-range-slider range-slider)
+          (rename component-color-picker color-picker) rgb-hex hex-rgb
+          widget-enabled? widget-density widget-pointer-filter
+          (rename component-action-button action-button) divider
+          select-items move-item
+          (rename component-data-view data-view)
+          (rename component-tree-view tree-view)
+          (rename component-splitter splitter)
+          (rename component-notice notice)
+          (rename component-dialog-panel dialog-panel)
+          number-field
+          widget-theme
+          (rename component-toolbar toolbar)
+          (rename component-tab tab)
+          (rename component-tab-bar tab-bar)
+          (rename component-segmented segmented)
+          (rename component-property-inspector property-inspector)
+          (rename component-property-row property-row)
+          (rename component-section section)
+          (rename component-xyz-field xyz-field)
           button toggle checkbox slider radio-group dropdown scroll-list progress-bar
-          text-field text-area placeholder max-length validate-text bind-value value-binding
+          text-field text-area bind-value value-binding
           widget-bindings widget-contexts widget-view mount-widgets!)
-  (import (scheme base) (bamboo layout) (bamboo ui)
-          (prefix (bamboo controls) c:)
-          (only (srfi 1) list-index filter delete-duplicates every)
-          (only (bamboo controls) minimum maximum step scrub precision integer-mode suffix select-all-on-focus parse-number format-number rounding on-delta
+  (import (scheme base) (scheme char) (scheme cxr)
+          (only (bamboo actions) on-action!)
+          (only (srfi 152) string-contains) (bamboo layout) (bamboo ui)
+          (prefix (bamboo interaction) c:)
+          (only (srfi 1) list-index filter delete-duplicates every iota take drop)
+          (only (bamboo interaction) copy-text! minimum maximum step scrub precision integer-mode suffix select-all-on-focus parse-number format-number rounding on-delta
                 placeholder max-length validate-text bind-value value-binding)
-          (bamboo control-input) (bamboo control-style))
+          (only (bamboo interaction) control-pointer-filter pointer-bindings pointer-context attach-controls! detach-controls!) (bamboo theme))
   (begin
     (define-record-type <widget>
-      (widget item render) widget?
+      (widget item render enabled focus) widget?
+      (focus autofocus?)
+      (enabled enabled-of)
       (item item-of) (render renderer))
+    (define widget-enabled? (make-parameter #t))
+    (define widget-pointer-filter control-pointer-filter)
+    (define widget-minimum-size (make-parameter '()))
     (define widget-theme (make-parameter night-theme))
-    (define (default-view)
-      (let ((theme (widget-theme)))
-        (lambda (group item) (control-view group item theme))))
+    (define-syntax with-theme
+      (syntax-rules ()
+        ((_ palette body ...) (parameterize ((widget-theme palette)) body ...))))
+    (define-syntax with-widget-style
+      (syntax-rules ()
+        ((_ kind (decl ...) body ...)
+         (with-theme (theme (widget-theme) (widget-scope kind decl ...)) body ...))))
+    ;; Local styles belong to the constructor currently building its parts.
+    ;; Deferred painters capture the rules before this scope closes.
+    (define component-context (make-parameter #f))
+    (define (component-rules kind)
+      (let ((ctx (component-context)))
+        (if (and ctx (eq? kind (car ctx))) (cdr ctx) '())))
+    (define (component-style kind name . states)
+      (let ((palette (widget-theme)) (rules (component-rules kind)))
+        (and (or (pair? rules) (assq 'rules palette) (assq 'corner-radius palette))
+             (apply widget-resolved-style palette kind name states rules))))
+    (define (child-rules kind name)
+      (apply widget-child-rules (widget-theme) kind name (component-rules kind)))
+    (define (child-widget kind name make . args)
+      (apply make (append args (child-rules kind name))))
+    (define widget-navigation (make-parameter 'linear))
+    (define widget-wrap-focus (make-parameter 'none))
+    (define widget-state? c:control-state?)
+    (define widget-label c:control-label)
+    (define widget-id c:control-id)
+    (define widget-value c:control-value)
+    (define widget-focus c:control-focus)
+    (define widget-hover c:control-hover)
+    (define focus-widget! c:focus-control!)
+    (define (styled-widget constructor args)
+      (let ((palette (widget-theme))
+            (rules (filter style-rule? args))
+            (item (apply constructor (filter (lambda (x) (not (style-rule? x))) args))))
+        (flow-slot
+          (widget item (lambda (group c) (apply control-view group c palette rules))
+                  (widget-enabled?) #f))))
+    ;; The keyed hit region belongs to the widget even if its content changes.
+    (define (custom-widget id receive render . rules)
+      (let ((palette (widget-theme)))
+        (flow-slot
+          (widget (c:interaction id receive)
+            (lambda (group c)
+              (stack (key id)
+                (apply widget-resolved-style palette 'custom 'root
+                  (filter (lambda (state) (widget-state? group c state))
+                          '(focused pressed hover disabled dragging)) rules)
+                (render group c)))
+            (widget-enabled?) #f))))
     (define (slot-widget node)
       (let ((value (and (flow-object? node) (eq? (flow-kind node) 'slot)
                         (property node 'value))))
@@ -28,41 +118,72 @@
     ;;> Key the interactive region with the item's ID.
     (define (widget-view node render)
       (unless (procedure? render) (error "expected widget renderer"))
-      (flow-slot (widget (item-of (slot-widget node)) render)))
+      (flow-slot (widget (item-of (slot-widget node)) render (enabled-of (slot-widget node)) (autofocus? (slot-widget node)))))
+    ;; Only request focus on entry, so typing or dismissal survives a rebuild.
+    (define (autofocus node)
+      (let ((w (slot-widget node)))
+        (flow-slot (widget (item-of w) (renderer w) (enabled-of w) #t))))
     (define-syntax widgets
       (syntax-rules ()
         ((_ (name constructor) ...)
-         (begin (define (name . args) (flow-slot (widget (apply constructor args) (default-view)))) ...))))
-    (widgets (number-field c:number-field) (button c:button) (toggle c:toggle) (checkbox c:checkbox)
-             (slider c:slider) (radio-group c:radio-group) (dropdown c:dropdown)
-             (scroll-list c:scroll-list) (progress-bar c:progress-bar)
-             (text-field c:text-field) (text-area c:text-area))
+         (begin (define (name . args) (styled-widget constructor args)) ...))))
+    (widgets (raw-number-field c:number-field-behavior) (raw-button c:button-behavior) (raw-toggle c:toggle-behavior) (raw-checkbox c:checkbox-behavior)
+             (raw-slider c:slider-behavior) (raw-radio-group c:radio-group-behavior) (raw-dropdown c:dropdown-behavior)
+             (raw-scroll-list c:scroll-list-behavior) (raw-progress-bar c:progress-bar-behavior)
+             (raw-text-field c:text-field-behavior) (raw-text-area c:text-area-behavior))
 
+    (include "widget-properties.scm")
     (include "components.scm")
-    (define widget-bindings (append c:control-bindings pointer-bindings))
-    (define widget-contexts (list c:control-context pointer-context))
+    (include "workbench.scm")
+    (include "component-properties.scm")
+    (define grid-keys
+      '((grid-home (key home)) (grid-end (key end))
+        (grid-page-up (key page_up)) (grid-page-down (key page_down))))
+    (define widget-bindings (append c:control-bindings grid-keys pointer-bindings))
+    (define widget-contexts (list (append c:control-context (map car grid-keys)) pointer-context))
 
     ;;> Build receives logical width and height. Supply a back action and
     ;;> optionally an output-pixel pointer reader. Close with close-ui!.
     (define (mount-widgets! app inputs build back . reader)
       (define view #f)
-      (define group (c:make-controls '() (lambda () (when view (invalidate-ui! view)))))
+      (define reconciling? #f)
+      (define prior-focus-request #f)
+      (define group
+        (apply c:make-controls '()
+          (lambda () (when (and view (not reconciling?)) (invalidate-ui! view)))
+          (c:navigation (widget-navigation))
+          (if (eq? (widget-wrap-focus) 'none) '() (list (c:wrap-focus (widget-wrap-focus))))))
       (define (present w h)
         (let ((tree (build w h)) (items '()))
           ;; Walk the finished tree, since constructor evaluation order
           ;; need not match visual focus order.
           (define (collect node)
             (if (eq? (flow-kind node) 'slot)
-                (set! items (cons (item-of (slot-widget node)) items))
+                (set! items (cons (slot-widget node) items))
                 (for-each collect (flow-children node))))
           (collect tree)
-          (c:reconcile-controls! group (reverse items))
+          (dynamic-wind
+            (lambda () (set! reconciling? #t))
+            (lambda ()
+              (c:reconcile-controls! group (map item-of (reverse items)))
+              (for-each (lambda (entry)
+                          (c:set-control-enabled! group (c:control-id (item-of entry)) (enabled-of entry)))
+                        items)
+              (let* ((requests (filter (lambda (w) (and (enabled-of w) (autofocus? w))) items))
+                     (item (and (pair? requests) (item-of (car requests))))
+                     (id (and item (c:control-id item))))
+                (when (and id (not (eq? id prior-focus-request)))
+                  (c:focus-control! group id)
+                  (when (memq (c:control-kind item) '(text-field text-area number-field))
+                    (c:begin-text! group id)))
+                (set! prior-focus-request id)))
+            (lambda () (set! reconciling? #f)))
           (map-flow-slots tree
             (lambda (entry) ((renderer entry) group (item-of entry))))))
       (unless (and (procedure? build) (procedure? back)
                    (or (null? reader) (and (null? (cdr reader)) (procedure? (car reader)))))
         (error "expected widget builder, back action and optional pointer reader"))
-      (set! view (mount-ui! app present))
+      (set! view (apply mount-ui! app present (widget-minimum-size)))
       (guard (e (else (close-ui! view) (raise e)))
         (let ((channel (apply attach-controls! app view group inputs back reader)))
           (on-ui-layout! view

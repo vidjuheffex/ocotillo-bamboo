@@ -19,8 +19,8 @@
         (scheme vector f32) (scheme vector u32) (bamboo mesh) (bamboo camera) (bamboo world-ui)
         (bamboo application) (bamboo scene) (bamboo transitions) (bamboo layout) (bamboo ui)
         (bamboo bindings) (bamboo audio)
-        (bamboo actions) (bamboo action-input) (bamboo controls) (bamboo control-input)
-        (bamboo control-style) (bamboo prompts) (bamboo overlays) (bamboo navigation))
+        (bamboo actions) (bamboo action-input) (bamboo interaction)
+        (bamboo theme) (bamboo prompts) (bamboo overlays) (bamboo navigation))
 (include "ridge-art.scm")
 (include "ember-art.scm")
 (include "ember-gear.scm")
@@ -139,14 +139,14 @@
                 (write e (current-error-port)) (newline (current-error-port))))
   (restore-controls! commands (profile-bindings loaded)))
 (define options
-  (list (slider 'volume "Sound volume" (bind-value volume) 0 100 5)
-        (button 'preview "Play test sound" preview!)
-        (radio-group 'sky "Sky palette" (bind-value sky) '("Moonrise" "Sunset"))
-        (toggle 'lights "Fireflies" (bind-value lights?))
-        (toggle 'motion "Reduce motion" (bind-value reduced?))
-        (radio-group 'stick "Stick sensitivity" (bind-value stick) '("Low" "Normal" "High"))
-        (button 'controls "Controls" (lambda () (open! 'controls)))
-        (button 'done "Done" (lambda () (back!)))))
+  (list (slider-behavior 'volume "Sound volume" (bind-value volume) 0 100 5)
+        (button-behavior 'preview "Play test sound" preview!)
+        (radio-group-behavior 'sky "Sky palette" (bind-value sky) '("Moonrise" "Sunset"))
+        (toggle-behavior 'lights "Fireflies" (bind-value lights?))
+        (toggle-behavior 'motion "Reduce motion" (bind-value reduced?))
+        (radio-group-behavior 'stick "Stick sensitivity" (bind-value stick) '("Low" "Normal" "High"))
+        (button-behavior 'controls "Controls" (lambda () (open! 'controls)))
+        (button-behavior 'done "Done" (lambda () (back!)))))
 
 ;; Keep the last filter and focus in Inventory. Returning to the trail
 ;; restores its controls, even after a detour through Pause and Settings.
@@ -168,7 +168,7 @@
 (define pack-contents #f)
 (define pack-kit #f)
 (define (page-controls name notify)
-  (define (action k) (button k (symbol->string k) (lambda () (choose! k))))
+  (define (action k) (button-behavior k (symbol->string k) (lambda () (choose! k))))
   (let ((buttons (case name
                    ((options) options)
                    ((controls) (binding-buttons))
@@ -476,8 +476,8 @@
 ;; Only the top dialog owns input. Cancel is the first control, so a
 ;; second quick press cannot overwrite a save or quit accidentally.
 (define (ask! title body yes commit)
-  (define cancel (button 'cancel "Cancel" (lambda () (pop-overlay! panels))))
-  (define ok (button 'confirm yes (lambda () (pop-overlay! panels) (commit))))
+  (define cancel (button-behavior 'cancel "Cancel" (lambda () (pop-overlay! panels))))
+  (define ok (button-behavior 'confirm yes (lambda () (pop-overlay! panels) (commit))))
   (push-overlay! panels
     (dialog 'decision (dismiss-on 'outside 'escape)
       (focus-scope (navigation 'spatial) cancel ok)

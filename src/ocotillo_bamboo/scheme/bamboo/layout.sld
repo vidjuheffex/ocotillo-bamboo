@@ -1,11 +1,12 @@
 ;;> Pure flow objects and top-left logical rectangles. No renderer or global tree.
 (define-library (bamboo layout)
-  (export row column stack grid wrap flow radial canvas space box text custom-layout
-          flow-object? flow-kind flow-children flow-slot map-flow-slots property style define-style
+  (export @ property-block? property-ref property-entries property-styles
+          row column stack grid wrap flow radial canvas space box text custom-layout
+          flow-object? flow-kind flow-children flow-slot map-flow-slots property style style? style-flow select-style define-style
           width height min-width min-height max-width max-height fill percent
           gap padding align justify align-self tracks row-tracks minmax auto-tracks radius start-angle offset
           responsive aspect-ratio paragraph span strong inline-image
-          background color font-size key texture clip scroll-offset
+          background color font-size font-file font-weight letter-spacing current-text-run measure-text-run key texture clip scroll-offset
           scroll-view scroll-position scrollbar scroll-direction virtual-grid
           item-height item-version overscan grid-next-index hit-path scroll-within-layout
           opacity gradient border shadow nine-slice transition-color
@@ -15,6 +16,7 @@
           layout-keys find-placement walk-layout next-key direction-key)
   (import (scheme base) (scheme cxr) (scheme inexact) (bamboo motion)
           (only (scheme hash-table) make-hash-table hash-table-set! hash-table-ref/default hash-table-clear!)
+          (only (srfi 115) regexp-extract)
           (only (srfi 1) fold filter iota append-map take drop delete-duplicates list-index every))
   (begin
     (define-record-type <flow>
@@ -58,8 +60,36 @@
       (unless id (error "expected a source key"))
       (prop 'shared-element (list (motion-profile timing) source id)))
     (declarations positive font-size aspect-ratio)
+    (declarations distance letter-spacing)
+    (define (font-weight weight)
+      (unless (memq weight '(normal bold)) (error "expected normal or bold" weight))
+      (prop 'font-weight weight))
+    ;; Keep the three-argument metrics contract for application measurers.
+    (define current-text-run (make-parameter #f))
+    (define (measure-text-run obj measure value size w . emit)
+      (define spacing (property obj 'letter-spacing 0))
+      (define (tracked)
+        (let ((line (cadr (measure "M" size 0))))
+          (let loop ((parts (regexp-extract 'grapheme value)) (x 0) (y 0) (widest 0) (i 0))
+            (cond
+              ((null? parts) (list (max widest x) (+ y line)))
+              ((string=? (car parts) "\n")
+               (loop (cdr parts) 0 (+ y line) (max widest x) (+ 1 i)))
+              (else
+                (let* ((ch (car parts))
+                       (advance (if (string=? ch " ")
+                                    (- (car (measure " |" size 0)) (car (measure "|" size 0)))
+                                    (car (measure ch size 0))))
+                       (left (if (zero? x) 0 (+ x spacing)))
+                       (wrap? (and (> w 0) (> x 0) (> (+ left advance) (+ w .001))))
+                       (dx (if wrap? 0 left)) (dy (if wrap? (+ y line) y)))
+                  (when (and (pair? emit) (not (string=? ch " ")))
+                    ((car emit) i ch dx dy advance line))
+                  (loop (cdr parts) (+ dx advance) dy (max widest x) (+ 1 i))))))))
+      (parameterize ((current-text-run obj))
+        (if (zero? spacing) (measure value size w) (tracked))))
     (define (identity x) x)
-    (declarations identity color background texture key clip)
+    (declarations identity font-file color background texture key clip)
     (define (alignment value)
       (unless (memq value '(start center end stretch)) (error "invalid alignment" value)) value)
     (declarations alignment align align-self)
@@ -109,6 +139,13 @@
     ;; Entries are stored latest first. A style can itself contain other styles.
     (define (style . styles)
       (make-style (fold (lambda (s acc) (append (entries s) acc)) '() styles)))
+    ;;> Apply declarations to the outer node while sharing all descendants.
+    (define (style-flow obj s)
+      (if (or (not s) (null? (entries s))) obj
+          (make-flow (flow-kind obj) (append (entries s) (properties obj)) (flow-children obj))))
+    ;; Keep or exclude named declarations without decoding their values.
+    (define (select-style s names include?)
+      (make-style (filter (lambda (p) (if (memq (car p) names) include? (not include?))) (entries s))))
     (define-syntax define-style
       (syntax-rules () ((_ name part ...) (define name (style part ...)))))
     (define (property obj name . fallback)
@@ -133,7 +170,7 @@
     ;; flow may appear under different parents in the same presentation.
     (define (type-style obj)
       (filter identity (map (lambda (name) (assq name (properties obj)))
-                            '(font-size color font-weight))))
+                            '(font-size color font-weight font-file letter-spacing))))
     (define (cascade obj inherited)
       (let* ((extra (if (null? inherited) '()
                         (filter (lambda (p) (not (assq (car p) (properties obj)))) inherited)))
@@ -149,11 +186,12 @@
       (syntax-rules ()
         ((_ (available) clause ...)
          (build 'responsive (list (width 'fill) (prop 'choose (lambda (available) (cond clause ...))))))))
+    (include "properties.scm")
     (define (build kind args)
       (let ((ps '()) (kids '()))
         ;; Keep the recursive walk local to the call. A self-referencing
         ;; closure over ps and kids would retain the entire finished flow.
-        (let add ((x args))
+        (let add ((x (layout-arguments args)))
           (cond ((style? x) (set! ps (if (null? ps) (entries x) (append (entries x) ps))))
                 ((flow-object? x) (set! kids (cons x kids)))
                 ((list? x) (for-each add x))
@@ -170,7 +208,7 @@
       ;; A single reusable style can supply the immutable tail directly.
       (if (and (pair? args) (null? (cdr args)) (style? (car args)))
           (make-flow 'text (cons (cons 'string string) (entries (car args))) '())
-          (build 'text (cons (prop 'string string) args))))
+          (build 'text (cons (prop 'string string) (layout-arguments args)))))
     (include "paragraph.scm")
     ;;> Break styled runs at ASCII spaces. Inline objects are atomic.
     (define (flow . args)
@@ -191,7 +229,7 @@
     ;;> procedure. Return one local (x y width height) list per child.
     (define (custom-layout arrange . args)
       (unless (procedure? arrange) (error "expected layout procedure"))
-      (build 'custom (cons (prop 'arrange arrange) args)))
+      (build 'custom (cons (prop 'arrange arrange) (layout-arguments args))))
 
     (define-record-type <placement>
       (placed obj rect children) placement?
@@ -357,7 +395,7 @@
                     (ratio (list 0 0))
                     ((eq? kind 'paragraph) (compose-lines obj w measure-text))
                     ((eq? kind 'text)
-                     (measure-text (property obj 'string) (property obj 'font-size 16) w))
+                     (measure-text-run obj measure-text (property obj 'string) (property obj 'font-size 16) w))
                     ((eq? kind 'grid)
                      (let* ((ts (grid-tracks obj w)) (lines (groups kids (length ts)))
                             (columns (column-sizes ts lines w g measure))
@@ -581,7 +619,7 @@
           (cons (+ (car r) (/ (caddr r) 2)) (+ (cadr r) (/ (cadddr r) 2)))))
       (unless (memq direction '(up down left right)) (error "invalid direction" direction))
       (let ((start #f) (first #f) (targets '())
-            (best #f) (score +inf.0) (opposite #f) (offset +inf.0) (edge 0))
+            (best #f) (aligned? #f) (score +inf.0) (opposite #f) (offset +inf.0) (edge 0))
         (walk-layout tree
           (lambda (p)
             (let* ((key (property (placement-object p) 'key)) (id (and key (project key))))
@@ -598,7 +636,11 @@
                   (let* ((dx (- (cadr target) (car start))) (dy (- (cddr target) (cdr start)))
                          (ahead (* sign (if vertical? dy dx))) (side (abs (if vertical? dx dy)))
                          (cost (+ (* ahead ahead) (* 4 side side))))
-                    (cond ((and (> ahead 0) (<= cost score))
+                    ;; Prefer the same row or column over a closer diagonal.
+                    (cond ((and (> ahead 0)
+                                (or (and (zero? side) (not aligned?))
+                                    (and (eq? aligned? (zero? side)) (<= cost score))))
+                           (set! aligned? (zero? side))
                            (set! best (car target)) (set! score cost))
                           ;; Wrap to the far edge of the closest row or column.
                           ((and wrap? (< ahead 0)

@@ -1,5 +1,5 @@
 (import (scheme base) (scheme process-context) (srfi 64) (reactive)
-        (bamboo actions) (bamboo controls) (bamboo prompts) (bamboo layout))
+        (bamboo actions) (bamboo interaction) (bamboo prompts) (bamboo layout))
 (test-begin "gamepad navigation and prompts")
 (define results (test-runner-current))
 (define m (make-action-map (append control-bindings

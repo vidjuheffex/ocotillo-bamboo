@@ -13,7 +13,15 @@ The bare import check needs no graphics libraries.
 
 | Command | Result |
 | --- | --- |
+| `make check-windows` | Open temporary native windows to check input isolation, frame dispatch, close requests and resource cleanup. |
+| `make check-themes` | Switch between four themes, interact with a custom balance control and capture each presentation offscreen. |
+| `make benchmark-workbench` | Measure Atlas scroll, panel drag and resize updates offscreen. Reports paint counts, mean, p95 and worst update times. Excludes GPU rendering and vsync. |
+| `make check-workbench` | Exercise [Atlas](widgets.md#atlas-workbench-prototype) offscreen, including selection, drags, commands, color validation and layout persistence. |
+| `make check-workbench-window` | Run the same scripted interactions in a visible desktop window at the native display scale. |
 | `make check-edits` | Test slider transactions and the [inspector](widgets.md#cancellable-slider-edits) against the locked Reactive package. |
+| `make check-gallery-visual` | Compare Day, Night and the slider canvas against the macOS offscreen references with ImageMagick 7 and a 2% color tolerance. Use matching system fonts. Inspect `dist/diff-*.png` on failure. |
+| `make check-gallery-examples` | Build each copyable widget example in its own Scheme process. The gallery startup test also runs the application loop with the examples loaded. |
+| `make check-gallery-window check-widget-sheets` | Exercise the native gallery and the multi-widget sheets. |
 | `make check-widgets check-weather` | Exercise both widget demos offscreen and capture the gallery and sample forecasts in `dist/` |
 | `make test` | Run deterministic Node browser-driver tests, then each `tests/test_*.scm` with Ocotillo and SRFI 64 in its own process |
 | `make check-resources` | Reload the shared leaf mesh offscreen, verify 21 leaf placements and save `dist/autumn.png` |

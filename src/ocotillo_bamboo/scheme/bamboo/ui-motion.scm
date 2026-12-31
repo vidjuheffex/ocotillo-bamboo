@@ -33,6 +33,17 @@
       (call-method path 'set-transparency #t)
       (call-method path 'set-color-scale 1. 1. 1. (inexact (list-ref v 4))))))
 (define (ui-layout ui)
+  (let ((tree (motion-layout ui)) (p (panel-preview ui)))
+    (if (and tree p)
+        (map-layout-rects tree
+          (lambda (node)
+            (and (equal? (preview-key p) (property (placement-object node) 'key))
+                 (lambda (r)
+                   (cons (+ (car r) (preview-x p))
+                         (cons (+ (cadr r) (preview-y p)) (cddr r)))))))
+        tree)))
+(define (motion-layout ui)
+
   (if (null? (motions ui)) (target ui)
       (let ((changes (map (lambda (m) (cons (destination m) (transform m))) (motions ui))))
         (map-layout-rects (target ui)

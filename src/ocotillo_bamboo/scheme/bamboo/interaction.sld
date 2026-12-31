@@ -1,10 +1,22 @@
 ;;> Connect an existing action map and pointer to a scene-owned focus scope.
-(define-library (bamboo control-input)
-  (export pointer-bindings pointer-context attach-controls! set-control-group! detach-controls!
-          desktop-text-event! control-screen-keyboard)
+(define-library (bamboo interaction)
+  (export interaction (rename number-field number-field-behavior) minimum maximum step scrub precision integer-mode suffix select-all-on-focus parse-number format-number rounding on-delta
+          control-display-text control-suffix control-scrub binding-value set-binding-value!
+          (rename button button-behavior) (rename toggle toggle-behavior) (rename checkbox checkbox-behavior) (rename slider slider-behavior) slider-gesture (rename radio-group radio-group-behavior) (rename dropdown dropdown-behavior) (rename scroll-list scroll-list-behavior) (rename progress-bar progress-bar-behavior)
+          (rename text-field text-field-behavior) (rename text-area text-area-behavior) placeholder max-length validate-text control-placeholder control-limit
+          control-editing control-selection control-cursor control-preedit begin-text!
+          control-text! control-compose! control-edit! control-text-event! set-control-keyboard! activate-text!
+          set-control-clipboard! current-text-clipboard control-keyboard-active?
+          bind-value value-binding control-id control-kind control-label control-value
+          control-options control-range control-rows control-state? control-choice
+          make-controls reconcile-controls! controls? control? navigation wrap-focus control-focus focus-control! control-popup control-hover control-pressed
+          control-grid-move! control-command! control-pointer! set-control-enabled! cancel-controls!
+          on-control-drop! control-bindings control-context connect-controls!
+          control-pointer-filter pointer-bindings pointer-context attach-controls! set-control-group! detach-controls!
+          desktop-text-event! copy-text! control-screen-keyboard)
   (import (scheme base) (ocotillo python) (only builtins hasattr)
           (only sys platform) (only importlib import-module) (srfi 177)
-          (bamboo application) (bamboo scene) (bamboo controls) (bamboo ui) (bamboo actions)
+          (bamboo application) (bamboo scene) (bamboo private behavior) (bamboo ui) (bamboo actions)
           (bamboo overlays) (bamboo keyboard))
   (begin
     ;; Resolve clipboard tools only on explicit copy/paste. No shell sees
@@ -27,9 +39,16 @@
                         (capture_output #t encoding "utf-8" timeout 1 check #t)) 'stdout))))))
     (define desktop-clipboard
       (value-binding (lambda () (transfer #f)) (lambda (s) (set! fallback s) (transfer s))))
+    ;;> Copy an explicit selection. Return false if no desktop tool is available.
+    (define (copy-text! s)
+      (unless (string? s) (error "expected clipboard text"))
+      (set! fallback s)
+      (not (eq? (transfer s) fallback)))
     (define (desktop-text-event! group event data)
       (parameterize ((current-text-clipboard desktop-clipboard))
         (control-text-event! group event data)))
+    ;; Captured once per mount. Return true to consume a logical pointer event.
+    (define control-pointer-filter (make-parameter #f))
     (define pointer-bindings
       '((click (pointer-button mouse1)) (wheel-up (wheel up)) (wheel-down (wheel down))))
     (define pointer-context (cons 'pointer (map car pointer-bindings)))
@@ -40,6 +59,11 @@
       (view input-view set-input-view!)
       (actions actions) (back back) (current current set-current!)
       (keys keys set-keys!) (stops stops set-stops!))
+    (define (move-grid! channel direction)
+      (let* ((group (current channel)) (view (input-view channel))
+             (key (control-focus group))
+             (index (control-grid-move! group (ui-layout view) direction)))
+        (and index (begin (ui-reveal! view key index) #t))))
     ;;> Cancel holds in the old group while preserving its focus for return.
     (define (set-control-group! channel group)
       (define board (control-screen-keyboard channel))
@@ -48,7 +72,9 @@
         (or (screen-keyboard-command! board id)
             (and (eq? id 'accept) (eq? (action-device (actions channel)) 'gamepad)
                  (open-screen-keyboard! board (or (and root (overlay-controls root)) group)))
-            (and root (overlay-command! root id))))
+            (and root (overlay-command! root id))
+            (and (memq id '(up down left right))
+                 (move-grid! channel id))))
       (unless (stops channel) (error "control input closed"))
       (when (keys channel) ((keys channel)))
       (set-current! channel group)
@@ -73,6 +99,7 @@
       (define view (if root (overlay-source root) target))
       (define board (make-screen-keyboard app map1))
       (define channel (input map1 back group #f '() view root board))
+      (define pointer-filter (control-pointer-filter))
       (define previous #f)
       (define (subscribe! cancel) (set-stops! channel (cons cancel (stops channel))))
       (define (point)
@@ -85,6 +112,8 @@
         (let* ((view (input-view channel)) (logical (and xy (apply ui-point view xy))))
           (unless (or (apply screen-keyboard-pointer! board event (or xy '(-1 -1)))
                       (and root (apply overlay-pointer! root event (or xy '(-1 -1))))
+                      (and pointer-filter
+                           (apply pointer-filter event (ui-layout view) (or logical '(-1 -1))))
                       (and (not (control-popup (current channel)))
                            (or logical (eq? event 'cancel))
                            (apply ui-scroll-pointer! view event (or xy '(0 0)))))
@@ -98,6 +127,16 @@
             (deliver! (if xy 'move 'cancel) xy))))
       (guard (reason (else (detach-controls! channel) (raise reason)))
         (set-control-group! channel group)
+        (for-each
+          (lambda (action direction)
+            (when (action-defined? map1 action)
+              (subscribe! (on-action! map1 action
+                (lambda (phase value)
+                  (when (and (memq phase '(press repeat))
+                             (not (and root (overlay-top root))))
+                    (move-grid! channel direction)))))))
+          '(grid-home grid-end grid-page-up grid-page-down)
+          '(home end page-up page-down))
         (when (action-defined? map1 'keyboard-page)
           (subscribe! (on-action! map1 'keyboard-page
             (lambda (phase value)

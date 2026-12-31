@@ -50,7 +50,7 @@
     (and (eq? kind (flow-kind obj)) (> (caddr r) 0) (> (cadddr r) 0)
          (if (eq? kind 'text)
              (let ((size (caddr (model-of old))))
-               (entry path parent (list 'text (property obj 'string) size (caddr r))
+               (entry path parent (list 'text (property obj 'string) size (caddr r) (property obj 'font-file))
                       (cons (label-rect r size #f) (cdr paint)) #f))
              (entry path parent (list 'surface (property obj 'texture) #f #f) paint #f)))))
 

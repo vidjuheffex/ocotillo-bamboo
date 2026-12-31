@@ -6,7 +6,7 @@
           tooltip popover dialog anchor placement fallback dismiss-on focus-scope
           push-overlay! pop-overlay! overlay-command! overlay-pointer!)
   (import (scheme base) (scheme cxr) (only (srfi 1) every delete-duplicates filter last break)
-          (bamboo layout) (bamboo ui) (bamboo controls) (bamboo application) (bamboo scene))
+          (bamboo layout) (bamboo ui) (bamboo private behavior) (bamboo application) (bamboo scene))
   (begin
     (define-record-type <panel>
       (panel kind id target sides dismiss controls body) panel?

@@ -1,0 +1,36 @@
+;; Names belong to the component. Expressions in a style clause are ordinary
+;; Scheme and can safely use the same names as component properties.
+(define-record-type <property-block>
+  (block entries styles) property-block?
+  (entries property-entries) (styles property-styles))
+(define (property-ref props name . fallback)
+  (let ((entry (assq name (property-entries props))))
+    (cond (entry (cdr entry))
+          ((pair? fallback) (car fallback))
+          (else (error "missing required property" name)))))
+(define (merge-blocks . groups)
+  (unless (every property-block? groups) (error "expected a property group"))
+  (block (append-map property-entries (reverse groups))
+         (append-map property-styles groups)))
+(define-syntax attribute
+  (syntax-rules (style)
+    ((_ (style decl ...)) (block '() (list decl ...)))
+    ((_ (name expression)) (block (list (cons 'name expression)) '()))
+    ((_ group) group)))
+(define-syntax @
+  (syntax-rules ()
+    ((_ entry ...) (merge-blocks (attribute entry) ...))))
+(define (layout-arguments args)
+  (if (and (pair? args) (property-block? (car args)))
+      (let ((props (car args)))
+        (define (declaration p)
+          (let ((v (cdr p)))
+            (case (car p)
+              ((key) (key v)) ((width) (width v)) ((height) (height v))
+              ((gap) (gap v)) ((padding) (if (list? v) (apply padding v) (padding v)))
+              ((align) (align v)) ((justify) (justify v)) ((clip) (clip v))
+              ((offset) (apply offset v))
+              (else (error "unknown layout property, place visual declarations inside style" (car p))))))
+        (append (map declaration (reverse (property-entries props)))
+                (property-styles props) (cdr args)))
+      args))

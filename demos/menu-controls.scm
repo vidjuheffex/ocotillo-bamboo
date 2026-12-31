@@ -75,7 +75,7 @@
 
 (define (binding-buttons)
   (define (cell id device)
-    (button (cell-id id device) (command-name id) (lambda () (listen! id device))))
+    (button-behavior (cell-id id device) (command-name id) (lambda () (listen! id device))))
   (define (restore!)
     (confirm! "Restore all controls?" "Reset keyboard and gamepad bindings for both journeys."
       "Restore" (lambda () (reset-bindings! commands) (set! advice "Default controls restored."))))
@@ -84,7 +84,7 @@
     (apply append
       (map (lambda (s) (list (cell (car s) 'keyboard) (cell (car s) 'gamepad))) shortcuts))
     (map (lambda (id) (cell id 'keyboard)) '(west east north south))
-    (list (button 'defaults "Restore all" restore!) (button 'back "Back" back!))))
+    (list (button-behavior 'defaults "Restore all" restore!) (button-behavior 'back "Back" back!))))
 
 (define (controls-menu)
   (define (cell id device caption)

@@ -2,7 +2,7 @@
 (define-library (bamboo prompts)
   (export action-prompt action-label prompt-binding binding-label binding-prompt)
   (import (scheme base) (scheme char) (scheme cxr) (only (srfi 152) string-join)
-          (bamboo actions) (bamboo layout) (bamboo control-style))
+          (bamboo actions) (bamboo layout) (bamboo theme))
   (begin
     ;; Mouse and keyboard share a desktop. A controller-only player should
     ;; never be told to use a key when there is no controller binding.
@@ -61,11 +61,12 @@
     (define (binding-prompt b caption . palette)
       (define theme (if (pair? palette) (car palette) night-theme))
       (define (t role) (theme-color theme role))
+      (define (resolve name) (widget-resolved-style theme 'binding-prompt name '()))
       (and b
-        (row (align 'center) (gap 6) (height 26)
+        (row (align 'center) (gap 6) (height 26) (resolve 'root)
           (if (and (eq? (car b) 'gamepad-button) (memq (cadr b) '(north south east west)))
               (face-button (cadr b) (t 'accent) (t 'hover))
               (row (height 23) (min-width 23) (padding 0 6) (align 'center) (justify 'center)
-                   (background (t 'well)) (radius 5)
-                (text (binding-label b) (font-size 13) (color (t 'accent)))))
-          (text caption (font-size 14) (color (t 'ink))))))))
+                   (background (t 'well)) (radius 5) (resolve 'keycap)
+                (text (binding-label b) (font-size 13) (color (t 'accent)) (resolve 'key-label))))
+          (text caption (font-size 14) (color (t 'ink)) (resolve 'label)))))))

@@ -1,7 +1,7 @@
 ;;> Connect slider gestures to a document's Reactive history.
 (define-library (bamboo edits)
   (export edit-history)
-  (import (scheme base) (only (bamboo controls) slider-gesture)
+  (import (scheme base) (only (bamboo interaction) slider-gesture)
           (only (reactive) begin-edit! update-edit! commit-edit! cancel-edit! edit-active?))
   (begin
     ;;> Use the slider label by default or supply a document command label.

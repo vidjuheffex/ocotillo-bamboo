@@ -14,7 +14,7 @@ height, just like `mount-ui-sync!`.
 
 ```scheme
 (import (scheme base) (bamboo actions) (bamboo action-input)
-        (bamboo controls) (bamboo control-input) (bamboo layout)
+        (bamboo interaction) (bamboo layout)
         (bamboo navigation))
 
 (define commands
@@ -25,7 +25,7 @@ height, just like `mount-ui-sync!`.
 
 (define (one-button id label action)
   (lambda (redraw!)
-    (make-controls (list (button id label action)) redraw!)))
+    (make-controls (list (button-behavior id label action)) redraw!)))
 
 (define (caption id label)
   (lambda (w h)

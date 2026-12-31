@@ -73,7 +73,7 @@
   (define (metrics run)
     (let* ((size (property run 'font-size 16))
            (dims (if (eq? 'text (flow-kind run))
-                     (measure-text (property run 'string) size 0)
+                     (measure-text-run run measure-text (property run 'string) size 0)
                      (list (property run 'width) (property run 'height)))))
       (cons (if (eq? 'text (flow-kind run)) (* size 23/25) (cadr dims)) dims)))
   (define (place-word! first ds)

@@ -1,6 +1,6 @@
 (import (scheme base) (scheme process-context) (srfi 64) (ocotillo python)
         (only panda3d.core loadPrcFileData ButtonThrower NodePath GamepadButton InputDevice)
-        (bamboo controls) (only operator eq) (only (srfi 1) filter)
+        (bamboo interaction) (only operator eq) (only (srfi 1) filter)
         (only types SimpleNamespace) (srfi 177)
         (bamboo actions) (bamboo action-input) (bamboo application) (bamboo input))
 

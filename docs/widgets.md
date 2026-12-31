@@ -23,13 +23,18 @@ widget bindings and contexts into its map and reuse that attachment.
   (define (build w h)
     (column (padding 24) (gap 8)
       (text "Sound")
-      (slider 'volume "Volume" (bind-value volume) 0 100 1)
-      (checkbox 'mute "Mute" (bind-value muted?))
-      (button 'save "Save" (lambda () (save! volume muted?)))))
+      (slider (@ (key 'volume) (label "Volume") (value (bind-value volume)) (minimum 0) (maximum 100)
+                 (step 1)))
+      (checkbox (@ (key 'mute) (label "Mute") (value (bind-value muted?))))
+      (button (@ (key 'save) (label "Save") (on-click (lambda () (save! volume muted?)))))))
   (set-active-contexts! inputs '(ui pointer))
   (attach-action-input! app inputs)
   (mount-widgets! app inputs build (lambda () (request-stop! app))))
 ```
+
+For a panel that needs a fixed minimum canvas, bind `widget-minimum-size`
+to a list of logical dimensions such as `'(1152 720)` around the mount.
+The renderer scales the canvas when the window is smaller.
 
 The result is a normal UI view. Use `(close-ui! view)` to remove it early.
 Closing the scene also releases it. The application owns the device adapter
@@ -54,48 +59,144 @@ Build conditional children in the builder using its dimensions. Widgets
 must be present when the builder returns. A delayed `responsive` branch or
 virtual grid item cannot introduce new widgets during measurement.
 
-The constructors `button`, `toggle`, `checkbox`, `slider`, `progress-bar`,
-`radio-group`, `dropdown`, `scroll-list`, `text-field` and `text-area`
-take the [existing arguments](controls.md#bind-a-value). The library also
-exports `bind-value`, `value-binding`, `placeholder`, `max-length` and
-`validate-text`. Widget constructors return layout slots. Use
-`mount-widgets!` to resolve them before measurement. Code that manually
-creates a focus group can keep importing `(bamboo controls)` instead.
+## Moving to 0.11
+
+Replace positional widget arguments with one `@` block. Keep the old ID as
+`key` so focus and editing can follow the same item. For example, replace
+`(button 'save "Save" save!)` with the following expression.
+
+```scheme
+(button (@ (key 'save) (label "Save") (on-click save!)))
+```
+
+Move visual declarations inside `(style ...)`. A container takes its child
+widgets after the block. Replace the controls and control-input imports
+with `(bamboo interaction)` for manual input groups. Those constructors
+now end in `-behavior`. Replace control-style with `(bamboo theme)`. Rebuild
+custom input maps from `widget-bindings` and `widget-contexts` to include
+the new `previous` command for Shift-Tab.
+
+## Properties and children
+
+A widget takes one `@` block followed by its content. The names inside the
+block are data. Only the values are evaluated. A `style` clause contains
+ordinary Scheme declarations, so widget properties and styling can both
+use the same word. Binding expressions such as `(bind-value volume)`
+still refer to the application's own variables.
+
+```scheme
+(define primary
+  (@ (variant 'primary)
+     (style (radius 4))))
+
+(button
+  (@ primary
+     (key 'save)
+     (enabled ready?)
+     (on-click save!)
+     (style (background "#00398c") (color "#ffffff")))
+  (text "Save"))
+```
+
+Use `(rename (bamboo widgets) (@ properties))` in an import if you prefer
+to spell the block `properties`. The binding is an ordinary R7RS macro.
+
+Named blocks compose left to right. Later values win and style clauses
+accumulate in order. Use `(label "Save")` for the default label or pass
+noninteractive layout children for richer content. A button keeps one
+hit region and focus stop. Separate interactive siblings belong in a
+toolbar or button group. Standalone labels use `(text "Hello")`.
+For layouts use `(row (@ (gap 8) (style (radius 4))) ...)`. Low-level
+layout constructors also accept ordinary style objects directly.
+
+| Widget | Named properties alongside key and optional label |
+| --- | --- |
+| button | on-click |
+| toggle, checkbox | value |
+| slider | value, minimum, maximum, optional step and gesture |
+| number-field | value and [numeric properties](#numeric-fields-and-inspectors) |
+| radio-group, dropdown | value and choices |
+| scroll-list | value, choices and rows |
+| text-field, text-area | value, optional placeholder, max-length and validate-text. A text-area requires rows |
+| progress-bar | value is a procedure returning a fraction |
+
+All basic widgets support enabled, autofocus, size, variant and style.
+A low-level [manual group](controls.md#bind-a-value) uses behavior
+constructors with positional arguments.
+
+For custom components, read a value with `(property-ref props 'background #f)`.
+Use `property-entries` for the named entries and `property-styles` for
+the visual declarations. For example, a boolean named background can
+control whether a panel paints a separate decorative layer.
+
+```scheme
+(define (header props . content)
+  (stack (apply style (property-styles props))
+    (and (property-ref props 'background #f)
+         (box (gradient "#233347" "#335588")))
+    (row content)))
+
+(header (@ (background #t) (style (background "#112244")))
+  (text "Inventory"))
+```
 
 ## Customize a widget
 
-The default presentation uses `night-theme`. Add
-`(prefix (bamboo controls) c:)` to the imports above to inspect interaction
-state in a custom view. The renderer receives the group and the underlying
+Style a button directly with ordinary layout declarations.
+
+```scheme
+(button (@ (key 'save) (label "Save") (on-click save!) (style (background "#0000ff") (color "#ff0000"))))
+```
+
+See [Themes and custom widgets](themes.md) for states, variants,
+part overrides and pointer capture. Use `widget-view` when you want
+to draw the whole widget yourself. The renderer receives the group and the underlying
 item. Return ordinary layout objects with the item's ID on the interactive
 region. Painting and pointer input share that rectangle.
 
 ```scheme
 (define (save-face group item)
-  (box (key (c:control-id item)) (padding 12)
-       (background (if (c:control-state? group item 'focused)
+  (box (key (widget-id item)) (padding 12)
+       (background (if (widget-state? group item 'focused)
                        "#126650" "#243443"))
-       (text (c:control-label item) (color "#ffffff"))))
+       (text (widget-label item) (color "#ffffff"))))
 
 (define (save-widget action)
-  (widget-view (button 'save "Save" action) save-face))
+  (widget-view (button (@ (key 'save) (label "Save") (on-click action))) save-face))
 ```
 
-For a palette change, import `(bamboo control-style)` and construct the
+For a palette change, import `(bamboo theme)` and construct the
 panel inside `(parameterize ((widget-theme paper-theme)) ...)`. Preserve
 the part keys used by the default view when customizing a choice widget.
 
 ## Run the demos
 
 Run `make widgets` for the [widget gallery](https://github.com/vidjuheffex/ocotillo-bamboo/blob/main/demos/widgets.scm).
-The Night switch changes both pages between Night and Paper. Drag Level to update its
-progress bar, choose an export format, scroll through the collection or
-type in either field. Reset all restores the sample values and keeps the current theme. Tab moves
-between widgets, Enter activates and Escape backs out.
+Browse 43 stories in seven categories. Type a name in Search, then choose a
+result. Try the canvas and watch the value below it. The style inspector
+sets the accent, radius, font, size, weight and letter spacing for themed
+parts in the preview. Reset restores sample values and style settings.
+The Night switch changes the gallery between two simple palettes. Use
+`make themes` for Studio, Terminal and Fantasy.
 
-![Night theme with the basic widgets](assets/widgets.png)
+![Bamboo gallery with the Button source](assets/gallery-night.png)
 
-![Day theme with selected text](assets/widgets-day.png)
+**States** compares normal, hovered, focused, pressed and disabled buttons
+with an invalid number field. These are reference examples. Use **Source**
+to see the active widget expression. **Copy code** includes imports,
+bindings and a `build` procedure for `mount-widgets!`. It copies the base
+example separately from the gallery's live style settings. On macOS this
+uses pbcopy. Linux needs wl-copy and wl-paste or xclip. The button displays
+Unavailable if the desktop transfer fails.
+
+![Day palette and interaction states](assets/gallery-day.png)
+
+Tab and Shift-Tab follow document order. Use arrows for spatial focus or
+to adjust a value. Enter activates and Escape cancels editing or exits.
+Reduce motion settles animation on this mount. Use `make widget-sheets`
+to compare several widgets together and try linked numeric editing.
+
+![Day sheet with selected text](assets/widgets-day.png)
 
 Run `make weather` for [Cirrus](https://github.com/vidjuheffex/ocotillo-bamboo/blob/main/demos/weather.scm).
 Every city, unit and chart column is a button with a custom presentation.
@@ -113,7 +214,7 @@ and screenshots in `dist/`.
 
 ## Numeric fields and inspectors
 
-Run `make widgets` and open Inspector. Drag X, Y or Z horizontally, or
+Run `make widget-sheets` and open Inspector. Drag X, Y or Z horizontally, or
 click a value and type. Turn on Link to move all three axes together.
 
 ![Numeric fields and linked axes in the widget gallery](assets/widgets-inspector.png)
@@ -130,27 +231,32 @@ Create the document and its cells once, outside the builder.
 (define-transient page 'position)
 
 (define (geometry)
-  (section 'transform "Transform" (bind-value expanded?)
-    (property-row 'offset "Position"
-      (xyz-field 'pos (bind-value position)
-        (minimum -100) (maximum 100) (step 0.5) (precision 1)
-        (scrub 4) (linked (bind-value joined?))
-        (edit-history document "Move")))))
+  (section
+    (@ (key 'transform) (label "Transform") (value (bind-value expanded?)))
+    (property-row
+      (@ (key 'offset) (label "Position"))
+      (xyz-field
+        (@ (key 'pos) (value (bind-value position)) (minimum -100) (maximum 100) (step 0.5)
+           (precision 1) (scrub 4) (linked (bind-value joined?))
+           (gesture (edit-history document "Move")))))))
 
 (define (panel w h)
-  (property-inspector 'props
-    (toolbar 'tools
-      (button 'undo "Undo" (lambda () (undo document)))
-      (button 'redo "Redo" (lambda () (redo document)))
-      (toggle 'link "Link" (bind-value joined?)))
-    (tab-bar 'pages (bind-value page)
-      (tab 'position "Position" geometry)
-      (tab 'help "Help" (lambda () (text "Drag the axis labels."))))))
+  (property-inspector
+    (@ (key 'props))
+    (toolbar
+      (@ (key 'tools))
+      (button (@ (key 'undo) (label "Undo") (on-click (lambda () (undo document)))))
+      (button (@ (key 'redo) (label "Redo") (on-click (lambda () (redo document)))))
+      (toggle (@ (key 'link) (label "Link") (value (bind-value joined?)))))
+    (tab-bar
+      (@ (key 'pages) (value (bind-value page)))
+      (tab (@ (key 'position) (label "Position") (render geometry)))
+      (tab (@ (key 'help) (label "Help") (render (lambda () (text "Drag the axis labels."))))))))
 ```
 
 A toolbar gives each child equal width. Tabs bind a symbol and build only
 the selected page. Use Left and Right while the tab bar has focus. For
-a choice without pages, `(segmented id binding labels)` binds a zero-based
+a choice without pages, `(segmented (@ (key id) (value binding) (choices labels)))` binds a zero-based
 index. A section takes a boolean binding. Collapsing it removes its children
 from layout and focus navigation. Keep enough horizontal space for the
 three editors or stack separate fields on smaller screens.
@@ -163,9 +269,9 @@ once. A scrub with `edit-history` produces one undo step for the whole drag.
 Use a scalar field for a single number.
 
 ```scheme
-(number-field 'radius "Radius" (bind-value radius)
-  (minimum 0) (maximum 500) (step 1) (integer-mode #t)
-  (suffix "px") (scrub 5) (edit-history document "Resize"))
+(number-field (@ (key 'radius) (label "Radius") (value (bind-value radius)) (minimum 0) (maximum 500)
+                 (step 1) (integer-mode #t) (suffix "px") (scrub 5)
+                 (gesture (edit-history document "Resize"))))
 ```
 
 - Typing edits a local draft. Enter commits, Escape discards and blur
@@ -206,10 +312,10 @@ history with the document, outside the panel builder and reload batch.
     (define-reactive level 50)
     (lambda (w h)
       (column
-        (slider 'level "Level" (bind-value level) 0 100 1
-                (edit-history document "Adjust level"))
-        (button 'undo "Undo" (lambda () (undo document)))
-        (button 'redo "Redo" (lambda () (redo document)))))))
+        (slider (@ (key 'level) (label "Level") (value (bind-value level)) (minimum 0) (maximum 100)
+                   (step 1) (gesture (edit-history document "Adjust level"))))
+        (button (@ (key 'undo) (label "Undo") (on-click (lambda () (undo document)))))
+        (button (@ (key 'redo) (label "Redo") (on-click (lambda () (redo document)))))))))
 ```
 
 Call `make-panel` once and pass the returned builder to `mount-widgets!`.
@@ -224,3 +330,141 @@ All assignments on that history during a gesture join the edit. Use
 `define-transient` for interface state. Use `call-with-edit` for grouped
 commands such as resetting multiple properties. The history restores cell
 values, so replace mutable values instead of changing them in place.
+
+## Atlas workbench prototype
+
+Run `make workbench` from the checkout. Narrowing the sidebar stacks the
+type filters vertically. Atlas is a desktop demo with 360
+synthetic materials. Start around 1280 × 820. The inspector scrolls on
+shorter displays. The sample data resets on exit.
+
+![Atlas with material filters, sortable table and docked inspector](assets/workbench.png)
+
+### Try these interactions
+
+1. Click a row or card. Up and Down move one row, Left and Right move
+   one item, and Tab leaves the list. Page Up and Page Down move a screen
+   at a time. Home and End jump to the first and last items. Hold Shift while moving to extend
+   or shrink a range. Ctrl-click to toggle individual
+   items. Change Favorite, scrub Finish or edit the hex color. Changes apply
+   to the entire selection. Use the arrows in the top bar for Undo and Redo.
+2. Open Cards to see the same selection as thumbnails. Drag the tab to
+   reorder it. Close it with **x** and restore it through **View**.
+3. Click a column heading twice to reverse its order. Drag the divider
+   after Material to resize it. Choose **Manual order** to drag rows.
+4. Pick a library branch, toggle type filters and drag either end of the
+   Finish interval. Search matches names. **Reset filters** clears the
+   search, branch, type filters and range. Selections survive filtering.
+5. Right-click a material for its edit menu. Try removing it and undoing.
+   Press Ctrl+K outside a text editor to search commands. Menu letters
+   use Ctrl or Meta where the host delivers that modifier.
+6. Drag the library divider. Choose **float** and drag the inspector by
+   its title. Escape cancels a drag. Use **left** or **right** to dock it again. **Save layout**
+   writes pane and column sizes, dock and float position, tabs, theme and
+   density into `dist/workbench.layout`. **File** offers a workspace reset.
+   Save again to keep the reset. The offscreen check uses a separate file.
+
+### Reusable parts
+
+These experimental constructors live in `(bamboo widgets)`. See
+[the workbench source](https://github.com/vidjuheffex/ocotillo-bamboo/blob/main/demos/workbench.scm)
+for composition and input routing.
+
+- `command` takes an ID, title, shortcut letter and callback. Merge
+  `command-bindings` into your action map and include those IDs in an
+  active context. `connect-commands!` returns an unsubscribe procedure.
+  `command-menu` and `command-palette` use the same command list.
+- `action-button`, `icon-button`, `split-button` and `button-group`
+  use text labels or glyphs. Parameterize `widget-density` with
+  `compact`, `normal` or `large` for action buttons. Construct widgets
+  under `(widget-enabled? #f)` to disable interaction. Wrap a field in
+  `autofocus` to start typing on entry.
+- `search-field` and `combo-box` bind strings. The editable combo shows
+  matching suggestions. `multi-select` binds a list of choice strings.
+  `tri-state` reads a boolean or `mixed` and writes booleans.
+- `range-slider` binds an ordered pair of values as a two-element list.
+  Tab between the handles to adjust them separately. `color-picker` binds
+  three integer RGB channels. Both accept an optional `gesture` property containing an `edit-history` policy.
+- `select-items` and `move-item` operate on stable IDs. `data-view`
+  virtualizes a list or thumbnail grid. Its renderer receives an item,
+  selection membership and hover state and returns ordinary layout nodes.
+  `data-table` adds a fixed header. To reuse rows during scrolling, set
+  `data-item-version` to a procedure of one item while building the view.
+  Return an immutable snapshot of every display dependency. The view
+  adds item identity, selection and hover. Keep clipping on the viewport
+  so the buffered rows can move together. `tree-view` takes nested lists of
+  the form `(id title child ...)` and a binding for expanded IDs.
+- `splitter`, `tooltip-label`, `notice` and `dialog-panel` provide
+  presentation. Parameterize `widget-pointer-filter` around the mount
+  with a callback receiving event, tree and logical x and y. Return true
+  to consume an event. Atlas owns drag capture, menu placement, modal
+  state, sorting, persistence and tab management.
+
+For an unanimated top-level panel, `(ui-preview-offset! view key dx dy)`
+in `(bamboo ui)` moves the retained parent, hit regions and internal
+clips together. Use logical offsets from the original layout. One panel
+can preview movement per mount. Reset the offset to zero on cancellation
+or before committing the final position to the model.
+
+### Pickers and editable tables
+
+Run `make widget-sheets` and open **Pickers**. Each picker writes a complete
+integer list through its binding. Dates use the Gregorian calendar with
+years 1 through 9999. Changing month or year clamps the day to the last
+valid day. Times use local 24-hour values without a timezone.
+
+```scheme
+(define-reactive date '(2028 1 31))
+(define-reactive start '(9 30))
+(define (appointment)
+  (column (gap 12)
+    (date-picker (@ (key 'day) (value (bind-value date))))
+    (time-picker (@ (key 'start) (value (bind-value start))))))
+```
+
+![Pickers and autocomplete](assets/widgets-pickers.png)
+
+In Atlas, press F2 or right-click a row and choose **Edit name**.
+`(editable-cell (@ (key id) (value binding)))` focuses a text editor on mount. Bind it to
+a draft and apply the result to the original row ID on confirmation.
+Atlas keeps the editor in a dialog so filtering cannot unmount the draft.
+Drag the divider next to Material to preview a new column width.
+Release to commit or press Escape to cancel.
+
+The optional `selection` property of `tree-view` is a list of selected IDs.
+Ctrl or Meta toggles a folder and Shift selects a range. Drag a selected
+folder to reorder siblings. `(move-items ids selection target)` moves
+the block in source order. Dropping on a selected ID leaves it in place.
+
+### Dock panels
+
+Use `(dock-tabs (@ (key 'tools) (value (bind-value active)) (panels '(Inspector Notes))))` with
+a symbol binding. Render the active panel below the tabs. Drag the tabs
+to reorder them in Atlas. Drag the **MATERIAL** grip near the left or
+right edge to dock the group or release in the middle to float it.
+`(dock-target x width)` returns `left`, `right` or `float` in logical units.
+Escape cancels the gesture. The Notes tab edits the selected materials together.
+
+**Save layout** stores pane and column widths, panel placement, floating
+position, tab order and selections, tree order, expanded sections, density
+and theme in `dist/workbench.layout`. Older nine-field layouts load with
+defaults for the new fields. Sample material changes last for the session.
+
+### Detach the inspector
+
+Select **window** in the inspector to open a [native tool window](application.md#tool-windows).
+You can also use **View → Toggle inspector window** or Ctrl+I outside a text
+field to detach or recover it. Move the window with the system title bar,
+including to another display. Select a
+material in the main window and change its finish or pigment in the tool.
+Undo from either window. The two views share one document. Use **left**,
+**right** or **float** to bring it back. Closing the tool window returns
+the inspector to the right side. Save layout remembers the window mode.
+The operating system chooses where the native window opens.
+
+![Detached Atlas inspector](assets/workbench-window.png)
+
+Each separate `make workbench` launch has independent sample data. Launches
+share the saved workspace file, so the most recent layout save wins.
+Arbitrary dock trees, spreadsheet
+cell navigation and viewport widgets remain outside the prototype.

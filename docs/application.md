@@ -56,6 +56,47 @@ destroys the owned host and unloads the session's window settings.
 Cleanup continues after a failing scene callback and reports errors to
 the caller. Repeated close is safe. Make a new application to start again.
 
+## Tool windows
+
+Use `open-tool-window!` for another native window within one desktop
+application. Each tool has an independent scene, output and frame callbacks.
+The owner steps all of them on the same ShowBase. The tool inherits the
+owner's output mode and startup display scale. A headless owner creates
+another offscreen buffer. A tool has no default 3D camera or lens.
+
+Import `(bamboo widgets)`, `(bamboo layout)`, `(bamboo actions)` and
+`(bamboo action-input)` alongside `(bamboo application)`. Call the following
+procedure after opening the main application. Pass a binding shared with
+the main editor to display the same document in both windows.
+
+```scheme
+(define (open-inspector! owner radius)
+  (define tool (open-tool-window! owner (title "Inspector") (size 360 240)))
+  (define inputs (make-action-map widget-bindings widget-contexts))
+  (define (close!) (request-stop! tool))
+  (set-active-contexts! inputs '(ui pointer))
+  (attach-action-input! tool inputs)
+  (mount-widgets! tool inputs
+    (lambda (w h)
+      (property-inspector
+        (@ (key 'shape))
+        (number-field (@ (key 'radius) (label "Radius") (value radius) (minimum 0) (scrub 4)))
+        (button (@ (key 'close) (label "Close") (on-click close!)))))
+    close!)
+  tool)
+```
+
+Give each window its own action map. Bamboo routes keyboard and pointer
+events through the window's own Panda input graph. Use `request-stop!`
+from callbacks. The owner closes a stopped tool during its frame loop.
+Outside callbacks, `close-application!` closes a tool immediately.
+Closing the owner disposes all remaining tools first. You can open several
+tools from one owner. A tool cannot create another tool.
+
+The [Atlas demo](widgets.md#atlas-workbench-prototype) uses this API to
+move its inspector between a native window and the main layout. Its
+selection, undo history and theme are shared.
+
 ## Retina windows
 
 Bamboo enables `dpi-aware` for windows it opens on macOS with Panda 1.11.

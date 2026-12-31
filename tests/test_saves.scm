@@ -1,6 +1,6 @@
 (import (scheme base) (scheme write) (scheme process-context) (srfi 64)
-        (bamboo actions) (only (bamboo controls) control-bindings)
-        (only (bamboo control-input) pointer-bindings pointer-context)
+        (bamboo actions) (only (bamboo interaction) control-bindings)
+        (only (bamboo interaction) pointer-bindings pointer-context)
         (only (srfi 1) find filter fold every) (sxml sxml-tools) (sxml sxpath)
         (ocotillo python) (only tempfile TemporaryDirectory) (only threading get-ident)
         (scheme read) (only (srfi 177) call/kw)

@@ -119,8 +119,10 @@ check-audio:
 	uv run --locked --group native ocotillo tests/audio.scm
 
 .PHONY: reference docs-serve
+SCHEME_ROOT = src/ocotillo_bamboo/scheme
+PUBLIC_LIBRARIES = $(wildcard $(SCHEME_ROOT)/*.sld $(SCHEME_ROOT)/bamboo/*.sld)
 reference:
-	uv run --locked ocotillo docs --source src/ocotillo_bamboo/scheme --output docs/api-reference.md
+	uv run --locked ocotillo docs $(foreach library,$(PUBLIC_LIBRARIES),--source $(library)) --output docs/api-reference.md
 
 docs: reference
 	uvx --from mkdocs==1.6.1 mkdocs build --strict
@@ -196,11 +198,28 @@ check-browser-example:
 browser-runtime:
 	bash runtime/build.sh
 
-.PHONY: widgets weather inspector check-widgets check-weather check-edits
-widgets weather inspector:
+.PHONY: themes check-themes widgets weather inspector check-widgets check-weather check-edits
+widgets widget-sheets weather inspector themes:
 	uv run --locked --group native ocotillo demos/$@.scm
 
-check-widgets check-weather:
+.PHONY: widget-sheets check-widget-sheets check-gallery-window check-gallery-visual check-gallery-examples
+check-gallery-window:
+	mkdir -p dist
+	uv run --locked --group native ocotillo demos/widgets.scm --check-window
+
+check-gallery-examples:
+	mkdir -p dist
+	@set -eu; BAMBOO_TEST_DIR=$$(mktemp -d); export BAMBOO_TEST_DIR; \
+	  trap 'rm -rf "$$BAMBOO_TEST_DIR"' EXIT; \
+	  uv run --locked --group native ocotillo demos/widgets.scm --check --examples; \
+	  uv run --locked --group native sh -ec 'for example in "$$BAMBOO_TEST_DIR"/story-*.scm; do ocotillo "$$example"; done'
+
+check-gallery-visual: check-widgets
+	@set -e; for mode in night day slider; do \
+	  magick compare -metric AE -fuzz 2% docs/assets/gallery-$$mode.png dist/gallery-$$mode.png dist/diff-$$mode.png; \
+	done
+
+check-widgets check-widget-sheets check-weather check-themes:
 	mkdir -p dist
 	uv run --locked --group native ocotillo demos/$(@:check-%=%).scm --check
 
@@ -212,3 +231,21 @@ check-edits:
 .PHONY: check-macos-quit
 check-macos-quit:
 	uv run --locked --group native --with pyobjc-framework-Cocoa ocotillo tests/macos-quit.scm
+
+.PHONY: workbench check-workbench
+workbench check-workbench:
+	mkdir -p dist
+	uv run --locked --group native ocotillo demos/workbench.scm $(if $(filter check-workbench,$@),--check)
+
+.PHONY: check-workbench-window
+check-workbench-window:
+	mkdir -p dist
+	uv run --locked --group native ocotillo demos/workbench.scm --check-window
+
+.PHONY: check-windows
+check-windows:
+	uv run --locked --group native ocotillo tests/test_windows.scm --window
+
+.PHONY: benchmark-workbench
+benchmark-workbench:
+	uv run --locked --group native ocotillo demos/workbench.scm --check --benchmark

@@ -17,7 +17,7 @@ timelines for separate design work. It reserves no API for them.
 | Evidence from the two checkouts | Reuse | Work Bamboo could take over |
 | --- | --- | --- |
 | Walk West `src/world_widgets.sld`, `mount-widgets` and `pointer-for` | Bamboo already captures a slider and handles navigation. | Replace position-based IDs, one-unit layouts per target, coordinate conversion and parallel focus, popup and cleanup lists. |
-| Bamboo `ui.sld`, `control-input.sld` and `control-style.sld` | The standard UI tracks reads, paints keyed nodes and exposes placements to input. | Let custom painters consume that same geometry and interaction state without implementing input. |
+| Bamboo `ui.sld`, `interaction.sld` and `theme.sld` | The standard UI tracks reads, paints keyed nodes and exposes placements to input. | Let custom painters consume that same geometry and interaction state without implementing input. |
 | Walk West `src/widget_number_field.scm` and `src/motion_editor.scm` | Text controls already handle selection, composition, clipboard and local undo. | Own draft parsing, field focus, stepper regions, invalid styling, clamping and commit policy. |
 | Walk West `src/flashlight_editor.scm`, `axis-field` | The game knows which axes are active and how to apply changes. | Display changing units and steps while keeping absolute input separate from relative adjustments. |
 | Walk West `src/widget_history.scm` and `src/motion_settings.scm` | The document already owns history and groups edits. | Define gesture boundaries, cancellation, bounded history and consistent observer timing. |

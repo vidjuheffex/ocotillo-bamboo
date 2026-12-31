@@ -132,7 +132,7 @@ first. Call the returned procedure to disconnect.
 (send-text! inputs 'text "日")
 ```
 
-Use `desktop-text-event!` from `(bamboo control-input)` for desktop clipboard
+Use `desktop-text-event!` from `(bamboo interaction)` for desktop clipboard
 access. A custom host forwards key edges through `send-input!` as usual.
 The receiver gets `key` or `repeat-key` with `(name shift? shortcut?)`,
 `raw` with a physical key name, `blur` with `#f`, and `text` or `preedit`
@@ -217,7 +217,7 @@ at a time.
 ### Menu navigation
 
 Pass `(navigation-gamepad)` as the third argument to include a controller.
-This example uses the standard bindings from `(bamboo controls)`. The
+This example uses the standard bindings from `(bamboo interaction)`. The
 [controls channel](controls.md#input-and-focus) handles directional repeat
 for you. On a custom map, register [repeat](#hold-to-repeat) yourself.
 

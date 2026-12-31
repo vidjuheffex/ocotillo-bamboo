@@ -1,4 +1,4 @@
-# Controls and styling
+# Interaction and focus groups
 
 Run `make settings` to try the Ridgepack settings window. Drag either
 volume slider to zero, then back up without releasing it. The preview
@@ -23,19 +23,19 @@ only on request.
 
 ## Bind a value
 
-`(bamboo controls)` handles interaction in Scheme. `(bamboo control-style)`
+`(bamboo interaction)` handles interaction in Scheme. `(bamboo theme)`
 supplies a default presentation that returns [flow objects](layout.md).
 The following procedure installs a slider on an open Bamboo application.
 
 ```scheme
 (import (scheme base) (reactive) (bamboo application)
         (bamboo layout) (bamboo ui) (bamboo actions) (bamboo action-input)
-        (bamboo controls) (bamboo control-style) (bamboo control-input))
+        (bamboo interaction) (bamboo theme))
 
 (define-reactive level 60)
 
 (define (install! app)
-  (define volume (slider 'volume "Volume" (bind-value level) 0 100 1))
+  (define volume (slider-behavior 'volume "Volume" (bind-value level) 0 100 1))
   (define view #f)
   (define (redraw!) (invalidate-ui! view))
   (define group (make-controls (list volume) redraw!))
@@ -56,7 +56,12 @@ for a custom model. The view tracks reactive reads during presentation.
 The group's change callback also covers ordinary mutable state such as
 keyboard focus. Multiple invalidations in a frame coalesce.
 
-| Control | Arguments after ID and label |
+The table uses widget names. For manual focus groups import `(bamboo interaction)`
+and append `-behavior` to each constructor, for example `slider-behavior`.
+The widget version returns a layout slot and accepts additional style rules.
+See [styling and widget parts](themes.md) for examples.
+
+| Widget name | Arguments after ID and label |
 | --- | --- |
 | `button` | Zero-argument callback |
 | `toggle`, `checkbox` | Boolean binding |
@@ -86,10 +91,10 @@ the volume example. Give each field its own string binding.
 (define-reactive query "")
 (define-reactive notes "")
 (define search
-  (text-field 'search "Search" (bind-value query)
+  (text-field-behavior 'search "Search" (bind-value query)
     (placeholder "Search by name") (max-length 64)))
 (define journal
-  (text-area 'journal "Journal" (bind-value notes) 4
+  (text-area-behavior 'journal "Journal" (bind-value notes) 4
     (max-length 512) (validate-text (lambda (s) (not (string=? s "reserved"))))))
 ```
 
@@ -306,7 +311,7 @@ disabled controls, progress bars and unrelated keys. It favors nearby
 targets with little sideways travel. Arrows stop at an edge by default.
 `wrap-focus` accepts `'horizontal`, `'vertical`, `'both` or `'none`.
 Wrapping selects the opposite end of the closest row or column.
-Tab still follows declaration order. Left and right adjust sliders,
+Tab follows declaration order and Shift-Tab reverses it. Spatial arrows prefer an aligned item over a diagonal one. Left and right adjust sliders,
 radio groups and scroll lists. Open dropdowns receive arrows first.
 
 `attach-controls!` supplies the layout automatically. With a custom host,
@@ -336,8 +341,8 @@ the second argument to the **one** `attach-controls!` call.
 (define (close-panel!) (pop-overlay! panels))
 
 (define (show-confirmation!)
-  (let ((cancel (button 'cancel "Cancel" close-panel!))
-        (reset (button 'reset "Reset volume"
+  (let ((cancel (button-behavior 'cancel "Cancel" close-panel!))
+        (reset (button-behavior 'reset "Reset volume"
                  (lambda () (set! level 60) (close-panel!) (close-panel!)))))
     (push-overlay! panels
       (dialog 'confirm (dismiss-on 'escape 'outside)
@@ -349,7 +354,7 @@ the second argument to the **one** `attach-controls!` call.
             (control-view g reset night-theme)))))))
 
 (define (show-menu!)
-  (let ((defaults (button 'defaults "Restore defaults" show-confirmation!)))
+  (let ((defaults (button-behavior 'defaults "Restore defaults" show-confirmation!)))
     (push-overlay! panels
       (popover 'volume-menu (anchor 'volume)
         (placement 'right) (fallback '(left bottom top))

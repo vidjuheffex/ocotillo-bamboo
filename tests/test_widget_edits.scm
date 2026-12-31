@@ -17,8 +17,9 @@
 (define backs 0)
 (define view (mount-widgets! app inputs
   (lambda (w h)
-    (column (and visible? (slider 'amount "Amount" (bind-value amount) 0 100 1
-                            (edit-history history "Adjust amount")))))
+    (column (and visible? (slider (@ (key 'amount) (label "Amount") (value (bind-value amount))
+                                    (minimum 0) (maximum 100) (step 1)
+                                    (gesture (edit-history history "Adjust amount")))))))
   (lambda () (set! backs (+ 1 backs))) (lambda () pointer)))
 (advance! app 0.)
 (define (aim fraction)

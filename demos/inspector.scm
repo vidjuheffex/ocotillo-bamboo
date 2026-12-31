@@ -3,7 +3,7 @@
         (ocotillo python) (only panda3d.core loadPrcFileData Filename)
         (bamboo application) (bamboo actions) (bamboo action-input)
         (bamboo layout) (bamboo ui) (bamboo widgets) (bamboo edits)
-        (bamboo control-style))
+        (bamboo theme))
 (include "widget-demo.scm")
 
 (define document (make-history (history-limit 50)))
@@ -19,15 +19,14 @@
 (define-computed theme (if dark? night-theme paper-theme))
 (define (tone role) (theme-color theme role))
 (define (caption s n role) (text s (color (tone role)) (font-size n)))
-(define (face item)
-  (widget-view item (lambda (group c) (control-view group c theme))))
 (define (reset!)
   (call-with-edit document
     (lambda () (set! position '(45 55 50)) (set! size-percent 55)
                (set! corners 35) (set! tint 0))
     "Reset shape"))
 (define (adjust id title binding)
-  (face (slider id title binding 0 100 1 (edit-history document))))
+  (slider (@ (key id) (label title) (value binding) (minimum 0) (maximum 100) (step 1)
+             (gesture (edit-history document)))))
 (define (preview w)
   (let* ((x (car position)) (y (cadr position))
          (side (+ 12 (* .48 (caddr position)) (* .01 size-percent (min 190 (- w 40)))))
@@ -39,9 +38,10 @@
            (background (list-ref '("#5bcfa7" "#fc9960" "#9587ff") tint))))))
 (define (history-action id action count title)
   (column (width 'fill) (gap 6)
-    (face (button id (string-append (if (eq? id 'undo) "Undo" "Redo")
-                                   "  /  " (number->string count))
-                  (lambda () (action document))))
+    (button (@ (key id)
+               (label (string-append (if (eq? id 'undo) "Undo" "Redo")
+                                   "  /  " (number->string count)))
+               (on-click (lambda () (action document)))))
     (caption (or title "No steps") 14 'muted)))
 (define (build w h)
   (define narrow? (< w 950))
@@ -53,35 +53,45 @@
         (history-action 'undo undo (history-undo-count document) (history-undo-label document))
         (history-action 'redo redo (history-redo-count document) (history-redo-label document)))))
   (define (shape)
-    (section 'transform "Transform" (bind-value open?)
-      (property-row 'coordinates "Position"
-        (xyz-field 'pos (bind-value position) (linked (bind-value linked?))
-          (minimum 0) (maximum 100) (scrub 4) (integer-mode #t)
-          (edit-history document "Move shape")))
-      (toggle 'link "Link axes" (bind-value linked?))
+    (section
+      (@ (key 'transform) (label "Transform") (value (bind-value open?)))
+      (property-row
+        (@ (key 'coordinates) (label "Position"))
+        (xyz-field
+          (@ (key 'pos) (value (bind-value position)) (linked (bind-value linked?)) (minimum 0)
+             (maximum 100) (scrub 4) (integer-mode #t)
+             (gesture (edit-history document "Move shape")))))
+      (toggle (@ (key 'link) (label "Link axes") (value (bind-value linked?))))
       (adjust 'size "Size" (bind-value size-percent))
-      (number-field 'corners "Roundness" (bind-value corners)
-        (minimum 0) (maximum 100) (scrub 4) (suffix "%") (precision 1)
-        (edit-history document))))
+      (number-field (@ (key 'corners) (label "Roundness") (value (bind-value corners)) (minimum 0)
+                       (maximum 100) (scrub 4) (suffix "%") (precision 1)
+                       (gesture (edit-history document))))))
   (define (appearance)
-    (property-row 'fill "Fill"
-      (segmented 'color
-        (value-binding (lambda () tint)
-          (lambda (next) (call-with-edit document (lambda () (set! tint next)) "Change fill")))
-        '("Mint" "Peach" "Iris"))))
+    (property-row
+      (@ (key 'fill) (label "Fill"))
+      (segmented
+        (@ (key 'color)
+           (value (value-binding (lambda () tint)
+          (lambda (next) (call-with-edit document (lambda () (set! tint next)) "Change fill"))))
+           (choices '("Mint" "Peach" "Iris"))))))
   (define inspector
     (column (width (if narrow? 'fill 540))
-      (property-inspector 'properties
-        (toolbar 'tools
-          (button 'reset "Reset shape" reset!)
-          (button 'center "Center"
-            (lambda () (call-with-edit document
-              (lambda () (set! position '(50 50 50))) "Center shape"))))
-        (tab-bar 'pages (bind-value page)
-          (tab 'shape "Geometry" shape) (tab 'paint "Appearance" appearance)))))
+      (property-inspector
+        (@ (key 'properties))
+        (toolbar
+          (@ (key 'tools))
+          (button (@ (key 'reset) (label "Reset shape") (on-click reset!)))
+          (button (@ (key 'center) (label "Center")
+                     (on-click (lambda () (call-with-edit document
+              (lambda () (set! position '(50 50 50))) "Center shape"))))))
+        (tab-bar
+          (@ (key 'pages) (value (bind-value page)))
+          (tab (@ (key 'shape) (label "Geometry") (render shape)))
+          (tab
+                                (@ (key 'paint) (label "Appearance") (render appearance)))))))
   (column (padding 22) (gap 16) (background (tone 'base))
     (row (align 'center) (caption "Inspector" 28 'ink) (space)
-      (column (width 150) (face (toggle 'dark "Night" (bind-value dark?)))))
+      (column (width 150) (toggle (@ (key 'dark) (label "Night") (value (bind-value dark?))))))
     (scroll-view (key 'editor) (height 'fill)
       (if narrow? (column (gap 16) stage inspector)
           (row (gap 16) (align 'start) stage inspector)))

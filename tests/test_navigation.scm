@@ -1,5 +1,5 @@
 (import (scheme base) (scheme process-context) (srfi 64)
-        (bamboo actions) (bamboo controls) (bamboo layout))
+        (bamboo actions) (bamboo interaction) (bamboo layout))
 
 (test-begin "held directions and spatial navigation")
 (define results (test-runner-current))
@@ -67,7 +67,7 @@
 (test-equal "use current strength and finish repeat before cancellation"
   '((press .4) (change .8) (repeat .8) (cancel 0)) (reverse phases))
 
-(define (item id) (button id "Item" (lambda () #t)))
+(define (item id) (button-behavior id "Item" (lambda () #t)))
 (define items (map item '(a c b off missing)))
 (define (cell id) (box (key id) (width 40) (height 40)))
 (define tree (layout (column (row (cell 'a) (cell 'off) (cell 'label) (cell 'b))
@@ -92,7 +92,7 @@
 (control-command! g 'down (layout (column (cell 'b) (cell 'a)) 40 80))
 (test-equal "use current geometry" 'a (control-focus g))
 (define gain 0)
-(define volume (slider 'volume "Volume" (bind-value gain) 0 10 1))
+(define volume (slider-behavior 'volume "Volume" (bind-value gain) 0 10 1))
 (define sliders (make-controls (list volume (item 'a)) (lambda () #t) (navigation 'spatial)))
 (control-command! sliders 'right (layout (row (cell 'volume) (cell 'a)) 80 40))
 (test-equal "horizontal slider editing" 1 gain)

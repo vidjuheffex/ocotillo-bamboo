@@ -27,7 +27,8 @@ nav:
       - Screen navigation and world labels: navigation.md
       - Layout and presentation: layout.md
       - Widgets: widgets.md
-      - Controls and styling: controls.md
+      - Themes and custom widgets: themes.md
+      - Interaction and focus groups: controls.md
       - Actions and rebinding: actions.md
       - Audio mixer: audio.md
       - Scene transitions: transitions.md

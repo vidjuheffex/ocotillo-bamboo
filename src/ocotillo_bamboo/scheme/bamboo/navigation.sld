@@ -5,8 +5,8 @@
           screen-controls prepare-screen!
           push-screen! pop-screen! replace-screen! reset-screens! set-navigator-motion!)
   (import (scheme base) (only (srfi 1) every delete-duplicates)
-          (bamboo scene) (bamboo application) (bamboo controls)
-          (bamboo control-input) (bamboo overlays) (bamboo ui))
+          (bamboo scene) (bamboo application)
+          (bamboo interaction) (bamboo overlays) (bamboo ui))
   (begin
     (define-record-type <screen>
       (spec name create build pause keep cleanup) screen?

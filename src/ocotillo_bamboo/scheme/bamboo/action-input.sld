@@ -106,7 +106,7 @@
                       (or (not requested) (procedure? requested) (navigation-source? requested)))
            (error "expected unattached action map and optional gamepad reader"))
          (let* ((scene (application-scene app)) (output (application-output app))
-                (host (application-host app)) (devices (attribute-ref host 'buttonThrowers))
+                (host (application-host app)) (devices (application-button-throwers app))
                 (owner ((attribute-ref (import-module "direct.showbase.DirectObject") 'DirectObject)))
                 (prefix (string-append "bamboo-actions-" (number->string (id owner)) "-"))
                 (navigation? (navigation-source? requested)) (scan? navigation?) (device #f)

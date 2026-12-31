@@ -2,7 +2,7 @@
 (import (scheme base) (scheme process-context) (srfi 64)
         (only platform python-version) (only sys modules) (only operator contains)
         (bamboo) (bamboo layout) (bamboo stylesheet) (bamboo ui) (bamboo world-ui)
-        (prefix (bamboo widgets) widget:) (bamboo controls) (bamboo control-style) (bamboo control-input) (bamboo overlays) (bamboo navigation)
+        (prefix (bamboo widgets) widget:) (bamboo interaction) (bamboo theme) (bamboo overlays) (bamboo navigation)
         (bamboo edits) (bamboo bindings) (bamboo actions) (bamboo action-input) (bamboo prompts) (bamboo keyboard)
         (bamboo collision) (bamboo audio) (bamboo pointer) (bamboo profile) (bamboo diagnostics)
         (bamboo transitions) (bamboo resources) (bamboo repl) (bamboo development)

@@ -1,6 +1,6 @@
 ;;> Semantic controls and input handling independent of presentation and Panda.
-(define-library (bamboo controls)
-  (export number-field minimum maximum step scrub precision integer-mode suffix select-all-on-focus parse-number format-number rounding on-delta
+(define-library (bamboo private behavior)
+  (export interaction number-field minimum maximum step scrub precision integer-mode suffix select-all-on-focus parse-number format-number rounding on-delta
           control-display-text control-suffix control-scrub binding-value set-binding-value!
           button toggle checkbox slider slider-gesture radio-group dropdown scroll-list progress-bar
           text-field text-area placeholder max-length validate-text control-placeholder control-limit
@@ -9,8 +9,8 @@
           set-control-clipboard! current-text-clipboard control-keyboard-active?
           bind-value value-binding control-id control-kind control-label control-value
           control-options control-range control-rows control-state? control-choice
-          make-controls reconcile-controls! controls? control? navigation wrap-focus control-focus focus-control! control-popup control-hover
-          control-command! control-pointer! set-control-enabled! cancel-controls!
+          make-controls reconcile-controls! controls? control? navigation wrap-focus control-focus focus-control! control-popup control-hover control-pressed
+          control-grid-move! control-command! control-pointer! set-control-enabled! cancel-controls!
           on-control-drop! control-bindings control-context connect-controls!)
   (import (scheme base) (scheme cxr) (scheme inexact)
           (only (srfi 1) find filter every delete-duplicates list-index take iota map-in-order)
@@ -50,6 +50,11 @@
     (define (control kind id label src options range rows)
       (unless (and (symbol? id) (string? label) (binding? src)) (error "invalid control" id))
       (new-control kind id label src options range rows))
+    ;; A press captures subsequent movement until release or cancellation.
+    (define (interaction id handler)
+      (unless (procedure? handler) (error "expected interaction handler" id))
+      (control 'custom id "" (binding (lambda () #f) values) handler #f 0))
+    (define (custom? item) (and item (eq? (control-kind item) 'custom)))
     (define (button id label action)
       (unless (procedure? action) (error "expected button callback"))
       (control 'button id label (binding (lambda () #f) (lambda (_) (action))) '() #f 0))
@@ -113,9 +118,14 @@
           (error "wrap-focus requires spatial navigation"))
         (when (pair? ids) (set-focus! g (car ids))) g))
     (define (owner key) (if (pair? key) (car key) key))
+    (define (control-pressed g) (pressed g))
     (define (control-state? g c state)
       (let ((id (control-id c)))
         (case state
+          ((dragging) (and (memq (control-kind c) '(slider custom number-field))
+                           (eq? id (owner (pressed g)))))
+          ((editing) (eq? id (control-editing g)))
+          ((checked) (and (memq (control-kind c) '(checkbox toggle)) (control-value c)))
           ((invalid) (and (numeric? c) (not (draft-value g c))))
           ((disabled) (and (memq id (disabled g)) #t))
           ((hover) (eq? id (owner (control-hover g))))
@@ -135,7 +145,9 @@
         (set-gesture! g #f)
         (when handler (handler phase #f))))
     (define (drop-press! g)
-      (set-pressed! g #f)
+      (let ((item (and (pressed g) (lookup g (owner (pressed g))))))
+        (set-pressed! g #f)
+        (when (custom? item) ((control-options item) 'cancel #f #f)))
       (finish-slider! g 'cancel))
     (define (release-controls! g)
       (drop-press! g) (set-hover! g #f) (set-popup! g #f) (set-choice! g #f)
@@ -231,14 +243,32 @@
         (let ((id (direction-key tree (control-focus g) direction target
                                  (memq (wrapping g) (list 'both axis)))))
           (when id (set-focus! g id)))))
+    (define (list-grid tree c)
+      (let ((p (and tree c (eq? 'list (control-kind c))
+                    (find-placement tree (control-id c)))))
+        (and p (eq? 'virtual-grid (flow-kind (placement-object p))) p)))
+    ;; A list presented by a virtual grid owns the arrows. Use the resolved
+    ;; column count even when the destination has no mounted placement yet.
+    (define (control-grid-move! g tree direction)
+      (let* ((id (control-focus g)) (c (and id (lookup g id)))
+             (p (list-grid tree c)))
+        (and p
+             (not (pressed g)) (not (control-popup g))
+             (let ((next (grid-next-index p (control-value c) direction)))
+               (and next
+                    (begin (set-hover! g #f) (put! c next) ((notify g)) next))))))
     ;;> Tab always follows declaration order. Spatial arrows use the latest
     ;;> placement tree. Open lists and horizontal value edits take precedence.
     (define (control-command! g command . layout)
       (let ((c (lookup g (control-focus g))))
         (when c
+          (when (and (pressed g) (custom? c) (memq command '(next previous)))
+            (drop-press! g))
           (when (and (gesture g) (or (numeric? c) (memq command '(up down next previous))))
             (drop-press! g))
           (cond
+           ((and (custom? c) (not (memq command '(next previous back)))
+                 ((control-options c) command #f #f)) ((notify g)))
            ((and (editing g) (not (memq command '(next previous))))
             (control-edit! g (case command ((accept) 'submit) ((back) 'cancel) (else command))))
            (else
@@ -260,7 +290,8 @@
             (else (error "unknown command" command)))
             ((notify g)))))))
     (define (drag-slider! c tree x)
-      (let ((p (find-placement tree (control-id c))) (r (control-range c)))
+      (let ((p (or (find-placement tree (list (control-id c) 'track))
+                   (find-placement tree (control-id c)))) (r (control-range c)))
         (when (and p (positive? (caddr (placement-rect p))))
           (let* ((a (placement-rect p)) (t (clamp (/ (- x (car a)) (caddr a)) 0 1))
                  (lo (car r)) (hi (cadr r)) (step (caddr r))
@@ -289,13 +320,21 @@
                                                    (or (memq (cadr hit) '(less more))
                                                        (and (eq? (cadr hit) 'scrub) (control-scrub c)))
                                                    (option-index? c (cadr hit))))) hit)))
+        (define (send! item phase)
+          (when (custom? item)
+            (let ((p (and tree (find-placement tree (control-id item)))))
+              (if p
+                  (let ((r (placement-rect p)))
+                    ((control-options item) phase (- x (car r)) (- y (cadr r))))
+                  (drop-press! g)))))
         (when (and scrubbing? (memq event '(move up)))
           (guard (e (else (drop-press! g) (raise e))) ((gesture g) 'move x)))
         (case event
           ((cancel) (release-controls! g))
           ((move)
+           (when (custom? captured) (send! captured 'drag))
            (when drag? (preview-slider! g captured tree x))
-           (when (or scrubbing? drag? (and (symbol? held) captured (field? captured) (place! #t))
+           (when (or scrubbing? drag? (custom? captured) (and (symbol? held) captured (field? captured) (place! #t))
                      (not (equal? over (control-hover g))))
              (set-hover! g over) ((notify g))))
           ((down)
@@ -303,6 +342,7 @@
            (cond ((not over) (blur-edit! g) (cancel-controls! g))
                  (else (unless (eq? id (control-editing g)) (blur-edit! g))
                        (set-focus! g id) (set-hover! g hit) (set-pressed! g hit)
+                       (send! c 'down)
                        (cond ((and (numeric? c) (pair? hit))
                               (when (eq? (cadr hit) 'scrub)
                                 (blur-edit! g) (capture-scrub! g c x)))
@@ -318,7 +358,8 @@
           ((up)
            (set-pressed! g #f) (set-hover! g over)
            (when held
-             (cond (drag? (preview-slider! g captured tree x)
+             (cond ((custom? captured) (send! captured 'up))
+                   (drag? (preview-slider! g captured tree x)
                           (finish-slider! g 'commit))
                    (scrubbing? (finish-slider! g 'commit))
                    ((and (numeric? captured) (pair? held))
@@ -329,14 +370,15 @@
                    ((and over (drop-handler g)) ((drop-handler g) held over)))
              ((notify g))))
           ((wheel-up wheel-down)
-           (when (and over (not (gesture g)))
+           ;; Wheel remainder at the viewport boundary must not edit selection.
+           (when (and over (not (gesture g)) (not (list-grid tree c)))
              (when (and (numeric? c) (not (eq? id (control-editing g)))) (blur-edit! g))
              (adjust! g c (if (eq? event 'wheel-up) -1 1))
              ((notify g))))
           (else (error "unknown pointer event" event)))))
 
     (define navigation-bindings
-      '((next (key tab)) (up (key arrow_up) (gamepad-button up) (gamepad-button stick-up))
+      '((next (key tab)) (previous (chord (key shift) (key tab))) (up (key arrow_up) (gamepad-button up) (gamepad-button stick-up))
         (down (key arrow_down) (gamepad-button down) (gamepad-button stick-down))
         (left (key arrow_left) (gamepad-button left) (gamepad-button stick-left))
         (right (key arrow_right) (gamepad-button right) (gamepad-button stick-right))
@@ -368,7 +410,8 @@
                            (unless (or (and (eq? phase 'repeat) (not (memq id directions)))
                                        (and intercept (intercept id)))
                              (if (and (eq? id 'back) (not (control-popup g))
-                                      (not (control-editing g)) (not (gesture g)) (pair? back))
+                                      (not (control-editing g)) (not (gesture g)) (pair? back)
+                                      (not (and (pressed g) (custom? (lookup g (owner (pressed g)))))))
                                  ((car back))
                                  (let ((before (control-focus g)))
                                    (control-command! g id (and tree (tree)))

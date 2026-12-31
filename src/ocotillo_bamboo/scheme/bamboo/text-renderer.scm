@@ -71,12 +71,14 @@ void main() {
               (>= (call-method gsg 'get-driver-version-major) 2)
               (guard (reason (else #f)) (coverage-shader gsg))))))
 
-(define (text-face app shader)
+(define (text-face app shader . paths)
+  (define filename (if (pair? paths)
+    (call-method (core 'Filename) 'from-os-specific (str (car paths))) (font-filename)))
   (if shader
       ;; Keep the same FreeType raster size as Panda's default 40 x 2.
       ;; Store all 80 pixels and filter at draw time. A private font keeps
       ;; these changes out of the host's shared font pool.
-      (let ((font ((core 'DynamicTextFont) (font-filename))))
+      (let ((font ((core 'DynamicTextFont) filename)))
         (unless (call-method font 'is-valid) (error "could not load UI font"))
         (call-method font 'set-pixels-per-unit 80)
         (call-method font 'set-scale-factor 1)
@@ -86,4 +88,4 @@ void main() {
         (call-method font 'set-texture-margin 4)
         (call-method font 'set-poly-margin -3.)
         font)
-      (call-method (attribute-ref (application-host app) 'loader) 'load-font (str (font-filename)))))
+      (call-method (attribute-ref (application-host app) 'loader) 'load-font (str filename))))

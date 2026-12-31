@@ -20,8 +20,8 @@
         (only panda3d.core loadPrcFileData PNMImage Texture SamplerState Filename)
         (bamboo prompts) (bamboo keyboard)
         (bamboo application) (bamboo scene) (bamboo layout) (bamboo ui)
-        (bamboo actions) (bamboo action-input) (bamboo control-input)
-        (bamboo overlays) (bamboo controls) (bamboo control-style))
+        (bamboo actions) (bamboo action-input) (bamboo interaction)
+        (bamboo overlays) (bamboo theme))
 (include "ridge-art.scm")
 (include "ember-art.scm")
 
@@ -154,7 +154,7 @@
   (set! needle (string-downcase s))
   (reindex! category ranked?))
 (define search
-  (text-field 'search "Search" (value-binding (lambda () query) search!)
+  (text-field-behavior 'search "Search" (value-binding (lambda () query) search!)
     (placeholder "Search finds") (max-length 64)))
 (define search-group
   (make-controls (list search) (lambda () (invalidate-ui! frame))))
@@ -413,9 +413,9 @@
   (for-each (lambda (layer) (set-ui-motion! layer (not reduced?)))
             (list frame toolbar view notes-view counters (overlay-view panels))))
 (define (inspection id)
-  (define back (button 'return "Back to catalog" close-panel!))
+  (define back (button-behavior 'return "Back to catalog" close-panel!))
   (define reduce
-    (toggle 'reduce "Reduce motion"
+    (toggle-behavior 'reduce "Reduce motion"
       (value-binding (lambda () (not (ui-motion? view))) reduce-motion!)))
   (dialog 'inspection (dismiss-on 'escape 'outside)
     (focus-scope (navigation 'spatial) back reduce)
@@ -446,8 +446,8 @@
              (shared-element view (list 'art id) (spring .48 .8)))))))
 (define (confirm-pin! id)
   (let* ((remove? (equal? pinned id))
-         (cancel (button 'cancel "Cancel" close-panel!))
-         (save (button 'save (if remove? "Unpin find" "Pin find")
+         (cancel (button-behavior 'cancel "Cancel" close-panel!))
+         (save (button-behavior 'save (if remove? "Unpin find" "Pin find")
                  (lambda ()
                    (set! pinned (and (not remove?) id))
                    (close-panel!) (close-panel!)))))
@@ -465,13 +465,13 @@
             (control-view g save night-theme)))))))
 (define (item-menu id)
   (let* ((tab (vector-ref types (kind id)))
-         (pin (button 'pin (if (equal? pinned id) "Unpin find" "Pin to journal")
+         (pin (button-behavior 'pin (if (equal? pinned id) "Unpin find" "Pin to journal")
                       (lambda () (confirm-pin! id))))
-         (inspect (button 'inspect "Inspect"
+         (inspect (button-behavior 'inspect "Inspect"
                     (lambda () (close-panel!) (push-overlay! panels (inspection id)))))
-         (filter-tab (button 'similar (join "Show " (cadr (assq tab (map list tabs labels))))
+         (filter-tab (button-behavior 'similar (join "Show " (cadr (assq tab (map list tabs labels))))
                        (lambda () (close-panel!) (choose! tab))))
-         (back (button 'done "Close" close-panel!)))
+         (back (button-behavior 'done "Close" close-panel!)))
     (popover 'actions (anchor id) (placement 'right) (fallback '(left bottom top))
       (focus-scope (navigation 'spatial) (wrap-focus 'vertical) pin inspect filter-tab back)
       (lambda (g)

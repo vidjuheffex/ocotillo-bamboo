@@ -2,6 +2,61 @@
 
 ## Unreleased
 
+- Keep slider ends circular when the theme radius exceeds half the track height.
+
+- Fix the widget gallery startup crash caused by a sample callback shadowing `run!`.
+
+- Explore 43 widget stories with a live style inspector, two palettes,
+  state samples and copyable Scheme examples. Keep the comparison sheets
+  under `make widget-sheets`.
+- Select fonts per widget or text part, set normal or bold weight and
+  add letter spacing. Measure styled text for selection and pointer placement.
+- Move backward with Shift-Tab and prefer aligned spatial navigation targets.
+  Custom action maps need the new `previous` command.
+
+- Apply theme rounding to option frames, switch tracks, color swatches,
+  keyboard surfaces and prompt keycaps. Keep thumb shapes independently configurable.
+- Support local compound part styles and nested child rules. Limit hover and
+  pressed styles to the targeted option and refresh retained data row styles.
+- **Breaking**. Widget constructors take one `@` property block with nested
+  `style` declarations. Buttons can contain custom layout children.
+- Switch the root font without keeping stale measurements. Size rounded
+  corner masks by display scale. Replace the Material sample with new
+  Fantasy and Terminal artwork and distinct layouts.
+
+- **Breaking**. Replace the controls and control-input libraries with
+  `(bamboo interaction)`. Low-level constructors now use the `-behavior`
+  suffix. Move palettes and default presentations from control-style to
+  `(bamboo theme)`. Use `(bamboo widgets)` for layout-ready constructors.
+- Style widgets with layout declarations, variants, size rules, scoped
+  overrides and named parts. Add custom widget pointer capture, keyboard
+  handling and spatial navigation. Try all four themes with `make themes`.
+
+- Fix a crash when pressing the docked inspector title. Drag the Material
+  group to either edge, reorder Inspector and Notes, and restore saved
+  layouts. Preview splitter movement until release.
+- Add date and time pickers, table focus outlines, F2 name editing,
+  nested menus, delayed tooltips and multi-selection in the Atlas tree.
+  Try the Pickers tab in `make widgets`.
+
+- Add `open-tool-window!` for native tool windows with window-local keyboard
+  and pointer input. Detach the Atlas inspector and edit the same materials
+  with shared undo across windows.
+
+- Move the Atlas inspector and its clipped contents during drag without
+  rebuilding the workspace for each pointer move. Escape cancels the drag.
+
+- Navigate virtual tables and cards with arrows, Page Up, Page Down, Home
+  and End. Reveal offscreen items as selection moves.
+  Reuse buffered Atlas rows during wheel scrolling and preserve selection
+  when the wheel reaches the edge of the list.
+
+- Prototype command menus, a searchable palette, virtualized tables and cards,
+  selection helpers, range and color controls and an interactive workspace.
+  Run `make workbench` to try the Atlas material library.
+- Keep Atlas sidebar controls inside the scroll area and fit the floating
+  inspector to the window with a scrollable property list.
+
 ## 0.10.0 - 2026-12-31
 
 - Add `(bamboo widgets)` for keyed interactive layouts with shared rendering

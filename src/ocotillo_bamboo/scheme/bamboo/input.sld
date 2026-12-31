@@ -4,7 +4,8 @@
           (ocotillo python) (only importlib import-module) (bamboo application) (bamboo scene))
   (begin
     (define-record-type <keyboard>
-      (keyboard listener bindings) keyboard?
+      (keyboard listener prefix bindings) keyboard?
+      (prefix key-prefix)
       (listener listener set-listener!)
       (bindings bindings set-bindings!))
     (define-record-type <key>
@@ -26,7 +27,7 @@
       (let* ((scene (application-scene app))
              (output (application-output app))
              (owner ((attribute-ref (import-module "direct.showbase.DirectObject") 'DirectObject)))
-             (keys (keyboard owner '())))
+             (keys (keyboard owner (application-key-prefix app) '())))
         (on-dispose! scene
           (lambda ()
             (for-each (lambda (pair) (set-handler! (cdr pair) #f)) (bindings keys))
@@ -47,14 +48,15 @@
          (unless (listener keys) (error "keyboard closed"))
          (unless (and (string? name) (positive? (string-length name)) (procedure? proc))
            (error "expected key name and transition procedure"))
-         (let* ((event (str name)) (up (str (string-append name "-up")))
+         (let* ((label (string-append (key-prefix keys) name))
+                (event (str label)) (up (str (string-append label "-up")))
                 (owner (listener keys)) (binding (key #f proc)))
            (when (or (positive? (call-method owner 'is-accepting event))
                      (positive? (call-method owner 'is-accepting up)))
              (error "key already bound" name))
            (call-method owner 'accept event (lambda () (change! binding #t)))
            (call-method owner 'accept up (lambda () (change! binding #f)))
-           (set-bindings! keys (cons (cons event binding) (bindings keys)))
+           (set-bindings! keys (cons (cons name binding) (bindings keys)))
            (lambda ()
              (when (handler binding)
                (set-handler! binding #f)

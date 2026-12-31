@@ -13,8 +13,10 @@ render state and explicit cleanup. Open a window or reuse an existing Panda host
 - [Screen navigation and world labels](navigation.md) connects a game to menus and places prompts above objects on [Bell Island](menu.md#bell-island).
 - [Layout and presentation](layout.md) builds interactive interfaces and a playable packing puzzle.
 - [Embertrail](layout.md#embertrail) combines a responsive character sheet with live equipment comparisons.
-- [Widget gallery and Cirrus](widgets.md#run-the-demos) show the default theme and a custom weather dashboard.
-- [Controls and styling](controls.md) demonstrates a live settings menu and theme changes.
+- [Atlas workbench](widgets.md#atlas-workbench-prototype) shows a virtual material library with a detachable native inspector.
+- [Theme playground](themes.md) applies four themes to one interactive mixer.
+- [Widget gallery and Cirrus](widgets.md#run-the-demos) show the interactive component explorer and a custom weather dashboard.
+- [Interaction and focus groups](controls.md) demonstrates a live settings menu and theme changes.
 - [Actions and rebinding](actions.md) covers contexts, controller input and saved controls.
 - [Audio mixer](audio.md) connects reactive volume, fades and spatial sounds to scene-owned voices.
 - [Scene transitions](transitions.md) prepares a destination in the background and switches scenes under a fade.

@@ -1,4 +1,4 @@
-;; Included by (bamboo controls). A field holds its configuration, a focus
+;; Included by (bamboo interaction). A field holds its configuration, a focus
 ;; group owns the edit session, and the application owns the actual string.
 (define (field? c) (memq (control-kind c) '(number-field text-field text-area)))
 (define (placeholder s)
@@ -257,17 +257,19 @@
 
 ;; Use the rendered line rectangles, including the horizontal caret scroll.
 ;; A custom skin with no text runs retains the current keyboard position.
-(define (nearest-stop e a b x metrics)
+(define (nearest-stop e a b x metrics run)
+  (define size (property run 'font-size 16))
+  (define (measure part) (car (measure-text-run run metrics part size 0)))
   (let* ((points (list->vector (stops e))) (n (vector-length points))
          (s (contents e)))
     (define (width i)
       (let ((part (substring s a (vector-ref points i))))
-        (cond ((not metrics) (* (string-length part) 16 3/5))
+        (cond ((not metrics) (* (string-length part) size 3/5))
               ;; A trailing space is invisible to some text measurers.
               ((and (positive? (string-length part))
                     (char=? #\space (string-ref part (- (string-length part) 1))))
-               (- (car (metrics (string-append part "|") 16 0)) (car (metrics "|" 16 0))))
-              (else (car (metrics part 16 0))))))
+               (- (measure (string-append part "|")) (measure "|")))
+              (else (measure part)))))
     (let loop ((lo (- n (length (memv a (stops e))))) (hi (- n (length (memv b (stops e))))))
       (if (= lo hi) (vector-ref points lo)
           (let ((mid (quotient (+ lo hi) 2)))
@@ -281,16 +283,16 @@
          (when (and p (string=? (preview e) ""))
            (walk-layout p (lambda (node)
              (when (eq? 'text (flow-kind (placement-object node)))
-               (set! lines (cons (placement-rect node) lines)))))
+               (set! lines (cons node lines)))))
            (let loop ((left (- (control-rows c) 1)) (start (line-start s (point e))))
              (if (and (> left 0) (> start 0))
                  (loop (- left 1) (line-start s (- start 1)))
                  (let visit ((rs (reverse lines)) (a start))
                    (when (and (pair? rs) (<= a n))
-                     (let* ((r (car rs)) (b (line-end s a))
+                     (let* ((r (placement-rect (car rs))) (b (line-end s a))
                             (dy (abs (- y (cadr r) (/ (cadddr r) 2)))))
                        (when (< dy distance)
                          (set! distance dy)
-                         (set! best (nearest-stop e a b (- x (car r)) metrics)))
+                         (set! best (nearest-stop e a b (- x (car r)) metrics (placement-object (car rs)))))
                        (visit (cdr rs) (+ b 1))))))))
          (and best (begin (move-point! e best extend?) #t)))))
