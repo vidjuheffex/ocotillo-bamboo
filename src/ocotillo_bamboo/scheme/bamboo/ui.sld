@@ -35,10 +35,7 @@
       (changes ui-changes set-changes!) (fades fades set-fades!))
 
     (define (core name) (attribute-ref (import-module "panda3d.core") name))
-    (define (font-path)
-      (if (string=? platform "emscripten") "LexendDeca.ttf"
-          (let ((files (attribute-ref (import-module "importlib.resources") 'files)))
-            (str (call-method (files "ocotillo_bamboo") 'joinpath "fonts" "LexendDeca.ttf")))))
+    (include "bundled-font.scm")
     (include "text-renderer.scm")
     (define (interpolate timing time start end speed velocity?)
       (let-values (((progress carry slope drift) (motion-weights timing time)))

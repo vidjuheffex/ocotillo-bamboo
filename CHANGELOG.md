@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fix bundled font loading on Windows for bitmap UI text and diagnostics.
 - Add `(bamboo development)` for automatic Scheme, shader and data reload.
   Rebuild watched consumers after their dependencies and restore previous
   Scheme bindings when a batch fails. Edit `demos/still_style.sld` in

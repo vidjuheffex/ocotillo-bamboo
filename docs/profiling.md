@@ -25,7 +25,9 @@ until you opt in. To remap the shortcut, use `(enable-diagnostics! app "f9")`.
 Pass `#f` instead of a key to manage the overlay from your own input or menu.
 An optional third argument supplies a Panda font path. The default is the
 regular Latin face of [Lexend Deca](assets/lexend-deca-LICENSE.txt), derived
-from the manual's font. Browser hosts that load only compiled Scheme must
+from the manual's font. On desktop, Bamboo converts the bundled font's
+filesystem path to Panda syntax, including Windows drive letters.
+Browser hosts that load only compiled Scheme must
 copy the wheel's `ocotillo_bamboo/fonts/LexendDeca.ttf` into the virtual
 working directory or supply their own path.
 

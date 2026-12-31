@@ -15,11 +15,7 @@
     (define (diagnostics-region hud) (screen-layer-region (layer-of hud)))
 
     (define (core name) (attribute-ref (import-module "panda3d.core") name))
-    (define (font-path)
-      (if (string=? platform "emscripten")
-          "LexendDeca.ttf"
-          (let ((files (attribute-ref (import-module "importlib.resources") 'files)))
-            (str (call-method (files "ocotillo_bamboo") 'joinpath "fonts" "LexendDeca.ttf")))))
+    (include "bundled-font.scm")
 
     (define (make-label app font)
       (let* ((type (core 'TextNode))
@@ -145,7 +141,7 @@
     (define enable-diagnostics!
       (case-lambda
         ((app) (enable-diagnostics! app "f8"))
-        ((app key) (enable-diagnostics! app key (font-path)))
+        ((app key) (enable-diagnostics! app key (str (font-filename))))
         ((app key font)
          (unless (or (not key) (and (string? key) (positive? (string-length key))))
            (error "expected shortcut name or #f"))

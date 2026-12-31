@@ -76,8 +76,7 @@ void main() {
       ;; Keep the same FreeType raster size as Panda's default 40 x 2.
       ;; Store all 80 pixels and filter at draw time. A private font keeps
       ;; these changes out of the host's shared font pool.
-      (let ((font ((core 'DynamicTextFont)
-                   (call-method (core 'Filename) 'from-os-specific (font-path)))))
+      (let ((font ((core 'DynamicTextFont) (font-filename))))
         (unless (call-method font 'is-valid) (error "could not load UI font"))
         (call-method font 'set-pixels-per-unit 80)
         (call-method font 'set-scale-factor 1)
@@ -87,4 +86,4 @@ void main() {
         (call-method font 'set-texture-margin 4)
         (call-method font 'set-poly-margin -3.)
         font)
-      (call-method (attribute-ref (application-host app) 'loader) 'load-font (font-path))))
+      (call-method (attribute-ref (application-host app) 'loader) 'load-font (str (font-filename)))))
