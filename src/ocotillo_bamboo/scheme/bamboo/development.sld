@@ -1,9 +1,11 @@
 ;;> Watch selected live libraries and assets on an application's scene thread.
 (define-library (bamboo development)
-  (export make-development-session close-development-session! development-repl
+  (export enable-ui-reload! make-development-session close-development-session! development-repl
           watch-library! watch-library-tree! development-libraries
           watch-shader! watch-files! on-reload! reload-changed! development-error)
   (import (scheme base) (scheme case-lambda) (scheme write) (ocotillo python)
+          (only (scheme process-context) get-environment-variable)
+          (only (bamboo ui) invalidate-ui!)
           (only (srfi 1) any filter filter-map delete-duplicates)
           (only operator contains setitem)
           (only pathlib Path) (only os stat) (only threading get-ident) (only builtins tuple)
@@ -36,6 +38,14 @@
       (check-owner! dev)
       (unless (app dev) (error "closed development session"))
       (when (busy? dev) (error "recursive development reload")))
+    ;;> Under bamboo dev, watch the named UI libraries and rebuild the mounted
+    ;;> view after successful reloads. Return the scene-owned session or #f.
+    (define (enable-ui-reload! application view namespace library . more)
+      (and (equal? (get-environment-variable "BAMBOO_DEV") "1")
+           (let ((dev (make-development-session application namespace)))
+             (for-each (lambda (name) (watch-library! dev name)) (cons library more))
+             (on-reload! dev (lambda (paths libraries) (invalidate-ui! view)))
+             dev)))
     ;;> Create a scene-owned REPL. Watching starts with the first registration.
     (define (make-development-session application namespace)
       (let ((dev (session application (get-ident) (make-repl application namespace)

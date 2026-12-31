@@ -85,7 +85,9 @@ See the [browser demos](#browser-demos) for the WebGL example and browser contro
 (dispose! tile)
 ```
 
-Run a Scheme file from the checkout with `uv run --locked --group native ocotillo file.scm`.
+Launch an app with `uv run bamboo run` or `uv run bamboo dev`.
+Both default to `src/main.scm`. See [entry points and UI reload](docs/repl.md#launch-an-application).
+From this checkout use `uv run --locked --group native bamboo run file.scm`.
 For the same Panda3D 1.11 builds as the demos and CI, including macOS
 Retina, configure the [native extra and wheel list](docs/development.md#desktop-panda-builds).
 For a project using only PyPI, `uv add 'ocotillo-bamboo[desktop]'`

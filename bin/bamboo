@@ -1,11 +1,39 @@
 #!/usr/bin/env ocotillo
-;; This process never evaluates submitted Scheme. It only recognizes complete
-;; forms and sends them to the selected game's scene thread.
+;; Launch local applications or forward REPL forms to the scene thread.
 (import (scheme base) (scheme write) (scheme process-context) (ocotillo python)
-        (only sys stdin) (bamboo repl-client) (only (bamboo repl-wire) source-status))
+        (only sys stdin executable platform) (only pathlib Path) (only tomllib loads)
+        (only subprocess call)
+        (only os execv environ) (only operator setitem)
+        (bamboo repl-client) (only (bamboo repl-wire) source-status))
 
 (define (usage)
-  (display "Usage: bamboo [--port PORT] repl | eval 'FORM' | sessions\n"))
+  (display "Usage: bamboo run|dev [FILE.scm] [-- ARGS...]\n")
+  (display "       bamboo [--port PORT] repl | eval 'FORM' | sessions\n"))
+
+(define (project-entry)
+  (let* ((file (Path "pyproject.toml"))
+         (config (if (call-method file 'is-file)
+                     (loads (call-method file 'read-text "utf-8")) (dict)))
+         (tool (.get config "tool" (dict)))
+         (settings (.get tool "bamboo" (dict))))
+    (.get settings "entry" "src/main.scm")))
+
+(define (launch dev? args)
+  (define explicit? (and (pair? args) (not (string=? (car args) "--"))))
+  (define entry (if explicit? (car args) (project-entry)))
+  (define rest (if explicit? (cdr args) args))
+  (define argv
+    (list->vector (append (list executable "-P" "-m" "ocotillo")
+                          (if dev? '("--source-libraries") '())
+                          (list (str (.resolve (Path entry))))
+                          (if (and (pair? rest) (string=? (car rest) "--")) (cdr rest) rest))))
+  (unless (call-method (Path entry) 'is-file)
+    (display (string-append "bamboo: missing entry " (str entry) "\n") (current-error-port))
+    (exit 2))
+  ;; On Windows wait for the child and let subprocess quote paths with spaces.
+  ;; On Unix replace the launcher so the app receives terminal signals directly.
+  (setitem environ "BAMBOO_DEV" (if dev? "1" "0"))
+  (if (string=? platform "win32") (exit (call argv)) (execv executable argv)))
 
 (define (select-port requested)
   (let ((ports (repl-sessions)))
@@ -43,6 +71,8 @@
 
 (define (main args port)
   (cond ((equal? args '("--help")) (usage))
+        ((and (not port) (pair? args) (member (car args) '("run" "dev")))
+         (launch (string=? (car args) "dev") (cdr args)))
         ((equal? args '("sessions"))
          (for-each (lambda (number) (display number) (newline)) (repl-sessions)))
         ((and (not port) (pair? args) (string=? (car args) "--port") (pair? (cdr args)))

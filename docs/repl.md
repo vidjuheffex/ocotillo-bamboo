@@ -1,5 +1,40 @@
 # Live Scheme REPL
 
+## Launch an application
+
+From the project root, use `uv run bamboo run` for normal execution or
+`uv run bamboo dev` for source libraries and live editing. Both use
+`src/main.scm` by default. Set a different entry in `pyproject.toml`.
+
+```toml
+[tool.bamboo]
+entry = "src/viewer.scm"
+```
+
+An explicit file overrides the project setting. Use `--` before application
+arguments to keep the configured entry.
+
+```sh
+uv run bamboo run examples/scene.scm
+uv run bamboo dev -- shots/*.jpg
+```
+
+For live UI updates, import `(bamboo development)` and `(ocotillo python)`.
+After mounting the view, name the imported libraries that can safely reload.
+
+```scheme
+(enable-ui-reload! app view (globals) '(viewer ui))
+```
+
+In dev mode this returns a scene-owned development session. Saves to those
+libraries and their includes invalidate the view after a successful reload.
+Keep state in the host and read live bindings inside the view builder.
+Restart for changes to the entry file or unwatched libraries. Normal runs
+return `#f` from this helper and start no watches. Neither command opens
+a REPL listener.
+
+## Interactive console
+
 Run `make repl` from the checkout. On Windows or any desktop without
 Make, run `uv run --locked --group native ocotillo demos/bamboo.scm --window --repl`.
 Keep the still-life window visible and type these forms at the `scm>` prompt. The `...` prompt

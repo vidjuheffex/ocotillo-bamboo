@@ -43,6 +43,8 @@
 (loadPrcFileData "" "load-display p3tinydisplay\naudio-library-name null")
 (define app (make-application (size 32 32) (output-mode 'offscreen)))
 (open-application! app)
+(test-assert "plain runs do not start UI watches"
+  (not (enable-ui-reload! app #f globals-of-game (quote (live game)))))
 (define dev (make-development-session app globals-of-game))
 (define console (development-repl dev))
 (define (game-value source) (repl-eval! console source))
