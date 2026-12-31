@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.9.0 - 2026-12-31
+
 - Fix bundled font loading on Windows for bitmap UI text and diagnostics.
 - Add `(bamboo development)` for automatic Scheme, shader and data reload.
   Rebuild watched consumers after their dependencies and restore previous
