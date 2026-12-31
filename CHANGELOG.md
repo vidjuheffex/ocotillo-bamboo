@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Add `(bamboo repl)` for live Scheme commands, in-place library reload,
+  session history and custom console input. Desktop terminal and authenticated
+  loopback readers share the scene thread's command queue. Run `make repl`
+  or `make showcase` and connect with `bamboo repl` or `bamboo eval`.
+- Add per-shot gain, playback rate, balance and start time to `(bamboo audio)`,
+  live voice rate, balance and cursor controls, and a Scheme clip backend.
+- Add `(bamboo resources)` for scene-owned sharing, background preparation,
+  live reload, byte budgets and F8 counters. Texture keys include sampling
+  options. Press **R** in `make window` to reload the shared leaf mesh.
+
 ## 0.8.0 - 2026-12-31
 
 - Build a standalone browser runtime with `make browser-runtime`. The offline

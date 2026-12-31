@@ -30,6 +30,8 @@ nav:
       - Actions and rebinding: actions.md
       - Audio mixer: audio.md
       - Scene transitions: transitions.md
+      - Shared resources: resources.md
+      - Live Scheme REPL: repl.md
       - Geometry and scenes: geometry.md
       - Materials, shaders, lights and targets: rendering.md
       - Riverbank showcase: showcase.md

@@ -138,13 +138,19 @@ Applications choose verbs, defaults and storage. They can use the adapter's
 single-gamepad discovery or supply a reader. Prompt views track device
 and binding changes through Reactive.
 
+### Live development
+
+The opt-in [REPL](repl.md) takes an application and the running module's
+globals. It uses Ocotillo's CLI evaluator to preserve the module's library
+registry. The terminal and authenticated loopback socket use separate
+reader threads and one shared queue. Only an attached reader needs a
+frame callback. Commands run on the scene thread, including during pause.
+Store the live application
+outside reloadable code. Cancel old subscriptions before installing a
+replacement and test that reloading twice still updates once.
+
 ### Future work
 
-Offer `current-application` as a parameter only if REPL use justifies it.
-Bind it with `parameterize` for each callback or command, restoring the
-previous value on exit. Keep ownership arguments explicit. Store the live
-application outside reloadable code. Cancel old subscriptions before
-installing a replacement and test that reloading twice still updates once.
 Keep classes and reactive subscriptions optional. Isolated interpreters and
 browser workers exchange data through Ocotillo facilities, never Panda
 objects. Any new interop helper needs a demonstrated gap and a review.

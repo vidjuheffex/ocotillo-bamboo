@@ -14,6 +14,7 @@ The bare import check needs no graphics libraries.
 | Command | Result |
 | --- | --- |
 | `make test` | Run deterministic Node browser-driver tests, then each `tests/test_*.scm` with Ocotillo and SRFI 64 in its own process |
+| `make check-resources` | Reload the shared leaf mesh offscreen, verify 21 leaf placements and save `dist/autumn.png` |
 | `make menu` | Play [The Last Beacon](menu.md) with a gamepad, keyboard or mouse |
 | `make island` | Start directly on [Bell Island](menu.md#bell-island) |
 | `make check-menu` | Cancel and retry a crossing, play both journeys offscreen, capture fourteen screens in `dist/` and verify progress and controls after a restart |
@@ -43,6 +44,8 @@ The bare import check needs no graphics libraries.
 | `make check-showcase` | Compare two desktop views with direct Panda uploads and stress chunk retirement |
 | `make check-browser` | Run the [WebGL2 pixel checks](showcase.md#browser-smoke-test) with local browser dependencies |
 | `make window` | Open the demo in a native desktop window |
+| `make repl` | Open the still life with a [trusted Scheme terminal and local socket](repl.md) |
+| `uv run --no-sync bamboo repl` | Connect to a running demo from a second terminal |
 | `make benchmark` | [Compare packed grids](benchmarks.md) with a direct Panda upload using TinyDisplay |
 | `make docs` | Build this manual in `web/dist` with strict MkDocs validation |
 | `make dist` | Build a source archive and a wheel from that archive in `dist` |

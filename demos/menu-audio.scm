@@ -9,6 +9,7 @@
 (define toll #f)
 (define listener #f)
 (define walked 0.)
+(define left-step? #f)
 (define (audio-file name) (str (.resolve (Path "demos" "audio" name))))
 (define (setup-audio! scene)
   (define master (make-mixer app))
@@ -39,6 +40,7 @@
   (on-dispose! scene
     (lambda () (set! footsteps #f) (set! latch #f) (set! toll #f) (set! listener #f)))
   (set! walked 0.)
+  (set! left-step? #f)
   (set-bus-gain! feet .44)
   (set! footsteps (make-voice-pool scene feet (audio-file "step.wav") 3))
   (set! latch (make-voice scene world-bus (audio-file "chest.wav") (positional #t)))
@@ -64,4 +66,7 @@
       (set! walked (+ walked distance))
       (when (>= walked 1.25)
         (set! walked (- walked 1.25))
-        (play-one-shot! footsteps)))))
+        ;; Vary the two feet on the same three preloaded slots.
+        (set! left-step? (not left-step?))
+        (play-one-shot! footsteps (playback-rate (if left-step? .97 1.03))
+                        (gain (if left-step? .92 1.0)))))))

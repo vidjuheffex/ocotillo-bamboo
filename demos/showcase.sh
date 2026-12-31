@@ -20,5 +20,7 @@ fi
 
 # Keep generated files in the snapshot. The Scheme entry point receives
 # its path first, followed by any options such as --check.
+# Keep the private REPL session visible to clients in the original home.
+export BAMBOO_REPL_HOME="${BAMBOO_REPL_HOME:-$HOME}"
 export HOME="$snapshot" XDG_CACHE_HOME="$snapshot/cache"
 exec ocotillo --library-path "$snapshot/src" --build-dir "$snapshot/.scheme-build" demos/showcase.scm "$snapshot" "$@"

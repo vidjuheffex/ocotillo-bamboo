@@ -1,13 +1,15 @@
 ;; A small still life with one shared stem segment and one shared leaf.
 ;; The same Bamboo application can open a window or render a still.
 ;; Run make demo for a PNG, make window for the interactive window, or
-;; make glaze for the painted bowl. All three start at dynamic-wind below.
+;; make glaze for the painted bowl. Try make repl to edit the live scene.
+;; All modes start at dynamic-wind below.
 ;; Read compose! for the whole picture, stalk and sprig for placement,
 ;; then lathe for the triangle data shared by the stems and bowl.
-(import (scheme base) (scheme inexact) (scheme write)
+(import (scheme base) (scheme inexact) (scheme write) (scheme read) (scheme file)
+        (only time monotonic sleep) (only operator eq) (bamboo input) (bamboo resources)
         (scheme vector f32) (scheme vector u32)
         (ocotillo python) (only sys argv)
-        (bamboo application) (bamboo diagnostics) (bamboo camera)
+        (bamboo application) (bamboo diagnostics) (bamboo camera) (bamboo repl)
         (only panda3d.core Filename OrthographicLens loadPrcFileData)
         (bamboo) (bamboo mesh) (bamboo material) (bamboo texture) (bamboo shader))
 
@@ -15,13 +17,30 @@
 ;; TinyDisplay. The glaze shaders need an OpenGL context.
 (define glaze? (member "--glaze" (vector->list argv)))
 (define window? (member "--window" (vector->list argv)))
+(define interactive? (member "--repl" (vector->list argv)))
+(define check? (member "--check-resources" (vector->list argv)))
 (loadPrcFileData "" "audio-library-name null")
 (cond (glaze? (loadPrcFileData "" "gl-version 3 2\nback-buffers 0"))
       ((not window?) (loadPrcFileData "" "load-display p3tinydisplay")))
-(define output (if glaze? "dist/glaze.png" "dist/bamboo.png"))
+(define output (cond (check? "dist/autumn.png") (glaze? "dist/glaze.png") (else "dist/bamboo.png")))
 (define app (make-application (size 960 800)
                               (output-mode (if window? 'onscreen 'offscreen))))
 (define root #f)
+
+;; Only make repl accepts trusted Scheme from the terminal and local CLI.
+;; This module owns root and assets. Passing its globals lets each command
+;; reach the very same objects used by the renderer and the R key.
+(define console #f)
+(define (start-console!)
+  (set! console (make-repl app (globals)))
+  (attach-repl-socket! console)
+  (display "Local Bamboo REPL on port ") (display (repl-socket-port console)) (newline)
+  (display "Try (switch-season!), (call-method root 'set-h 25) or (resource-stats assets).")
+  (newline)
+  (display "Use (request-stop! app) to close the window.")
+  (newline)
+  (flush-output-port)
+  (attach-repl-terminal! console))
 
 ;; Scale RGB by the brightness of this facet and append opaque alpha.
 (define (tint rgb shade)
@@ -79,16 +98,26 @@
               (0.67 0.094 (0.18 0.39 0.24))
               (0.67 0.0 (0.67 0.76 0.36)))))
 
-;; Five points form a folded blade. The next two buffers describe which
-;; points make each triangle and which color belongs to each point.
-(define leaf
+;; The executor reads plain data. The scene thread chooses a palette and
+;; uploads one Geom, even though all 21 leaves subscribe to this recipe.
+(define assets #f)
+(define autumn? #f)
+(define (make-leaf palettes)
   (make-geometry
     (f32vector 0.0 0.0 0.0   0.45 0.03 -0.07   0.40 -0.06 0.07
                0.44 0.04 0.18   1.0 0.0 -0.05)
     (u32vector 0 1 2  0 2 3  2 1 4  3 2 4)
-    (mesh-colors
-      (f32vector 0.07 0.24 0.21 1.0  0.09 0.34 0.25 1.0  0.23 0.55 0.31 1.0
-                 0.59 0.76 0.32 1.0  0.16 0.42 0.22 1.0))))
+    (mesh-colors (list->f32vector (if autumn? (cadr palettes) (car palettes))))))
+(define leaf
+  (resource 'leaf
+    (lambda () (call-with-input-file "demos/leaf-palettes.scm" read))
+    make-leaf
+    ;; Five XYZ + RGBA vertices and twelve indices, four bytes per element.
+    (lambda (geometry) (* 4 (+ (* 5 7) 12)))
+    (lambda (geometry) #f)))
+(define (switch-season!)
+  (set! autumn? (not autumn?))
+  (reload-resource! assets leaf))
 
 ;; Rotate the whole branch onto the requested side of the stem. The three
 ;; parallel lists below give each blade its own roll, yaw and length.
@@ -99,10 +128,19 @@
     (set-scale! branch scale scale scale)
     (for-each
       (lambda (angle yaw length)
-        (let ((blade (place branch "leaf" leaf 0.0 0.0 0.0)))
-          (set-hpr! blade yaw 0 angle)
-          (set-scale! blade length 1.0 1.0)
-          (call-method blade 'set-two-sided #t)))
+        (let ((blade #f))
+          ;; Keep each transform and replace only the shared geometry.
+          (define (paint! geometry)
+            (if blade
+                (call-method (call-method blade 'node) 'set-geom 0 geometry)
+                (begin
+                  (set! blade (place branch "leaf" geometry 0.0 0.0 0.0))
+                  (set-hpr! blade yaw 0 angle)
+                  (set-scale! blade length 1.0 1.0)
+                  (call-method blade 'set-two-sided #t))))
+          (if (or window? check?)
+              (bind-resource! (application-scene app) assets leaf paint!)
+              (paint! (acquire! (application-scene app) assets leaf)))))
       '(-53 -18 19) '(22 -12 10) '(0.82 1.02 0.76))))
 
 ;; A single lean on the stem parent tilts all the joints and both sprigs.
@@ -121,6 +159,8 @@
 ;; Assemble the scene once. The orthographic lens keeps distant stems
 ;; at the same scale as nearby ones. Its 6 by 5 frame matches the output.
 (define (compose!)
+  (set! assets (make-resource-library app))
+  (when (or window? check?) (prefetch! assets leaf))
   (set! root (scene-root (application-scene app)))
   (call-method (application-host app) 'set-background-color 0.97 0.95 0.89)
   (let ((lens (OrthographicLens)) (camera (application-camera app)))
@@ -155,14 +195,45 @@
   (stalk 0.44 -0.15 17 3 1)
   (sprig root 0.61 -1 0.53))
 
+;; Only the automated check advances frames manually.
+(define (await-leaves!)
+  (let ((deadline (+ (monotonic) 5.)))
+    (let loop ()
+      (when (resource-error assets leaf) (raise (resource-error assets leaf)))
+      (when (> (monotonic) deadline) (error "leaf reload timed out"))
+      (unless (eq? (resource-state assets leaf) 'ready)
+        (advance! app .016)
+        (sleep .001)
+        (loop)))))
+
+;; Compare Panda objects by native identity across Python wrappers.
+(define (shared-leaf)
+  (define leaves (call-method root 'find-all-matches "**/leaf"))
+  (define (geometry i)
+    (call-method (call-method (call-method leaves 'get-path i) 'node) 'get-geom 0))
+  (unless (= 21 (call-method leaves 'get-num-paths)) (error "unexpected leaf count"))
+  (let ((first (geometry 0)))
+    (do ((i 1 (+ i 1))) ((= i 21) first)
+      (unless (eq first (geometry i)) (error "leaf lost its shared mesh" i)))))
+
 ;; The window runs until closed. The still needs just one draw before
 ;; saving the output. Both paths release the application on exit.
 (dynamic-wind
   (lambda () (open-application! app))
   (lambda ()
     (compose!)
+    (when check?
+      (await-leaves!)
+      (let ((first (shared-leaf)))
+        (switch-season!)
+        (await-leaves!)
+        (when (eq first (shared-leaf)) (error "leaf geometry did not change"))))
     (if window?
-        (begin (enable-diagnostics! app) (run! app))
+        (begin
+          (add-resource-diagnostics! (enable-diagnostics! app) assets)
+          (bind-key! (make-keyboard app) "r" (lambda (down?) (when down? (switch-season!))))
+          (when interactive? (start-console!))
+          (run! app))
         (begin
           (call-method (attribute-ref (application-host app) 'graphicsEngine) 'render-frame)
           (unless (call-method (application-output app) 'save-screenshot (Filename output))

@@ -89,6 +89,8 @@ so the demo uses the effects manager for both ambience streams.
 ```scheme
 (define steps (make-voice-pool scene effects "demos/audio/step.wav" 3))
 (play-one-shot! steps)
+(play-one-shot! steps (gain .8) (playback-rate 1.05) (balance -.2)
+                      (start-time .01))
 ```
 
 The pool preloads a fixed number of reusable voices. Each play checks
@@ -97,6 +99,47 @@ the oldest busy one. The returned voice belongs to the pool and can be
 reused on the next call. Closing a slot retires it permanently. Closing
 the scene retires all slots. Repeated footsteps add no cleanup callbacks
 or per-frame polling.
+
+Each shot applies its options **before** playback. Reusing a slot restores
+the defaults for omitted settings. Invalid or duplicate options are
+rejected before stopping a playing voice.
+
+| Shot option | Live setter | Range and default |
+| --- | --- | --- |
+| `gain` | `set-voice-gain!` | 0 to 1, default 1, multiplied by bus gain |
+| `playback-rate` | `set-voice-rate!` | Positive speed multiplier, default 1. Also changes pitch. |
+| `balance` | `set-voice-balance!` | −1 left through 0 center to 1 right, default 0 |
+| `start-time` | `set-voice-time!` | Nonnegative seconds, default 0 |
+
+`(voice-time voice)` reads the playback cursor. Spatial positioning uses
+`set-voice-position!`. Balance, seeking and cursor precision depend on
+the backend. The silent OpenAL check exercises the setters and reads the
+rate and cursor. It cannot establish audible stereo separation.
+
+## Supply a clip backend
+
+Pass `(make-audio-backend load-clip)` to `make-mixer` as its second argument
+or directly to `make-voice`. Each synchronous call to
+`(load-clip path positional? streaming?)` receives the original path
+string and returns a fresh Scheme procedure accepting a command and
+arguments. The backend owns its device and can reuse decoded samples.
+Each clip needs independent playback state.
+
+| Call to the clip procedure | Behavior |
+| --- | --- |
+| `(clip 'play)`, `(clip 'stop)` | Start or stop this clip |
+| `(clip 'playing?)` | Return a boolean for pool selection |
+| `(clip 'loop enabled?)`, `(clip 'gain level)` | Set looping and final mixed gain |
+| `(clip 'rate value)`, `(clip 'balance value)` | Set speed and stereo balance |
+| `(clip 'seek seconds)`, `(clip 'time)` | Set or read the cursor |
+| `(clip 'position x y z)` | Set coordinates relative to the listener |
+| `(clip 'close)` | Release the clip after Bamboo attempts to stop it |
+
+Construction sends stop, loop off and unity gain. Rate, balance, cursor
+and position commands only run when used or reset. Implement those that
+your game uses. The browser page still owns user activation and the Web
+Audio context. See [the recording backend in the mixer tests](https://github.com/vidjuheffex/ocotillo-bamboo/blob/main/tests/test_mixer.scm)
+for a complete example of the calling convention.
 
 ## Spatial sound
 

@@ -87,6 +87,15 @@ glaze:
 window:
 	uv run --locked --group native ocotillo demos/bamboo.scm --window
 
+.PHONY: repl
+repl:
+	uv run --locked --group native ocotillo demos/bamboo.scm --window --repl
+
+.PHONY: check-resources
+check-resources:
+	mkdir -p dist
+	uv run --locked --group native ocotillo demos/bamboo.scm --check-resources
+
 benchmark:
 	uv run --locked --group native ocotillo benchmarks/mesh.scm
 

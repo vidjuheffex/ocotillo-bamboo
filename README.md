@@ -38,7 +38,8 @@ with background preparation and a cancellable loading screen.
 | `make ridgepack` | [Ridgepack](demos/ridgepack.scm) | Pack three items for each crossing. Press **V** to switch between grid, list and wheel. |
 | `make settings` | [Settings](demos/settings.scm) | Adjust volume, change themes and rebind the **P** sound preview shortcut. |
 | `make typography` | [Typography](demos/typography.scm) | Compare four text renderers. **Space** swaps the top rows, **T** changes contrast and **F** shifts text by half a pixel. |
-| `make window` | [Bamboo still life](demos/bamboo.scm) | Open the scene in a desktop window. Press **F8** to cycle through diagnostics. |
+| `make window` | [Bamboo still life](demos/bamboo.scm) | Press **R** to [reload the shared leaf mesh](docs/resources.md) and switch seasons. **F8** cycles through diagnostics. |
+| `make repl` | [Live Scheme REPL](docs/repl.md) | Type `(switch-season!)` in the launching terminal or run `uv run --no-sync bamboo repl` in a second terminal. |
 | `make demo` | [Software render](demos/bamboo.scm) | Save the still life to `dist/bamboo.png` without opening a window. |
 | `make glaze` | [Glazed bowl](demos/glaze.scm) | Render the patterned bowl to `dist/glaze.png` with OpenGL. |
 | `make showcase` | [Riverbank](demos/showcase.scm) | Orbit with **A/D**, zoom with **W/S** and enter `(help)` in the terminal REPL. |

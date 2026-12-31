@@ -32,10 +32,12 @@ The opening view, captured offscreen at 960 × 600 with shader time fixed at 12 
 | Home | Restore the opening view |
 | Escape | Quit |
 
-Enter Scheme in the launching terminal, one line at a time. Commands and
-definitions share the application namespace on the scene thread. Camera
+Enter Scheme in the launching terminal. The [live REPL](repl.md)
+accepts multiline forms and shares the application's bindings on the scene thread. Camera
 angles are degrees and the last value is the radius in metres.
-The terminal runs on every frame. Try `(set-paused! app #t)` to suspend
+From another terminal, `uv run --no-sync bamboo eval "(view)"` reads the
+same camera through the authenticated local socket.
+Try `(set-paused! app #t)` to suspend
 keyboard movement while keeping the terminal active. Resume with
 `(set-paused! app #f)`.
 

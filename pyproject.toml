@@ -52,6 +52,8 @@ build-backend = "uv_build"
 
 [tool.uv.build-backend]
 namespace = true
+# Ship the Scheme CLI and its Windows launcher next to ocotillo.
+data = { scripts = "bin" }
 # Production .mjs files live under the namespace carrier and ship in both artifacts.
 # Extra sdist content: example with bundled font + portable Node host/bootstrap/selector.
 # External runtime binaries and diagnostic tools/probes are not bundled.

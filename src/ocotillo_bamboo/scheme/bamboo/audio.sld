@@ -3,6 +3,8 @@
           set-voice-gain! voice-output-gain close-voice!
           make-mixer audio-bus audio-bus? bus-gain set-bus-gain! bus-muted? set-bus-muted!
           bus-output-gain fade! crossfade! make-voice-pool play-one-shot!
+          make-audio-backend gain balance playback-rate start-time
+          set-voice-rate! set-voice-balance! set-voice-time! voice-time
           streaming positional set-voice-position! place-voice!)
   (import (scheme base) (scheme case-lambda) (scheme inexact) (ocotillo python)
           (only (srfi 1) find filter every) (only importlib import-module) (bamboo scene)
@@ -11,33 +13,49 @@
     ;; No native imports or implicit host on import. The caller selects and
     ;; advances the borrowed manager; only the loaded sound belongs to us.
     (define-record-type <voice>
-      (new-voice sound bus gain last fade spatial) voice?
+      (new-voice sound bus gain last fade spatial loop rate pan seek) voice?
       (sound voice-sound set-voice-sound!)
       (bus voice-bus unlink!) (gain voice-gain store-voice-gain!)
-      (last last-gain set-last-gain!) (fade voice-envelope) (spatial spatial?))
+      (last last-gain set-last-gain!) (fade voice-envelope) (spatial spatial?)
+      (loop looping? store-loop!) (rate rate-changed? store-rate!)
+      (pan pan-changed? store-pan!) (seek cursor-changed? store-cursor!))
 
     (include "mixer.scm")
+    (include "audio-backend.scm")
 
     (define (voice-closed? voice) (not (voice-sound voice)))
     (define (live-sound voice)
       (when (voice-closed? voice) (error "audio voice already closed"))
       (voice-sound voice))
-    (define (play! voice) (call-method (live-sound voice) 'play))
+    (define (play! voice) ((live-sound voice) 'play))
     ;;> Ask the backend about playback. Null audio always reports false.
     (define (voice-playing? voice)
-      (= (call-method (live-sound voice) 'status)
-         (attribute-ref (attribute-ref (import-module "panda3d.core") 'AudioSound) 'PLAYING)))
+      ((live-sound voice) 'playing?))
     (define (stop! voice)
       (let ((sound (live-sound voice)) (e (voice-envelope voice)))
         (cancel-fade! e)
-        (call-method sound 'stop)
+        (sound 'stop)
         (unless (= 1 (factor e))
           (set-factor! e 1.)
           (refresh-voice! voice))))
     (define (set-voice-loop! voice loop?)
       (let ((sound (live-sound voice)))
         (unless (boolean? loop?) (error "expected a boolean audio loop flag" loop?))
-        (call-method sound 'set-loop loop?)))
+        (sound 'loop loop?)
+        (store-loop! voice loop?)))
+    (define (set-voice-rate! voice value)
+      (playback-rate value)
+      ((live-sound voice) 'rate value)
+      (store-rate! voice (not (= value 1))))
+    (define (set-voice-balance! voice value)
+      (balance value)
+      ((live-sound voice) 'balance value)
+      (store-pan! voice (not (zero? value))))
+    (define (set-voice-time! voice value)
+      (start-time value)
+      ((live-sound voice) 'seek value)
+      (store-cursor! voice (not (zero? value))))
+    (define (voice-time voice) ((live-sound voice) 'time))
     ;;> Read the combined voice, fade and bus gain before spatial attenuation.
     (define (voice-output-gain voice)
       (live-sound voice)
@@ -46,7 +64,7 @@
           (voice-gain voice)))
     (define (write-gain! voice value)
       (unless (and (voice-bus voice) (last-gain voice) (= value (last-gain voice)))
-        (call-method (live-sound voice) 'set-volume value)
+        ((live-sound voice) 'gain value)
         (set-last-gain! voice value)))
     (define (refresh-voice! voice)
       (write-gain! voice (voice-output-gain voice)))
@@ -59,7 +77,7 @@
     (define (set-voice-position! voice x y z)
       (unless (and (spatial? voice) (every (lambda (n) (and (real? n) (finite? n))) (list x y z)))
         (error "expected a positional voice and finite coordinates"))
-      (call-method (live-sound voice) 'set3dAttributes x y z 0. 0. 0.))
+      ((live-sound voice) 'position x y z))
     ;;> Sample two NodePaths once. Convert from the host axes to right,
     ;;> forward and up without changing the manager's shared listener.
     (define (place-voice! voice source listener)
@@ -78,7 +96,7 @@
           (when bus
             (set-voices! bus (filter (lambda (v) (not (eq? voice v))) (voices bus)))
             (unlink! voice #f))
-          (call-method sound 'stop))))
+          (dynamic-wind (lambda () #f) (lambda () (sound 'stop)) (lambda () (sound 'close))))))
 
     (define-record-type <audio-option>
       (option key value) option? (key option-key) (value option-value))
@@ -87,6 +105,19 @@
       (option key value))
     (define (streaming enabled?) (flag 'streaming enabled?))
     (define (positional enabled?) (flag 'positional enabled?))
+    (define (gain v) (check-gain! v) (option 'gain v))
+    (define (playback-rate v)
+      (unless (and (real? v) (finite? v) (positive? v)) (error "expected positive playback rate"))
+      (option 'rate v))
+    (define (balance v)
+      (unless (and (real? v) (finite? v) (<= -1 v 1)) (error "expected balance from -1 to 1"))
+      (option 'balance v))
+    (define (start-time v)
+      (unless (and (real? v) (finite? v) (>= v 0)) (error "expected nonnegative playback time"))
+      (option 'start v))
+    (define (check-options! options allowed)
+      (unless (every (lambda (o) (and (option? o) (memq (option-key o) allowed))) options)
+        (error "invalid audio options")))
     (define (setting options key)
       (let ((matches (filter (lambda (o) (eq? key (option-key o))) options)))
         (when (> (length matches) 1) (error "duplicate audio option" key))
@@ -98,19 +129,13 @@
       (unless (and (string? path) (> (string-length path) 0)
                    (not (memv #\x0 (string->list path))))
         (error "expected a nonempty audio file path without NUL" path))
-      (unless (every option? options) (error "invalid audio options"))
+      (check-options! options '(positional streaming))
       (let* ((bus (and (audio-bus? output) output))
              (manager (if bus (begin (check-bus! bus) (bus-manager bus)) output))
              (spatial (setting options 'positional))
              (stream (setting options 'streaming))
-             (core (import-module "panda3d.core"))
-             (filename (call-method (attribute-ref core 'Filename) 'from-os-specific path))
-             (sound (if stream
-                        (call-method manager 'get-sound filename spatial
-                          (attribute-ref (attribute-ref core 'AudioManager) 'SM_stream))
-                        (call-method manager 'get-sound filename spatial))))
-        (when (none? sound) (error "audio manager returned no sound" path))
-        (let ((voice (new-voice sound bus 1.0 #f (envelope 1.0 #f) spatial)))
+             (sound (open-sound manager path spatial stream)))
+        (let ((voice (new-voice sound bus 1.0 #f (envelope 1.0 #f) spatial #f #f #f #f)))
           (guard (reason
                    (else
                      ;; Preserve the construction error if rollback also fails.
@@ -139,12 +164,23 @@
           (do ((i 0 (+ i 1))) ((= i capacity) (pool (reverse made)))
             (set! made (cons (apply make-voice owner output path options) made))))))
     ;;> Play a free slot, or restart the oldest when every slot is busy.
-    (define (play-one-shot! pool)
-      (let* ((all (filter (lambda (s) (not (voice-closed? s))) (slots pool)))
+    (define (play-one-shot! pool . options)
+      (check-options! options '(gain rate balance start))
+      (let* ((volume (or (setting options 'gain) 1.0))
+             (rate (setting options 'rate)) (pan (setting options 'balance))
+             (cursor (setting options 'start))
+             (all (filter (lambda (s) (not (voice-closed? s))) (slots pool)))
              (v (or (find (lambda (s) (not (voice-playing? s))) all)
                     (and (pair? all) (car all)))))
         (unless v (error "voice pool is closed"))
         (stop! v)
+        ;; Untouched slots still work with basic managers that only
+        ;; implement play, stop, status, volume and loop.
+        (when (looping? v) (set-voice-loop! v #f))
+        (when (or rate (rate-changed? v)) (set-voice-rate! v (or rate 1.0)))
+        (when (or pan (pan-changed? v)) (set-voice-balance! v (or pan 0.0)))
+        (when (or cursor (cursor-changed? v)) (set-voice-time! v (or cursor 0.0)))
+        (unless (= volume (voice-gain v)) (set-voice-gain! v volume))
         (play! v)
         (set-slots! pool (append (filter (lambda (s) (not (eq? s v))) all) (list v)))
         v))))

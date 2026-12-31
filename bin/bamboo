@@ -1,0 +1,59 @@
+#!/usr/bin/env ocotillo
+;; This process never evaluates submitted Scheme. It only recognizes complete
+;; forms and sends them to the selected game's scene thread.
+(import (scheme base) (scheme write) (scheme process-context) (ocotillo python)
+        (only sys stdin) (bamboo repl-client) (only (bamboo repl-wire) source-status))
+
+(define (usage)
+  (display "Usage: bamboo [--port PORT] repl | eval 'FORM' | sessions\n"))
+
+(define (select-port requested)
+  (let ((ports (repl-sessions)))
+    (cond (requested
+           (or (member (string->number requested) ports) (error "no session on port" requested))
+           (string->number requested))
+          ((null? ports) (error "no local session found. Start a game with its REPL socket enabled"))
+          ((null? (cdr ports)) (car ports))
+          (else (error "choose a session with --port" ports)))))
+
+(define (submit! port source)
+  (let ((answer (repl-request port source)))
+    (display (repl-output answer))
+    (flush-output-port)
+    (display (repl-error answer) (current-error-port))
+    (flush-output-port (current-error-port))
+    (string=? (repl-error answer) "")))
+
+(define (interact! port)
+  (let ((interactive? (.isatty stdin)))
+    (let loop ((partial ""))
+      (when interactive?
+        (display (if (string=? partial "") "scm> " "... "))
+        (flush-output-port))
+      (let ((line (read-line)))
+        (cond ((eof-object? line)
+               (unless (string=? partial "") (exit (submit! port partial))))
+              ((and (string=? partial "") (string=? line ",quit")) #t)
+              (else
+               (let ((source (string-append partial line "\n")))
+                 (case (source-status source)
+                   ((more) (loop source))
+                   ((empty) (loop ""))
+                   (else (submit! port source) (loop ""))))))))))
+
+(define (main args port)
+  (cond ((equal? args '("--help")) (usage))
+        ((equal? args '("sessions"))
+         (for-each (lambda (number) (display number) (newline)) (repl-sessions)))
+        ((and (not port) (pair? args) (string=? (car args) "--port") (pair? (cdr args)))
+         (main (cddr args) (cadr args)))
+        ((equal? args '("repl")) (interact! (select-port port)))
+        ((and (= 2 (length args)) (string=? (car args) "eval"))
+         (exit (submit! (select-port port) (cadr args))))
+        (else (usage) (exit 2))))
+
+(guard (e (else (display "bamboo: " (current-error-port))
+                (display (str e) (current-error-port))
+                (newline (current-error-port))
+                (exit 1)))
+  (main (cdr (command-line)) #f))

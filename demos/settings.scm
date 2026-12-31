@@ -5,7 +5,7 @@
         (only (srfi 1) iota) (reactive) (ocotillo python)
         (only panda3d.core loadPrcFileData PNMImage Texture SamplerState Filename
               WindowProperties)
-        (bamboo application) (bamboo scene) (bamboo layout) (bamboo ui) (bamboo bindings) (bamboo audio)
+        (bamboo application) (bamboo scene) (bamboo layout) (bamboo ui) (bamboo bindings) (except (bamboo audio) gain)
         (bamboo actions) (bamboo action-input) (bamboo controls)
         (bamboo control-style) (bamboo control-input) (bamboo prompts))
 (include "ridge-art.scm")

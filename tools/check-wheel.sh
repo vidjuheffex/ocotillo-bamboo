@@ -11,7 +11,9 @@ node tools/check-browser-distribution.mjs "dist/ocotillo_bamboo-$version.tar.gz"
 consumer=$(mktemp -d)
 trap 'rm -rf "$consumer"' EXIT
 mkdir -p "$consumer/tests" "$consumer/examples/browser" "$consumer/tools" "$consumer/benchmarks"
-cp tests/test_*.scm tests/test_browser_*.mjs "$consumer/tests/"
+cp tests/test_*.scm tests/test_browser_*.mjs tests/repl_state.sld "$consumer/tests/"
+mkdir -p "$consumer/tests/repl"
+cp tests/repl/game.sld "$consumer/tests/repl/"
 mkdir -p "$consumer/demos"
 cp demos/ember-gear.scm demos/menu-journey.scm demos/menu-profile.scm demos/menu-input.scm "$consumer/demos/"
 cp benchmarks/frame-work.scm benchmarks/panda-mesh.scm "$consumer/benchmarks/"
@@ -28,6 +30,7 @@ cp "$assets/"*.mjs ../tools/
 node --unhandled-rejections=strict --test test_browser_driver.mjs test_browser_pointer.mjs test_browser_fullscreen.mjs test_browser_audio.mjs test_browser_lifecycle.mjs
 # Check the bare package first. The other suites require native Panda3D.
 uv run --isolated --with "$wheel" ocotillo test_import.scm "$project_python"
+uv run --isolated --with "$wheel" bamboo --help
 for suite in test_*.scm; do
     if test "$suite" = test_engine_version.scm; then
         uv run --isolated --with "ocotillo-bamboo[desktop] @ $wheel" ocotillo "$suite" --published

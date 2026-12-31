@@ -7,6 +7,9 @@ and each sprig reuses one folded leaf. The [application](application.md)
 owns ShowBase and the output. The demo chooses an orthographic lens and
 positions the camera.
 
+Press **R** in the window to change seasons. All 21 leaf paths pick up
+the [reloaded geometry](resources.md) while keeping their own transforms.
+
 ## Share one triangle
 
 Save this program in the checkout and run it with

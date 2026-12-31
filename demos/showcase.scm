@@ -8,11 +8,9 @@
 (import (scheme base) (scheme inexact) (scheme write)
         (scheme vector f32) (scheme vector f64) (scheme vector u32)
         (ocotillo python)
-        (only sys argv stdin stdout) (only select select)
-        (rename (only os read) (read read-bytes)) (only gc collect)
+        (only sys argv stdout) (only gc collect)
         (only cProfile Profile) (only pstats Stats) (only builtins bytes bytearray len)
-        (only operator setitem getitem) (only importlib import-module)
-        (only ocotillo.lang.module Compiler)
+        (only operator setitem) (only importlib import-module) (bamboo repl)
         (only panda3d.core Filename ClockObject
               Geom GeomNode GeomVertexArrayFormat GeomVertexData GeomVertexFormat GeomTriangles
               Mat4 Vec4 PTALVecBase4f Texture TransparencyAttrib ShaderAttrib
@@ -46,6 +44,7 @@
 (define sun #f)
 ;; Keep these bindings visible to the live terminal.
 (define root #f)
+(define console #f)
 (define camera #f)
 (define win #f)
 (define gsg #f)
@@ -99,5 +98,7 @@
     (install! build!)
     (home)
     (bind-controls!)
+    ;; The checks use this same session without opening a terminal reader.
+    (set! console (make-repl app (globals)))
     (if checking? (compare!) (interact!)))
   (lambda () (close-application! app)))
