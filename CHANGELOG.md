@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Update development and browser runtime builds to Ocotillo Scheme 0.17.1.
+  Rebuild browser runtime archives before using this release.
+
 - Launch projects with `bamboo run` and `bamboo dev`. Set an entry point in
   `[tool.bamboo]` and use `enable-ui-reload!` for development-only UI watches.
 
