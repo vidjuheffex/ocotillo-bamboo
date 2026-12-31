@@ -2,7 +2,8 @@
 (import (scheme base) (scheme process-context) (scheme vector f32) (scheme vector u32)
         (srfi 64) (srfi 177) (ocotillo python)
         (only operator contains getitem) (only builtins tuple) (only pathlib Path)
-        (only socket socket) (only sysconfig get-path) (only subprocess Popen DEVNULL)
+        (only socket socket) (only importlib.resources files) (only sys platform)
+        (only subprocess Popen DEVNULL)
         (only tempfile TemporaryDirectory) (only time sleep)
         (only panda3d.core loadPrcFileData PStatClient PStatCollector)
         (bamboo profile) (bamboo scene) (bamboo application) (bamboo mesh))
@@ -105,10 +106,13 @@
     (fail)))
 
 (define (capture! file)
+  ;; The console script starts a child process. Own the actual server so
+  ;; terminate and wait close its report handle before Windows cleanup.
   (let* ((port (free-port))
+         (tool (if (string=? platform "win32") "text-stats.exe" "text-stats"))
+         (executable (call-method (files "panda3d_tools") 'joinpath tool))
          (server (call/kw Popen
-                   (vector (string-append (get-path "scripts") "/text-stats")
-                           "-p" (number->string port) "-o" file)
+                   (vector (str executable) "-p" (number->string port) "-o" file)
                    (stdout DEVNULL stderr DEVNULL))))
     (dynamic-wind
       (lambda () #f)
