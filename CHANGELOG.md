@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.11.1 - 2026-12-31
+
 - Accept vectors in data views and tables, resolve row styles once per
   state combination and avoid allocating labels and indices for hidden rows.
 - Refresh custom layouts without rearranging unchanged ancestors.

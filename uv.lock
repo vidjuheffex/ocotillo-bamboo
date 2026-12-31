@@ -39,7 +39,7 @@ wheels = [
 
 [[package]]
 name = "ocotillo-bamboo"
-version = "0.11.0"
+version = "0.11.1"
 source = { editable = "." }
 dependencies = [
     { name = "ocotillo-reactive" },
