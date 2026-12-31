@@ -4,7 +4,7 @@ import {resolve,relative,sep} from 'node:path';
 import {createHash} from 'node:crypto';
 export const supportedRuntime=Object.freeze({
  schema:1,pyodide:'314.1.0.dev0',pyodideBuild:'30373fb51ecf',python:'3.14.2',abi:'2026_0',
- platform:'emscripten_5_0_3',ocotillo:'0.17.1',panda:'1.11.0',
+ platform:'emscripten_5_0_3',ocotillo:'0.17.3',panda:'1.11.0',
  pandaWheel:'panda3d-1.11.0-cp314-cp314-pyemscripten_2026_0_wasm32.whl',
  ocotilloArchive:'ocotillo-runtime.zip',
  features:['webgl2','css-pixel-framebuffer','cooperative-scheme','null-panda-audio'],

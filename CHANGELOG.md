@@ -2,10 +2,13 @@
 
 ## Unreleased
 
+- Run one collection at development UI startup to reduce first-interaction
+  stalls after compiling libraries from source.
+
 - Keep the previous UI flow in `bamboo dev` when an intermediate edit
   causes a builder exception. A corrected save retries the build.
 
-- Update development and browser runtime builds to Ocotillo Scheme 0.17.1.
+- Update development and browser runtime builds to Ocotillo Scheme 0.17.3.
   Rebuild browser runtime archives before using this release.
 
 - Launch projects with `bamboo run` and `bamboo dev`. Set an entry point in

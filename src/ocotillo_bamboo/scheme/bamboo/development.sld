@@ -7,7 +7,7 @@
           (only (scheme process-context) get-environment-variable)
           (only (bamboo ui) invalidate-ui!)
           (only (srfi 1) any filter filter-map delete-duplicates)
-          (only operator contains setitem)
+          (only operator contains setitem) (only gc collect)
           (only pathlib Path) (only os stat) (only threading get-ident) (only builtins tuple)
           (only ocotillo.lang.read read-source) (only ocotillo.lang.derived cond-expand-body)
           (only ocotillo.lang.expand import-spec)
@@ -38,6 +38,7 @@
       (check-owner! dev)
       (unless (app dev) (error "closed development session"))
       (when (busy? dev) (error "recursive development reload")))
+    (define startup-cleanup? #t)
     ;;> Under bamboo dev, watch the named UI libraries and rebuild the mounted
     ;;> view after successful reloads. Return the scene-owned session or #f.
     (define (enable-ui-reload! application view namespace library . more)
@@ -45,6 +46,11 @@
            (let ((dev (make-development-session application namespace)))
              (for-each (lambda (name) (watch-library! dev name)) (cons library more))
              (on-reload! dev (lambda (paths libraries) (invalidate-ui! view)))
+             ;; Source compilation leaves cycles that can otherwise trigger a
+             ;; full collection on the first interaction. Leave GC policy intact.
+             (when startup-cleanup?
+               (set! startup-cleanup? #f)
+               (collect))
              dev)))
     ;;> Create a scene-owned REPL. Watching starts with the first registration.
     (define (make-development-session application namespace)

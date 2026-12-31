@@ -3,6 +3,7 @@
         (only ocotillo.embedding Session) (only (srfi 152) string-contains)
         (only ocotillo.libraries module-globals find) (only ocotillo.lang.expand import-spec)
         (only operator getitem setitem) (only (srfi 1) iota)
+        (only os environ) (only gc get-stats)
         (only panda3d.core loadPrcFileData)
         (bamboo application) (bamboo repl) (bamboo development) (bamboo shader-source))
 
@@ -45,6 +46,14 @@
 (open-application! app)
 (test-assert "plain runs do not start UI watches"
   (not (enable-ui-reload! app #f globals-of-game (quote (live game)))))
+(define (full-collections) (getitem (getitem (get-stats) 2) "collections"))
+(setitem environ "BAMBOO_DEV" "1")
+(define before-start (full-collections))
+(define first-watch (enable-ui-reload! app #f globals-of-game '(live game)))
+(test-assert "finish source compilation cleanup before interactive frames"
+  (> (full-collections) before-start))
+(close-development-session! first-watch)
+(setitem environ "BAMBOO_DEV" "0")
 (define dev (make-development-session app globals-of-game))
 (define console (development-repl dev))
 (define (game-value source) (repl-eval! console source))

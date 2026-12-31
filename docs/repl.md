@@ -33,6 +33,11 @@ Restart for changes to the entry file or unwatched libraries. Normal runs
 return `#f` from this helper and start no watches. Neither command opens
 a REPL listener.
 
+The first successful `enable-ui-reload!` in development runs one full
+garbage collection at startup to reclaim source compilation temporaries.
+This can add startup time. It leaves the interpreter's collection settings
+unchanged and does not repeat on saves or additional views.
+
 If a saved library loads but its UI builder throws during a rebuild,
 `bamboo dev` reports the problem and reuses the previous flow. Save a
 correction to retry. Changing the host's call signature requires a restart.
