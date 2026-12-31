@@ -1,10 +1,13 @@
 ;;> Widget palettes, named parts, state rules and presentation defaults.
 (define-library (bamboo theme)
-  (export widget-theme button-tone theme theme-token corner-radius widget-defaults widget-scope widget-variant widget-size-defaults
-          widget-size variant part part-view when-state widget-resolved-style widget-child-rules widget-instance-rules style-rule?
+  (export horizontal-spacing vertical-spacing spacing-x spacing-y spacing-name
+          spacing-function height-function type-scale typography type-style
+          spacing spacing-unit density-scale base-font-size widget-density
+          widget-theme button-tone theme theme-token corner-radius widget-defaults widget-scope widget-variant widget-size-defaults
+          widget-size widget-metrics variant part part-view when-state widget-resolved-style widget-child-rules widget-instance-rules style-rule?
           control-theme night-theme paper-theme theme-color state-style control-view control-motion?
           editor-preview)
-  (import (bamboo private icons) (scheme base) (scheme cxr) (only (srfi 1) iota drop take find every filter)
+  (import (bamboo private icons) (scheme base) (scheme cxr) (only (scheme inexact) finite?) (only (srfi 1) iota drop take find every filter)
           (bamboo layout) (bamboo private behavior))
   (begin
     (include "theme-rules.scm")
@@ -41,10 +44,20 @@
     ;;> Show the line containing the caret in a compact keyboard preview.
     (define (editor-preview g c theme)
       (define (t role) (theme-color theme role))
-      (stack (height 44) (radius 7) (padding 0 14) (background (t 'base))
+      (define metrics (widget-metrics theme '()))
+      (stack (height (+ 8 (car metrics))) (radius 7) (padding 0 (cadr metrics)) (background (t 'base))
         (widget-resolved-style theme 'keyboard 'preview '())
-        (editor-lines g c (control-display-text g c) (t 'ink) (t 'muted) (t 'accent) (t 'selection) 1)))
+        (editor-lines g c (control-display-text g c) (t 'ink) (t 'muted) (t 'accent) (t 'selection) 1 #f (+ 2 (caddr metrics)) (+ 10 (caddr metrics)))))
     (define (control-view g c theme . rules)
+      (define metrics (widget-metrics theme rules))
+      (define density (scale-for theme rules))
+      (define (sx n) (gap-for theme 'spacing-x density n))
+      (define (sy n) (gap-for theme 'spacing-y density n))
+      (define control-height (car metrics))
+      (define inset-x (cadr metrics))
+      (define type-size (caddr metrics))
+      (define glyph-size (cadddr metrics))
+      (define indicator (+ glyph-size 6))
       (define (t k) (theme-color theme k))
       (define id (control-id c))
       (define kind (control-kind c))
@@ -52,7 +65,7 @@
       (define public-kind
         (case kind ((radio) 'radio-group) ((list) 'scroll-list)
                    ((progress) 'progress-bar) (else kind)))
-      (define styled? (or (pair? rules) (assq 'rules theme) (assq 'corner-radius theme)))
+      (define styled? (or (pair? rules) (assq 'rhythm theme) (assq 'type-roles theme) (assq 'rules theme) (assq 'corner-radius theme)))
       (define states
         (if styled? (filter (lambda (k) (control-state? g c k))
                       '(hover pressed focused focus-visible disabled checked dragging open invalid editing)) '()))
@@ -68,9 +81,9 @@
       (define active? (not (control-state? g c 'disabled)))
       (define accent (t (if active? 'accent 'muted)))
       (define ink (t (if active? 'ink 'muted)))
-      (define (caption s) (text s (color ink) (font-weight 500) (font-size 16) (resolve 'label)))
+      (define (caption s) (text s (text-baseline 'center) (color ink) (font-weight 500) (font-size type-size) (resolve 'label)))
       (define (centered s tint) (row (align 'center) (justify 'center)
-                                   (text s (font-size 15) (color tint) (resolve 'label))))
+                                   (text s (text-baseline 'center) (font-size type-size) (color tint) (resolve 'label))))
       (define face
         (style (background
                  (if active?
@@ -97,90 +110,97 @@
                               ((hover) (equal? k (control-hover g)))
                               ((pressed) (equal? k (control-pressed g)))
                               (else #t))) states)) rules)))
-          (stack (key k) (height 34) (width 'fill) (radius 6) (background tint)
+          (stack (key k) (height control-height) (width 'fill) (radius 6) (background tint)
             (option-style 'option)
             (row (align 'center) (justify 'center)
-              (text (list-ref opts i) (font-weight 500) (font-size 15) (color (if chosen (t 'on-accent) ink))
+              (text (list-ref opts i) (text-baseline 'center) (font-weight 500) (font-size type-size) (color (if chosen (t 'on-accent) ink))
                 (resolve 'label) (option-style 'option-label))))))
       (define (range-view)
         (let* ((r (control-range c)) (lo (car r)) (hi (cadr r))
                (fraction (max 0 (min 1 (/ (- value lo) (- hi lo)))))
                (amount (percent (* 100 fraction))))
-          (column (gap 2)
+          (column (gap (sy 1/2))
             (row (align 'center) (caption label) (space)
                  (text (string-append (number->string (exact (round (* fraction 100)))) "%")
-                       (font-size 15) (color accent) (resolve 'value)))
-            (stack (height 24)
+                       (text-baseline 'center) (font-size type-size) (color accent) (resolve 'value)))
+            (stack (height (+ glyph-size 8))
               (and (eq? kind 'slider) (key id))
               (column (justify 'center)
                 (stack (height 8) (radius 4) (background (t 'base)) (resolve 'rail)
                   (box (width amount) (radius 4) (background accent) (resolve 'fill))))
               (and (eq? kind 'slider)
                    (let ((thumb (render-part 'thumb
-                                  (box (width 18) (height 18) (radius 9) (border 2 accent)
+                                  (box (width (+ glyph-size 2)) (height (+ glyph-size 2)) (radius (/ (+ glyph-size 2) 2)) (border 2 accent)
                                        (background (if (control-state? g c 'pressed) accent ink))
                                        (resolve 'thumb)))))
-                     (row (padding 0 (property thumb 'width 18) 0 0) (align 'center)
+                     (row (padding 0 (property thumb 'width (+ glyph-size 2)) 0 0) (align 'center)
                        (box (width amount)) thumb)))))))
       (define (stepper name title)
-        (stack (key (list id name)) (width 23) (height 'fill) face (resolve (if (eq? name 'less) 'decrement 'increment)) (row (align 'center) (justify 'center) (icon-node theme (@ (name title) (size 15) (style (color accent) (resolve 'icon)))))))
+        (stack (key (list id name)) (width (+ glyph-size (sx 7/4))) (height 'fill) face (resolve (if (eq? name 'less) 'decrement 'increment)) (row (align 'center) (justify 'center) (icon-node theme (@ (name title) (size glyph-size) (style (color accent) (resolve 'icon)))))))
       (define root (resolve 'root))
+      ;; Use the same line box for field extent, glyphs, caret and selection.
+      (define advance
+        (and (memq kind '(number-field text-field text-area))
+             (let* ((run (text "" (font-size type-size) (resolve 'label) (resolve 'text)))
+                    (grid (property run 'baseline-grid))
+                    (h (max 3 (property run 'line-height (+ 8 (property run 'font-size))))))
+               (if grid (* grid (ceiling (/ h grid))) h))))
       (case kind
         ((number-field)
-         (row (height 44) (align 'center) (gap 3) (padding 2) (radius 9)
+         (row (height (max control-height (+ advance 4))) (align 'center) (gap (sx 3/4)) (padding 2) (radius 9)
            (and (control-state? g c 'focus-visible) (border 2 accent)) root
            (and (not (string=? label ""))
                 (row (and (control-scrub c) (key (list id 'scrub)))
-                     (padding 0 4) (align 'center) (height 'fill)
-                     (text label (font-size 14) (color (if (control-scrub c) accent ink)) (resolve 'label))))
+                     (padding 0 (sx 1)) (align 'center) (height 'fill)
+                     (text label (text-baseline 'center) (font-size type-size) (color (if (control-scrub c) accent ink)) (resolve 'label))))
            (stepper 'less 'decrement)
-           (stack (key id) (width 'fill) (height 'fill) face (padding 0 4)
+           (stack (key id) (width 'fill) (height 'fill) face (padding 0 (sx 1))
              (and (control-state? g c 'invalid) (border 2 "#e96659")) (resolve 'input)
-             (editor-lines g c (control-display-text g c) ink (t 'muted) accent (t 'selection) 1 resolve))
-           (and (not (string=? (control-suffix c) "")) (text (control-suffix c) (font-size 16) (color ink) (resolve 'suffix)))
+             (editor-lines g c (control-display-text g c) ink (t 'muted) accent (t 'selection) 1 resolve type-size advance))
+           (and (not (string=? (control-suffix c) "")) (text (control-suffix c) (text-baseline 'center) (font-size type-size) (color ink) (resolve 'suffix)))
            (stepper 'more 'increment)))
         ((text-field text-area)
-         (stack (key id) (height (+ 22 (* 22 (control-rows c)))) frame root
-           (stack face (padding 0 10) (resolve 'input)
-             (editor-lines g c value ink (t 'muted) accent (t 'selection) (control-rows c) resolve))))
+         (stack (key id) (height (+ (max control-height (+ advance 4)) (* advance (- (control-rows c) 1)))) frame root
+           (stack (padding 0 inset-x) face (resolve 'input)
+             (editor-lines g c value ink (t 'muted) accent (t 'selection) (control-rows c) resolve type-size advance))))
         ((button)
-         (stack (key id) (height 44) frame root
-           (stack face (color ink)
-             (font-size 15) (font-weight 500) (resolve 'label)
+         (stack (key id) (height control-height) frame root
+           (stack (padding 0 inset-x) face (color ink)
+             (font-size type-size) (font-weight 500) (resolve 'label)
              (render-part 'content
                (centered label ink)))))
         ((toggle checkbox)
-         (row (key id) frame (height 44) (align 'center) root
-           (row (width 'fill) (height 'fill) face (padding 0 12) (align 'center)
+         (row (key id) frame (height control-height) (align 'center) root
+           (row (width 'fill) (height 'fill) (padding 0 inset-x) face (align 'center)
              (caption label) (space)
              (if (eq? kind 'toggle)
-                 (row (width 44) (height 22) (radius 11) (padding 3)
+                 (row (width (* 2 indicator)) (height indicator) (radius (/ indicator 2)) (padding 3)
                    (justify (if value 'end 'start)) (background (if value accent (t 'base))) (resolve 'track)
-                   (box (width 16) (radius 8) (background (if value (t 'on-accent) ink)) (resolve 'thumb)))
-                 (stack (width 22) (height 22) (radius 4) (padding 4) (background (t 'base)) (resolve 'box)
+                   (box (width glyph-size) (radius (/ glyph-size 2)) (background (if value (t 'on-accent) ink)) (resolve 'thumb)))
+                 (stack (width indicator) (height indicator) (radius 4) (padding (min 4 (/ indicator 4))) (background (t 'base)) (resolve 'box)
                    (and value (box (radius 2) (background accent) (resolve 'indicator))))))))
-        ((slider progress) (stack frame (padding 5 9)
+        ((slider progress) (stack frame (padding (sy 5/4) (sx 9/4))
                              (background (if (control-state? g c 'focus-visible) (t 'well) (t 'panel)))
                              root (range-view)))
         ((radio)
-         (column (gap 5) root (and (not (string=? label "")) (caption label))
-           (row frame (resolve 'frame) (gap 3) (map option (iota (length opts))))))
+         (column (gap (sy 5/4)) root (and (not (string=? label "")) (caption label))
+           (row frame (resolve 'frame) (gap (sx 3/4)) (map option (iota (length opts))))))
         ((dropdown)
-         (column (gap 3)
-           (stack (key id) frame (height 44) root
-             (row face (padding 0 12) (align 'center) (gap 12)
+         (column (gap (sy 3/4))
+           (stack (key id) frame (height control-height) root
+             (row (padding 0 inset-x) face (align 'center) (gap (list-ref metrics 4))
                (caption label) (space)
-               (text (list-ref opts value) (font-size 16) (color ink) (resolve 'value))
+               (text (list-ref opts value) (text-baseline 'center) (font-size type-size) (color ink) (resolve 'value))
                (render-part 'arrow
                  (icon-node theme (@ (name (if (control-state? g c 'open) 'hide-menu 'open-menu))
-                                      (style (color ink) (resolve 'arrow)))))))
+                                      (size glyph-size) (style (color ink) (resolve 'arrow)))))))
            (and (control-state? g c 'open) (map option (iota (length opts))))))
         ((list)
          (let* ((n (control-rows c)) (start (min (max 0 (- value (quotient n 2))) (- (length opts) n))))
-           (column (gap 4) root
+           (column (gap (sy 1)) root
              (row (caption label) (space)
                (text (string-append (number->string (+ value 1)) " / "
                                     (number->string (length opts)))
-                     (font-size 14) (color (t 'muted)) (resolve 'counter)))
-             (column frame (resolve 'frame) (gap 2) (map option (iota n start))))))
+                     (text-baseline 'center) (font-size type-size) (color (t 'muted)) (resolve 'counter)))
+             (column frame (resolve 'frame) (gap (sy 1/2)) (map option (iota n start))))))
         (else (error "no control presentation" kind))))))

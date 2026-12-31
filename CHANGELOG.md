@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- Center widget labels within their line boxes so added leading and
+  the document baseline grid no longer push text toward a button edge.
+
+- Set independent horizontal and vertical spacing, named multiples,
+  typography roles and custom spacing and height functions. Choose a
+  separate type scale, line height and optional baseline grid.
+
+- Give default buttons 14 logical pixels of horizontal padding per side.
+  Align buttons and single-line fields at 36 pixels high, with compact
+  (28), comfortable (44) and touch (50) sizes. Review fixed widths for longer labels.
+- Derive widget spacing and sizing from `spacing-unit`, `base-font-size`
+  and `density-scale`. Use `spacing` in application layouts. Try the
+  presets and custom scales with `make density`. The `widget-density`
+  parameter now defaults to `#f` to inherit the theme.
+
 ## 0.11.1 - 2026-12-31
 
 - Accept vectors in data views and tables, resolve row styles once per

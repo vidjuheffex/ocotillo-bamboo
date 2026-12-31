@@ -249,7 +249,7 @@
     (apply button-group (@ (key 'docks))
       (map (lambda (k) (action-button
                          (@ (key k) (label (case k ((left) "Left") ((right) "Right") ((float) "Float") (else "Window")))
-                            (style (font-size 13)) (on-click (lambda () (set! dock k)))
+                            (style (font-size 13) (padding 0 4)) (on-click (lambda () (set! dock k)))
                             (selected (eq? k dock))))) '(left right float window)))
     (dock-tabs (@ (key 'tools) (value (bind-value panel-tab)) (panels panels)))
     (cond

@@ -199,7 +199,8 @@ browser-runtime:
 	bash runtime/build.sh
 
 .PHONY: themes check-themes widgets weather inspector check-widgets check-weather check-edits
-widgets widget-sheets weather inspector themes:
+.PHONY: density check-density
+widgets widget-sheets weather inspector themes density:
 	uv run --locked --group native ocotillo demos/$@.scm
 
 .PHONY: widget-sheets check-widget-sheets check-gallery-window check-gallery-visual check-gallery-examples
@@ -219,7 +220,7 @@ check-gallery-visual: check-widgets
 	  magick compare -metric AE -fuzz 2% docs/assets/gallery-$$mode.png dist/gallery-$$mode.png dist/diff-$$mode.png; \
 	done
 
-check-widgets check-widget-sheets check-weather check-themes:
+check-widgets check-widget-sheets check-weather check-themes check-density:
 	mkdir -p dist
 	uv run --locked --group native ocotillo demos/$(@:check-%=%).scm --check
 

@@ -14,6 +14,7 @@ The bare import check needs no graphics libraries.
 
 | Command | Result |
 | --- | --- |
+| `make check-density` | Exercise the density presets, custom settings and reset. Capture default and expanded layouts in `dist/`. |
 | `make check-windows` | Open temporary native windows to check input isolation, frame dispatch, close requests and resource cleanup. |
 | `make check-themes` | Switch between four themes, interact with a custom balance control and capture each presentation offscreen. |
 | `make benchmark-workbench` | Measure Atlas scroll, hover, panel drag and resize updates offscreen. Reports paint counts, mean, p95 and worst update times. Add `ARGS=--trace` to see each repaint’s frame index, time in milliseconds and node counts. Excludes GPU rendering and vsync. |

@@ -3,6 +3,16 @@
 
 (test-begin "layout")
 (define results (test-runner-current))
+(test-equal "explicit leading preserves empty lines" 60
+  (cadr (preferred-size (text "A\n\nB" (line-height 20)) 300)))
+(test-equal "tracked lines share the same leading" 40
+  (cadr (preferred-size (text "A\nB" (line-height 20) (letter-spacing 1)) 300)))
+(test-equal "line boxes inherit a vertical grid" 48
+  (cadr (preferred-size (column (baseline-grid 4) (line-height 21) (text "A\nB")) 300)))
+(test-equal "paragraph uses explicit leading" 40
+  (cadr (preferred-size (paragraph (line-height 20) "First\nSecond") 300)))
+(test-equal "custom leading wraps shaped words at spaces" 60
+  (cadr (preferred-size (text "one two three" (font-size 10) (line-height 20)) 32)))
 (define (rects root w h) (map placement-rect (placement-children (layout root w h))))
 (test-equal "shares redistribute after a maximum"
   '((0 0 240 100) (256 0 500 100) (772 0 300 100))

@@ -140,6 +140,105 @@ control whether a panel paints a separate decorative layer.
   (text "Inventory"))
 ```
 
+## Choose a density
+
+Buttons fit their labels with space on both sides. The focus frame adds
+another two logical pixels per side. Action buttons use the same insets
+on their root. Icon buttons use a square footprint with a centered glyph.
+
+Run `make density` to compare sizes and tune a live inspector. These
+dimensions use the default spacing unit of 4 and base font size of 14.
+
+| Size | Scale | Height | Inset per side | Font | Icon | Icon-label gap |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| compact | 0.8 | 28 | 10 | 13 | 14 | 6 |
+| normal | 1 | 36 | 14 | 14 | 16 | 8 |
+| comfortable (also large) | 1.2 | 44 | 18 | 16 | 20 | 10 |
+| touch | 1.4 | 50 | 22 | 17 | 24 | 11 |
+
+Import `(bamboo theme)` for the scale and `(bamboo widgets)` for the
+components. Use a named preset such as `(theme-token 'density 'compact)`
+or give the theme a numeric scale. All three settings take positive finite
+numbers.
+
+```scheme
+(define studio
+  (theme night-theme (spacing-unit 4) (base-font-size 14) (density-scale 0.85)))
+
+(with-theme studio
+  (column (padding (spacing 4)) (gap (spacing 2))
+    (button (@ (key 'save) (label "Save") (on-click save!)))))
+```
+
+`(spacing 2)` rounds twice the unit times the density to the nearest
+logical pixel, here 7. A positive gap stays at least one pixel. Zero
+stays zero. Fractional multiples work too. Use `(spacing 1/2 studio)`
+outside a theme scope. A literal `(gap 8)` always means 8 logical pixels.
+The mount applies display scaling separately.
+
+### Independent axes and named spacing
+
+```scheme
+(define edit-theme
+  (theme night-theme
+    (spacing-unit 4) (spacing-x 6) (spacing-y 3)
+    (spacing-name 'panel 3) (spacing-name 'related 1)
+    (density-scale 0.85) (type-scale 1)
+    (line-height 20) (baseline-grid 4)
+    (typography 'heading (font-weight 700) (font-size 22) (line-height 28))
+    (typography 'label (font-weight 500))))
+
+(with-theme edit-theme
+  (column (gap (vertical-spacing 'related))
+          (padding (vertical-spacing 'panel) (horizontal-spacing 'panel))
+    (text "Camera" (type-style 'heading))
+    (button (@ (key 'save) (label "Save") (on-click save!)))))
+```
+
+Names stand for multiples, so the same name can produce different
+horizontal and vertical distances. The generic `spacing` uses the common
+unit. Axis units override it independently. The example keeps the base
+type size while tightening the layout. Without `type-scale`, text follows
+half the density change. Use `(type-style 'heading edit-theme)` to look
+up a role outside the scope. Widget labels use `label`. Text content,
+values and placeholders use `body`. Other role names are application-defined.
+Use ordinary part styles for individual exceptions.
+
+For a nonlinear policy, pass `(spacing-function (lambda (n) (* 4 n)))`
+to `theme`. It replaces unit multiplication on both axes and receives
+the numeric multiple before density and rounding. Zero stays zero.
+Use `(height-function (lambda (h) (* 8 (ceiling (/ h 8)))))` to round
+computed control heights up to multiples of eight. The height function
+runs before minimum size and baseline-grid alignment. Keep these procedures
+pure. They can run for many widgets on every rebuild.
+
+`widget-density` defaults to `#f` to inherit the theme. Bind it to a
+preset or a positive number for a subtree. An explicit widget size
+takes precedence, followed by individual style overrides. Components
+capture their settings when built. Wrap already constructed children
+in the density scope at construction time.
+
+```scheme
+(parameterize ((widget-density 'compact))
+  (row (gap (spacing 2)) (align 'center)
+    (button (@ (key 'back) (label "Back") (on-click back!)))
+    (button (@ (key 'save) (size 'normal) (label "Save") (on-click save!)))))
+```
+
+Set `(style (part 'face (padding 0 8)))` on a button to adjust its inset
+without moving the focus frame. For an action button use `(style (padding 0 8))`.
+Check fixed-width groups against the longest label at the chosen size.
+Text fields, numeric fields, toggles, checkboxes and dropdowns share
+the single-line height. Type scales at half the rate of density changes.
+Multiline fields add the scaled type size plus 8 pixels per extra row.
+Single-line height rounds to an even pixel count before enforcing a
+minimum of 26 and room for the text and indicator. Focus frames,
+hairlines and caret strokes keep fixed logical thicknesses.
+Numeric steppers keep narrow internal insets for the editable value.
+Centered widget labels split extra line height above and below the font
+and move with the widget. To align a label with nearby prose instead,
+use `(style (part 'label (text-baseline 'document)))`.
+
 ## Customize a widget
 
 Style a button directly with ordinary layout declarations.
@@ -441,7 +540,7 @@ for composition and input routing.
 - `action-button`, `icon-button`, `split-button` and `button-group`
   use text labels or icons. With an `icon` property, `icon-button` keeps
   `label` as its logical name. Use `action-button` to display both. Parameterize `widget-density` with
-  `compact`, `normal` or `large` for action buttons. Construct widgets
+  `compact`, `normal` or `large` to [choose a density](#choose-a-density). Construct widgets
   under `(widget-enabled? #f)` to disable interaction. Wrap a field in
   `autofocus` to start typing on entry.
 - `search-field` and `combo-box` bind strings. Add `(autofocus #t)` to

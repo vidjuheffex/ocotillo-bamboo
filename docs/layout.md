@@ -467,7 +467,7 @@ unwrapped runs.
 
 ## Typefaces and spacing
 
-`font-file`, `font-size`, `font-weight`, `letter-spacing` and `color`
+`font-file`, `font-size`, `font-weight`, `letter-spacing`, `line-height`, `baseline-grid`, `text-baseline` and `color`
 inherit through the layout tree. Use a local font filename or `#f` for
 the bundled face. Each mount caches the faces it loads. Text measurement
 and painting use the same face. A custom three-argument measurer can read
@@ -480,10 +480,28 @@ Bold adds a second impression to that face. For a dedicated custom bold
 file, set its weight to 400 to avoid extra emphasis.
 
 Letter spacing is a nonnegative distance in logical pixels.
-Zero preserves Panda's shaping and word wrapping. Positive spacing paints
+Zero preserves Panda's shaping and uses native wrapping by default. Positive spacing paints
 individual grapheme clusters and can wrap between them. Reserve it for
 short display labels. Keep zero spacing for connected scripts and body text.
 The renderer snaps baselines and origins to framebuffer pixels after scaling.
+
+Use `(line-height 20)` for a fixed line advance and `(baseline-grid 4)`
+to align text baselines to multiples of four logical pixels. Line boxes
+round up to whole grid steps. For example, a 21-pixel line on an 8-pixel
+grid advances by 24. Choose enough height for the face's ascenders and
+descenders. A grid aligns text without moving the widget's hit rectangle.
+For these custom line boxes, untracked text wraps at spaces and explicit
+newlines while each line retains shaping. Long unbroken words can exceed
+the available width. See [theme typography](widgets.md#independent-axes-and-named-spacing)
+to apply the settings across widgets.
+
+Document text follows the baseline grid by default. Use
+`(text-baseline 'center)` for a label in a vertically centered row.
+Its line box keeps the grid height, while its natural font height sits
+in the middle of that box. The baseline moves with the row, even when
+the row sits between grid lines. This keeps the baseline stable when
+the label changes from a word with descenders to one without them.
+Use `(text-baseline 'document)` to restore grid alignment.
 
 ## Mount and update
 

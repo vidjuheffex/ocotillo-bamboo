@@ -75,7 +75,7 @@
         (if (and ctx (eq? kind (car ctx))) (cdr ctx) '())))
     (define (component-style kind name . states)
       (let ((palette (widget-theme)) (rules (component-rules kind)))
-        (and (or (pair? rules) (assq 'rules palette) (assq 'corner-radius palette))
+        (and (or (pair? rules) (assq 'rhythm palette) (assq 'type-roles palette) (assq 'rules palette) (assq 'corner-radius palette))
              (apply widget-resolved-style palette kind name states rules))))
     (define (child-rules kind name)
       (apply widget-child-rules (widget-theme) kind name (component-rules kind)))
@@ -90,9 +90,12 @@
     (define widget-focus c:control-focus)
     (define widget-hover c:control-hover)
     (define focus-widget! c:focus-control!)
+    (define (density-rules rules)
+      (if (not (widget-density)) rules
+          (cons (widget-size (widget-density)) rules)))
     (define (styled-widget constructor args)
       (let ((palette (widget-theme))
-            (rules (filter style-rule? args))
+            (rules (density-rules (filter style-rule? args)))
             (item (apply constructor (filter (lambda (x) (not (style-rule? x))) args))))
         (flow-slot
           (widget item (lambda (group c) (apply control-view group c palette rules))

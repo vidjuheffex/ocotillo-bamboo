@@ -53,7 +53,7 @@
 ;; Compute size and local rectangles with the same baseline as Panda's
 ;; renderer. The natural width of a text run is measured without word wrap.
 (define (compose-lines obj w measure-text)
-  (define default-height (* 6/5 (property obj 'font-size 16)))
+  (define default-height (line-advance obj (* 6/5 (property obj 'font-size 16))))
   (define gap (property obj 'gap 0))
   (define x 0)
   (define y 0)

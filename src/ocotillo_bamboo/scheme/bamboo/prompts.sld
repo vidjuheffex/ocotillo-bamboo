@@ -59,14 +59,16 @@
     ;;> Render a specific binding without consulting the active device.
     ;;> Like action-prompt, an absent binding produces no flow.
     (define (binding-prompt b caption . palette)
-      (define theme (if (pair? palette) (car palette) night-theme))
+      (define theme (if (pair? palette) (car palette) (widget-theme)))
+      (define font (caddr (widget-metrics theme '())))
+      (define inset (horizontal-spacing 3/2 theme))
       (define (t role) (theme-color theme role))
       (define (resolve name) (widget-resolved-style theme 'binding-prompt name '()))
       (and b
-        (row (align 'center) (gap 6) (height 26) (resolve 'root)
+        (row (align 'center) (gap inset) (height (max 26 (+ font 12))) (resolve 'root)
           (if (and (eq? (car b) 'gamepad-button) (memq (cadr b) '(north south east west)))
               (face-button (cadr b) (t 'accent) (t 'hover))
-              (row (height 23) (min-width 23) (padding 0 6) (align 'center) (justify 'center)
+              (row (height (+ font 9)) (min-width (+ font 9)) (padding 0 inset) (align 'center) (justify 'center)
                    (background (t 'well)) (radius 5) (resolve 'keycap)
-                (text (binding-label b) (font-size 13) (color (t 'accent)) (resolve 'key-label))))
-          (text caption (font-size 14) (color (t 'ink)) (resolve 'label)))))))
+                (text (binding-label b) (text-baseline 'center) (font-size (max 1 (- font 1))) (color (t 'accent)) (resolve 'key-label))))
+          (text caption (text-baseline 'center) (font-size font) (color (t 'ink)) (resolve 'label)))))))

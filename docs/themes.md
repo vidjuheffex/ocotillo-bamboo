@@ -56,8 +56,8 @@ blue and red illustrate how to change the two colors independently.
   (theme night-theme
     (corner-radius 0)
     (theme-token 'accent "#ffbe66")
-    (widget-defaults 'button (height 36) (font-size 14))
-    (widget-size-defaults 'button 'small (height 28))
+    (theme-token 'density 'normal)
+    (widget-size-defaults 'button 'compact (part 'face (padding 0 8)))
     (widget-variant 'button 'primary
       (background "#003f8c") (color "#ffffff")
       (when-state 'hover (background "#175cae")))
@@ -70,10 +70,13 @@ blue and red illustrate how to change the two colors independently.
     (with-widget-style 'button ((padding 3))
       (row (gap 8)
         (button (@ (key 'save) (label "Save") (on-click save!) (variant 'primary)))
-        (button (@ (key 'cancel) (label "Cancel") (on-click cancel!) (size 'small)))))))
+        (button (@ (key 'cancel) (label "Cancel") (on-click cancel!) (size 'compact)))))))
 ```
 
 Construct widgets inside the scope. Each captures its palette at construction.
+The [density table](widgets.md#choose-a-density) gives built-in sizes.
+Here the scoped padding adjusts the outer focus frame. The compact
+button's face keeps eight pixels between the label and each side.
 `with-theme` binds `widget-theme` dynamically. Start with `night-theme`,
 `paper-theme`, or a [custom palette](controls.md). Read a token with
 `(theme-color studio 'accent)`. Use the same accessor for application

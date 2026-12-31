@@ -1,4 +1,4 @@
-(import (scheme base) (scheme process-context) (srfi 64)
+(import (scheme base) (scheme cxr) (scheme process-context) (srfi 64)
         (bamboo prompts) (bamboo layout) (bamboo theme) (bamboo widgets)
         (prefix (bamboo interaction) i:))
 (test-begin "widget themes")
@@ -43,6 +43,85 @@
 (define buttons (i:make-controls (list ok) (lambda () #f)))
 (define styled (control-view buttons ok palette (variant 'danger)))
 (define (first-child n) (car (flow-children n)))
+(define (button-metrics node)
+  (let ((face (first-child node)))
+    (list (property node 'height) (property face 'padding)
+          (property (first-child (first-child face)) 'font-size))))
+(define roomy (theme night-theme (spacing-unit 6) (base-font-size 18)))
+(define studio
+  (theme night-theme (spacing-x 6) (spacing-y 3) (spacing-name 'panel 3)
+         (baseline-grid 4) (line-height 20)
+         (typography 'heading (font-size 22) (font-weight 700) (line-height 28))
+         (typography 'label (font-weight 600))))
+(test-equal "axis multiples and named spaces" '(18 9 12)
+  (with-theme studio (list (horizontal-spacing 'panel) (vertical-spacing 'panel) (spacing 'panel))))
+(test-equal "inspector uses both axes" '(9 18 9 18)
+  (with-theme studio (property (property-inspector (@ (key 'studio))) 'padding)))
+(test-equal "semantic type overrides inherited leading" 28
+  (with-theme studio (property (text "Heading" (type-style 'heading)) 'line-height)))
+(test-equal "widget label typography" 600
+  (property (first-child (first-child (first-child (control-view buttons ok studio)))) 'font-weight))
+(test-equal "density can leave the base type alone" 14
+  (caddr (widget-metrics (theme night-theme (density-scale .8) (type-scale 1)) '())))
+(test-equal "custom spacing" 13 (spacing 3 (theme night-theme (spacing-function (lambda (n) (+ 1 (* 4 n)))))))
+(test-equal "custom height" 40 (car (widget-metrics (theme night-theme (height-function (lambda (h) (+ h 4)))) '())))
+(test-equal "computed heights round up to the grid" 40
+  (car (widget-metrics (theme night-theme (baseline-grid 8)) '())))
+(test-equal "explicit height stays literal" 37 (property (control-view buttons ok studio (height 37)) 'height))
+(test-error (spacing 'unknown))
+(test-error (spacing-x -1))
+(test-error (spacing-function 4))
+(test-error (height-function #f))
+(test-error (spacing 1 (theme studio (spacing-function (lambda (n) -1)))))
+(test-equal "default unit" 8 (spacing 2))
+(test-equal "fractional unit" 3 (spacing 1/2 roomy))
+(test-equal "nested theme keeps spacing" 12
+  (with-theme (theme roomy (corner-radius 2)) (spacing 2)))
+(test-equal "custom scale affects spacing" 6
+  (with-theme (theme night-theme (density-scale 0.75)) (spacing 2)))
+(test-equal "zero space" 0 (spacing 0))
+(test-error (spacing -1))
+(test-error (spacing-unit 0))
+(test-error (base-font-size -2))
+(test-error (density-scale +inf.0))
+(test-error (density-scale +nan.0))
+(test-equal "roomy toolbar gap" 9
+  (with-theme roomy (property (toolbar (@ (key 'tools))) 'gap)))
+(test-equal "literal gap overrides shared spacing" 7
+  (with-theme roomy (property (toolbar (@ (key 'tools) (style (gap 7)))) 'gap)))
+(test-equal "custom base type and inset" '(52 (0 21 0 21) 18)
+  (button-metrics (control-view buttons ok roomy)))
+(test-equal "touch target" 50
+  (property (control-view buttons ok night-theme (widget-size 'touch)) 'height))
+(test-equal "comfortable is the large preset"
+  (button-metrics (control-view buttons ok roomy (widget-size 'large)))
+  (button-metrics (control-view buttons ok roomy (widget-size 'comfortable))))
+(test-equal "size selects the matching theme layer as well as the scale" 30
+  (property (control-view buttons ok
+    (theme night-theme (theme-token 'density 'compact)
+           (widget-size-defaults 'button 'compact (height 30)))) 'height))
+(test-equal "a normal scope resets inherited density" 8
+  (with-theme (theme night-theme (density-scale 1.5))
+    (parameterize ((widget-density 'normal)) (spacing 2))))
+(test-equal "custom scale on a composite" 12
+  (property (toolbar (@ (key 'tools) (size 2))) 'gap))
+(test-equal "explicit size in a named theme keeps theme type" 18
+  (caddr (widget-metrics roomy (list (widget-size 'studio)))))
+(test-error (parameterize ((widget-density 'invalid)) (spacing 1)))
+(test-error (theme-token 'density 0))
+(test-error (widget-size -1))
+(test-assert "a tight theme still has room for the checkbox"
+  (>= (car (widget-metrics (theme night-theme (density-scale 0.25)) '())) 26))
+(test-equal "default label has breathing room inside the face"
+  '(36 (0 14 0 14) 14) (button-metrics (control-view buttons ok night-theme)))
+(test-equal "compact theme" '(28 (0 10 0 10) 13)
+  (button-metrics (control-view buttons ok (theme night-theme (theme-token 'density 'compact)))))
+(test-equal "instance size beats theme density" '(44 (0 18 0 18) 16)
+  (button-metrics (control-view buttons ok (theme night-theme (theme-token 'density 'compact))
+                   (widget-size 'large))))
+(test-equal "part and root styles win" '(40 (0 6 0 6) 17)
+  (button-metrics (control-view buttons ok night-theme (height 40)
+                   (part 'face (padding 0 6)) (part 'label (font-size 17)))))
 (test-equal "buttons default to Medium" 500 (property (first-child styled) 'font-weight))
 (test-equal "blue" (property (first-child styled) 'background))
 (test-equal "red" (property (first-child (first-child (first-child styled))) 'color))

@@ -6,7 +6,7 @@
           width height min-width min-height max-width max-height fill percent
           gap padding align justify align-self tracks row-tracks minmax auto-tracks radius start-angle offset
           responsive aspect-ratio paragraph span strong inline-image
-          background color font-size font-file font-weight letter-spacing current-text-run measure-text-run key texture clip scroll-offset
+          background color font-size line-height baseline-grid text-baseline font-file font-weight letter-spacing current-text-run measure-text-run key texture clip scroll-offset
           scroll-view scroll-position scrollbar scroll-direction virtual-grid
           item-height item-version overscan grid-next-index hit-path scroll-within-layout
           opacity gradient border shadow nine-slice transition-color
@@ -17,6 +17,7 @@
   (import (scheme base) (scheme cxr) (scheme inexact) (bamboo motion)
           (only (scheme hash-table) make-hash-table hash-table-set! hash-table-ref/default hash-table-clear!)
           (only (srfi 115) regexp-extract)
+          (only (srfi 152) string-split)
           (only (srfi 1) fold filter iota append-map take drop delete-duplicates list-index every))
   (begin
     (define-record-type <flow>
@@ -61,7 +62,11 @@
     (define (shared-element source id timing)
       (unless id (error "expected a source key"))
       (prop 'shared-element (list (motion-profile timing) source id)))
-    (declarations positive font-size aspect-ratio)
+    (declarations positive font-size line-height baseline-grid aspect-ratio)
+    ;;> Center the font's natural line box or follow the document baseline grid.
+    (define (text-baseline mode)
+      (unless (memq mode '(center document)) (error "expected center or document" mode))
+      (prop 'text-baseline mode))
     (declarations distance letter-spacing)
     (define (font-weight weight)
       (unless (memv weight '(normal bold 400 500 600 700))
@@ -69,10 +74,47 @@
       (prop 'font-weight weight))
     ;; Keep the three-argument metrics contract for application measurers.
     (define current-text-run (make-parameter #f))
+    (define (line-advance obj fallback)
+      (let ((h (property obj 'line-height fallback)) (grid (property obj 'baseline-grid)))
+        (if grid (* grid (ceiling (/ h grid))) h)))
     (define (measure-text-run obj measure value size w . emit)
       (define spacing (property obj 'letter-spacing 0))
+      (define leading (or (property obj 'line-height) (property obj 'baseline-grid)))
+      ;; The row centers the entire block. Split extra leading evenly
+      ;; within each line, measuring once in the current face and weight.
+      (define (leading-offset advance)
+        (if (and (pair? emit) leading (eq? (property obj 'text-baseline) 'center))
+            (/ (- advance (cadr (measure "M" size 0))) 2)
+            0))
+      ;; Keep shaping intact within each line. For custom leading, measure
+      ;; and render exactly the same runs, including empty line advances.
+      (define (lines)
+        (define advance (line-advance obj (* 6/5 size)))
+        (define offset (leading-offset advance))
+        (define count 0)
+        (define widest 0)
+        (define (finish! str width)
+          (when (and (pair? emit) (positive? width))
+            ((car emit) count str 0 (+ offset (* count advance)) width advance))
+          (set! widest (max widest width))
+          (set! count (+ count 1)))
+        (define (wrap! str)
+          (let ((width (car (measure str size 0))))
+            (if (or (<= w 0) (<= width (+ w .001)))
+                (finish! str width)
+                (let loop ((words (string-split str " ")) (line #f) (used 0))
+                  (if (null? words) (finish! line used)
+                      (let* ((word (car words))
+                             (next (if line (string-append line " " word) word))
+                             (length (car (measure next size 0))))
+                        (if (and line (> length (+ w .001)))
+                            (begin (finish! line used) (loop words #f 0))
+                            (loop (cdr words) next length))))))))
+        (for-each wrap! (string-split value "\n"))
+        (list widest (* (max 1 count) advance)))
       (define (tracked)
-        (let ((line (cadr (measure "M" size 0))))
+        (let* ((line (line-advance obj (cadr (measure "M" size 0))))
+               (offset (leading-offset line)))
           (let loop ((parts (regexp-extract 'grapheme value)) (x 0) (y 0) (widest 0) (i 0))
             (cond
               ((null? parts) (list (max widest x) (+ y line)))
@@ -87,10 +129,12 @@
                        (wrap? (and (> w 0) (> x 0) (> (+ left advance) (+ w .001))))
                        (dx (if wrap? 0 left)) (dy (if wrap? (+ y line) y)))
                   (when (and (pair? emit) (not (string=? ch " ")))
-                    ((car emit) i ch dx dy advance line))
+                    ((car emit) i ch dx (+ dy offset) advance line))
                   (loop (cdr parts) (+ dx advance) dy (max widest x) (+ 1 i))))))))
       (parameterize ((current-text-run obj))
-        (if (zero? spacing) (measure value size w) (tracked))))
+        (cond ((not (zero? spacing)) (tracked))
+              (leading (lines))
+              (else (measure value size w)))))
     (define (identity x) x)
     (declarations identity font-file color background texture key clip)
     (define (alignment value)
@@ -173,7 +217,7 @@
     ;; flow may appear under different parents in the same presentation.
     (define (type-style obj)
       (let ((props (properties obj)))
-        (let loop ((names '(letter-spacing font-file font-weight color font-size)) (out '()))
+        (let loop ((names '(text-baseline line-height baseline-grid letter-spacing font-file font-weight color font-size)) (out '()))
           (if (null? names) out
               (let ((p (assq (car names) props)))
                 (loop (cdr names) (if p (cons p out) out)))))))

@@ -48,7 +48,12 @@
                             (memq k '(enabled variant size)))
                   (error "unknown widget property" kind k))))
             (property-entries props))
-  (parameterize ((widget-enabled? (and (widget-enabled?) (property-ref props 'enabled #t))))
+  ;; Composite spacing and the children it builds use the same density.
+  (parameterize ((widget-enabled? (and (widget-enabled?) (property-ref props 'enabled #t)))
+                 (widget-density
+                   (let ((size (property-ref props 'size #f)))
+                     (if (or (number? size) (memq size '(compact normal comfortable large touch)))
+                         size (widget-density)))))
     (if data?
         (let ((version (property-ref props 'item-version (data-item-version))))
           (unless (or (not version) (procedure? version)) (error "invalid item-version" version))
