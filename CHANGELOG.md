@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.11.0 - 2026-12-31
+
 ### Migration
 
 - **Breaking**. Widget constructors take one `@` property block. Put
