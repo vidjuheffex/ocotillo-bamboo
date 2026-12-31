@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Keep the previous UI flow in `bamboo dev` when an intermediate edit
+  causes a builder exception. A corrected save retries the build.
+
 - Update development and browser runtime builds to Ocotillo Scheme 0.17.1.
   Rebuild browser runtime archives before using this release.
 

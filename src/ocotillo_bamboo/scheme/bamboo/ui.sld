@@ -5,6 +5,7 @@
           make-ui-mounter prepare-ui! discard-ui-content!
           ui-stats ui-changes ui-node ui-text-mode ui-text-method ui-text-metrics ui-motion? set-ui-motion!)
   (import (only (scheme char) string-ci=?) (only (bamboo private icons) icon-source?) (scheme base) (scheme cxr) (scheme inexact)
+          (only (scheme process-context) get-environment-variable) (only (scheme write) display)
           (only (scheme hash-table) make-hash-table hash-table-ref/default hash-table-set!
                 hash-table-size hash-table-contains? hash-table-clear! hash-table->alist)
           (only (srfi 1) filter find every) (only (srfi 69) hash) (only (reactive) watch)
@@ -797,6 +798,21 @@
              (stop-build #f) (stop-layout #f) (flow #f) (layout-dirty? #f)
              (probe (type "Measure")) (cache (pool-runs pool)) (fixed (pool-labels pool))
              (measured 0) (arranged 0) (last-w 0) (last-h 0))
+        (define dev? (equal? (get-environment-variable "BAMBOO_DEV") "1"))
+        (define last-error #f)
+        ;; A library can load successfully but break its caller. Keep the last
+        ;; flow until the next invalidation. Startup and normal runs fail fast.
+        (define (rebuild! w h)
+          (if (and dev? flow)
+              (guard (e (else
+                          (let ((message (str e)))
+                            (unless (equal? last-error message)
+                              (set! last-error message)
+                              (display (string-append "Bamboo dev: keeping previous UI. " message "\n")
+                                       (current-error-port))))))
+                (set! flow (build w h))
+                (set! last-error #f))
+              (set! flow (build w h))))
         (define faces (pool-faces pool))
         (define pot? (not (pool-shader pool)))
         (define probe-font #f)
@@ -872,7 +888,7 @@
           (when stop-layout (stop-layout) (set! stop-layout #f))
           (when rebuild-flow?
             (when stop-build (stop-build) (set! stop-build #f))
-            (set! stop-build (track! (lambda () (set! flow (build w h)))
+            (set! stop-build (track! (lambda () (rebuild! w h))
                                      (lambda () (invalidate-ui! ui)))))
           (select-font! (font-key flow))
           (let ((result #f))

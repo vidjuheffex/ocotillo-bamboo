@@ -33,6 +33,12 @@ Restart for changes to the entry file or unwatched libraries. Normal runs
 return `#f` from this helper and start no watches. Neither command opens
 a REPL listener.
 
+If a saved library loads but its UI builder throws during a rebuild,
+`bamboo dev` reports the problem and reuses the previous flow. Save a
+correction to retry. Changing the host's call signature requires a restart.
+This safeguard covers builder exceptions after the first build. It cannot
+undo side effects or recover failures in input callbacks, layout or painting.
+
 ## Interactive console
 
 Run `make repl` from the checkout. On Windows or any desktop without
