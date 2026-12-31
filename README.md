@@ -86,8 +86,9 @@ See the [browser demos](#browser-demos) for the WebGL example and browser contro
 ```
 
 Run a Scheme file from the checkout with `uv run --locked --group native ocotillo file.scm`.
-The demos and CI use pinned Panda3D 1.11 development wheels, with Retina
-enabled on macOS. For a project using PyPI, `uv add 'ocotillo-bamboo[desktop]'`
+For the same Panda3D 1.11 builds as the demos and CI, including macOS
+Retina, configure the [native extra and wheel list](docs/development.md#desktop-panda-builds).
+For a project using only PyPI, `uv add 'ocotillo-bamboo[desktop]'`
 installs the supported stable Panda3D 1.10.16 release.
 `make check` runs the tests, strict documentation build and installed
 wheel checks. See [Testing and releases](docs/development.md) for details.

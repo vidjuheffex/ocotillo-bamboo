@@ -5,6 +5,7 @@ version=$(uv version --short)
 # Resolve Python before leaving the checkout, where requires-python applies.
 project_python=$(uv python find --show-version)
 wheel="$PWD/dist/ocotillo_bamboo-$version-py3-none-any.whl"
+native_links="$PWD/docs/assets/panda3d.html"
 test -f "dist/ocotillo_bamboo-$version.tar.gz"
 test -f "$wheel"
 node tools/check-browser-distribution.mjs "dist/ocotillo_bamboo-$version.tar.gz"
@@ -31,6 +32,8 @@ node --unhandled-rejections=strict --test test_browser_driver.mjs test_browser_p
 # Check the bare package first. The other suites require native Panda3D.
 uv run --isolated --with "$wheel" ocotillo test_import.scm "$project_python"
 uv run --isolated --with "$wheel" bamboo --help
+# Resolve the native extra outside the checkout, without its dependency groups.
+uv run --isolated --find-links "$native_links" --with "ocotillo-bamboo[native] @ $wheel" ocotillo test_engine_version.scm
 for suite in test_*.scm; do
     if test "$suite" = test_engine_version.scm; then
         uv run --isolated --with "ocotillo-bamboo[desktop] @ $wheel" ocotillo "$suite" --published

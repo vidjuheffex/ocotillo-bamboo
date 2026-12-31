@@ -319,10 +319,23 @@ reached. No network retry was attempted. The Make run's uv invocation recreated
 
 ## Desktop Panda builds
 
-The checkout and CI use the `native` development group. The published
-`ocotillo-bamboo[desktop]` extra installs Panda3D 1.10.16 from PyPI.
-Use one at a time. The group and extra conflict because they install
-different versions of the same engine.
+For Panda3D 1.11 and automatic Retina scaling on macOS, configure uv
+once in the consuming project's `pyproject.toml`. The installer needs
+the [wheel list](assets/panda3d.html) because these builds are hosted
+outside PyPI. Bamboo selects the engine version for each platform.
+
+```toml
+[tool.uv]
+find-links = ["https://vidjuheffex.github.io/ocotillo-bamboo/assets/panda3d.html"]
+```
+
+Then run `uv add 'ocotillo-bamboo[native]'` and commit the lockfile.
+For a sibling editable checkout, use
+`find-links = ["../ocotillo-bamboo/docs/assets/panda3d.html"]` instead
+and run `uv add --editable '../ocotillo-bamboo[native]'`.
+The checkout's `native` group uses this same extra. For stable Panda3D
+1.10.16 from PyPI alone, choose `ocotillo-bamboo[desktop]` instead.
+Select only one extra per environment.
 
 | Target | Panda3D development wheel | Revision |
 | --- | --- | --- |
@@ -339,8 +352,9 @@ library. Development builds also check the Git revision.
 For an upgrade, find the matching filenames in the
 [official archive](https://archive.panda3d.org/simple/panda3d/).
 Download each selected artifact over HTTPS, verify the filename and
-wheel metadata, and compute its SHA-256. Update the URLs and digests in
-`pyproject.toml`, refresh the expected revisions in the test and run
+wheel metadata, and compute its SHA-256. Append the URLs and digests to
+`docs/assets/panda3d.html` so older releases still resolve. Update the
+`native` versions in `pyproject.toml`, refresh the expected revisions in the test and run
 `uv lock` and `make check`. The archive advertises MD5. The SHA-256
 pins record the bytes we downloaded and keep subsequent installs
 reproducible. They do not establish an independent source attestation.

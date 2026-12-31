@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Add the `native` extra and a SHA-256 wheel list for Panda3D 1.11.
+  Apps can use Bamboo's tested engine versions and get Retina on macOS.
+  The `desktop` extra still installs stable Panda3D from PyPI.
+
 - Center widget labels within their line boxes so added leading and
   the document baseline grid no longer push text toward a button edge.
 
