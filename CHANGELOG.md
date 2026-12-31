@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.8.0 - 2026-12-31
+
 - Build a standalone browser runtime with `make browser-runtime`. The offline
   example and runtime assembler now use Ocotillo 0.16.6 and urllib3 2.8.1.
 - Run Chromium probes with a temporary profile and mock Keychain. Verify
