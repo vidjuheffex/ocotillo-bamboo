@@ -10,7 +10,7 @@
         (ocotillo python)
         (only sys argv stdout) (only gc collect)
         (only cProfile Profile) (only pstats Stats) (only builtins bytes bytearray len)
-        (only operator setitem) (only importlib import-module) (bamboo repl)
+        (only operator setitem) (only importlib import-module) (bamboo repl) (bamboo development)
         (only panda3d.core Filename ClockObject
               Geom GeomNode GeomVertexArrayFormat GeomVertexData GeomVertexFormat GeomTriangles
               Mat4 Vec4 PTALVecBase4f Texture TransparencyAttrib ShaderAttrib
@@ -45,6 +45,7 @@
 ;; Keep these bindings visible to the live terminal.
 (define root #f)
 (define console #f)
+(define development #f)
 (define camera #f)
 (define win #f)
 (define gsg #f)
@@ -93,12 +94,16 @@
     (setup!)
     (report "Bamboo | seed 4242 |" (call-method gsg 'get-driver-renderer))
     (setup-light!)
-    (reload-shaders!)
+    (set! development (make-development-session app (globals)))
+    (set! console (development-repl development))
+    ;; The interactive watcher prepares all four programs now. Every
+    ;; shader-source read, including a nested include, joins the watch.
+    (if checking?
+        (reload-shaders!)
+        (watch-shader! development reload-shaders!))
     (survey!)
     (install! build!)
     (home)
     (bind-controls!)
-    ;; The checks use this same session without opening a terminal reader.
-    (set! console (make-repl app (globals)))
     (if checking? (compare!) (interact!)))
   (lambda () (close-application! app)))

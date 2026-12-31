@@ -10,6 +10,7 @@
         (scheme vector f32) (scheme vector u32)
         (ocotillo python) (only sys argv)
         (bamboo application) (bamboo diagnostics) (bamboo camera) (bamboo repl)
+        (bamboo development) (still style)
         (only panda3d.core Filename OrthographicLens loadPrcFileData)
         (bamboo) (bamboo mesh) (bamboo material) (bamboo texture) (bamboo shader))
 
@@ -31,10 +32,26 @@
 ;; This module owns root and assets. Passing its globals lets each command
 ;; reach the very same objects used by the renderer and the R key.
 (define console #f)
+(define development #f)
+(define (restyle!) (style-still! (application-host app) root))
 (define (start-console!)
-  (set! console (make-repl app (globals)))
+  (set! development (make-development-session app (globals)))
+  (set! console (development-repl development))
+  ;; Start at style. Follow imports in our still namespace, including
+  ;; (still background). Leave Bamboo and the application running.
+  (watch-library-tree! development '(still style)
+    (lambda (name) (eq? (car name) 'still)))
+  ;; The leaf palette is data. Its handler queues a resource refresh.
+  (watch-files! development '("demos/leaf-palettes.scm")
+    (lambda () (reload-resource! assets leaf)))
+  ;; Apply the current style once even if both Scheme files changed.
+  ;; A palette-only edit leaves a heading set from the REPL alone.
+  (on-reload! development
+    (lambda (files libraries)
+      (when (member '(still style) libraries) (restyle!))))
   (attach-repl-socket! console)
   (display "Local Bamboo REPL on port ") (display (repl-socket-port console)) (newline)
+  (display "In demos/, edit still_style.sld, still_background.sld or leaf-palettes.scm and save.") (newline)
   (display "Try (switch-season!), (call-method root 'set-h 25) or (resource-stats assets).")
   (newline)
   (display "Use (request-stop! app) to close the window.")
@@ -162,7 +179,7 @@
   (set! assets (make-resource-library app))
   (when (or window? check?) (prefetch! assets leaf))
   (set! root (scene-root (application-scene app)))
-  (call-method (application-host app) 'set-background-color 0.97 0.95 0.89)
+  (restyle!)
   (let ((lens (OrthographicLens)) (camera (application-camera app)))
     (call-method lens 'set-film-size 6.0 5.0)
     (call-method (attribute-ref (application-host app) 'camNode) 'set-lens lens)

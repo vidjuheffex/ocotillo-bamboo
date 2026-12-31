@@ -103,6 +103,10 @@ benchmark:
 benchmark-frame:
 	uv run --locked --group native ocotillo benchmarks/frame.scm $(ARGS)
 
+.PHONY: benchmark-watcher
+benchmark-watcher:
+	uv run --locked --group native ocotillo benchmarks/watcher.scm
+
 benchmark-terrain:
 	mkdir -p dist/terrain
 	uv run --locked --python 3.14 --group native --with platformdirs sh benchmarks/walk-west.sh

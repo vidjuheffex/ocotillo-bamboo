@@ -52,7 +52,8 @@ keyboard movement while keeping the terminal active. Resume with
 (quit)
 ```
 
-Edit GLSL under `dist/showcase/world/src/shaders`. Reload prepares all four
+Edit GLSL under `dist/showcase/world/src/shaders`. Saving a stage or
+included file triggers [hot reload](repl.md#hot-reload). Reload prepares all four
 programs before changing the scene. A compilation failure leaves the current
 programs bound. Use `(reload-shaders! "RIVERBED")` to select that terrain
 variant. The demo supplies zero former channels. Calling `(reload-shaders!)`

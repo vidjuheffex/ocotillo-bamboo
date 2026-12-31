@@ -37,6 +37,11 @@ West's Y-up host and an isolated worker. It preloads seed 4242 at
 mesh adapter and compares the five packed channels against local
 generation. It then retires the child and checks the persistent world.
 
+`benchmarks/walk-west-reload.scm` follows the imports of `(world game)`
+while excluding `(world state)`. It replaces the arm solver file in the
+temporary checkout and checks that one [reload batch](repl.md#coordinate-a-batch)
+reaches the game and retains the same state object.
+
 This is a desktop compatibility check. The game keeps its own continuous
 streaming policy. Test the actual walking route and browser package
 separately before updating the game's pins.

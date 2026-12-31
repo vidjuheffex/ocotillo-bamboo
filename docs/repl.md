@@ -133,34 +133,176 @@ For tests and tools, `(repl-eval! console source)` returns the actual
 value and propagates errors. An optional third argument supplies a
 filename for diagnostics. Raw evaluation bypasses the command history.
 
-## Reload a library
+## Hot reload
 
-Keep long-lived state, the application and subscription setup outside
-the file being edited. For example, a game library can define
-`step-world!` and import its world from a separate state library.
-Register a callback once in stable code. Have it call a procedure
-that looks up `step-world!` in the game module on each update.
+Run `make repl`, open `demos/still_style.sld` and change the heading
+from `0` to `35`. Save the file. The bowl turns without reopening the
+window. Change the color in `demos/still_background.sld` and save.
+The style imports that library, so the bowl picks up both edits.
+Try editing the colors in `demos/leaf-palettes.scm` next.
+All 21 leaves share the replacement mesh. **R** switches seasons.
+These watches stay active during `(set-paused! app #t)`.
+
+### Watch Scheme libraries
+
+Import `(bamboo development)`, `(bamboo repl)` and `(ocotillo python)`.
+Create the session in the application module after opening the application.
+It owns a REPL. Connect the terminal or socket to that same session if desired.
 
 ```scheme
-;; In the game library, export tick! and keep step-world! local.
-(define (tick! dt) (step-world! dt))
+(define dev (make-development-session app (globals)))
+(define console (development-repl dev))
+(attach-repl-terminal! console)
 
-;; In the application, install this once.
-(on-update! app tick!)
+;; Both libraries are already imported. The game imports math and state.
+(define stop-math! (watch-library! dev '(game math)))
+(define stop-game! (watch-library! dev '(game play)))
 
-;; In the terminal, after editing the game library.
-(repl-reload! console '(game logic))
+;; Install this callback once, in the stable application module.
+;; Each update looks up the current exported procedure.
+(on-update! app (lambda (dt) (tick! dt)))
 ```
 
-Pass the same library name you use in an import. Ocotillo resolves
-both `game/logic.sld` and `game_logic.sld`. The library must already be
-loaded and have Scheme source available. Reload runs its top-level forms
-again in memory, leaving the normal build cache alone. It can reset data
-defined in that file. Existing references to an old procedure stay bound to that
-procedure, which is why the example keeps the wrapper stable. Reload
-dependent libraries explicitly if they need fresh imports. Cancel old
-subscriptions before replacing them. Reload is manual and has no rollback
-if a top-level form fails.
+Watch the libraries you edit. Keep the application, subscriptions, world
+objects and record types in stable modules outside the watch list.
+If `(game play)` imports `(game math)`, editing math rebuilds math
+first, then play, once each. An unwatched state library stays loaded.
+Bamboo reads import declarations, including `only`, `except`, `rename`
+and `prefix`, and follows Scheme includes and active conditional declarations.
+It checks for cycles before compiling the batch. Imports created by macros
+are outside that declaration scan.
 
-The regression test in `tests/test_repl.scm` changes a live procedure,
-reloads its library twice and checks that the same world advances once.
+For static objects, supply an optional callback. It runs once after the
+entire Scheme batch succeeds, including when a watched dependency changed.
+Call the same procedure during setup to apply the initial style.
+
+```scheme
+(define (restyle!) (style-still! (application-host app) root))
+(restyle!)
+(watch-library! dev '(still style) restyle!)
+```
+
+### Follow a library tree
+
+For a larger game, register the scene library once. Choose which imports
+to follow with a predicate on Scheme library names. The root must already
+be loaded. Bamboo applies the predicate to its imports and recursively
+follows the selected branches.
+
+```scheme
+;; Keep persistent state, Bamboo and third-party libraries outside the tree.
+(define stop-world!
+  (watch-library-tree! dev '(world game)
+    (lambda (name)
+      (and (eq? (car name) 'world)
+           (not (equal? name '(world state)))))))
+
+;; Inspect the current graph in dependency order at the REPL.
+(development-libraries dev)
+```
+
+Use a stable predicate. Bamboo reads declarations on registration and
+revisits edited declarations on save. A new import joins the watch and
+loads before its consumers. A removed dependency drops out once no root
+reaches it. Roots may share libraries. Each library compiles once per
+batch. Calling `(stop-world!)` releases only that root's watches.
+
+If a file is missing or the new imports form a cycle, Bamboo keeps the
+last working graph and tracks the new inputs for repairs. Creating the
+missing file or fixing the cycle can retry the batch without another
+edit to the root. Excluding a library stops traversal down that branch.
+Changes to persistent state declarations generally require a restart.
+
+### Coordinate a batch
+
+Register one scene callback for work that several changes can trigger.
+It runs after the library refresh callbacks and the synchronous shader
+and file handlers. The first argument lists the distinct absolute paths
+edited on disk. The second lists the rebuilt libraries, dependencies
+first, including consumers whose own files did not change.
+
+```scheme
+(define stop-refresh!
+  (on-reload! dev
+    (lambda (files libraries)
+      ;; A mesh edit can rebuild both libraries. Run each action once.
+      (when (member '(world mesh) libraries) (restart-mesh-workers!))
+      (when (member '(world game) libraries) (apply-scene!)))))
+```
+
+The example assumes the game supplies both actions. Install the callback
+in the stable application module. Use `(stop-refresh!)` to detach it.
+An asset-only batch passes an empty library list. A check with no edits
+does nothing. While a watch has an error, Bamboo holds the notification
+and combines the affected paths and libraries with the successful repair.
+Successful handlers may already have run. A handler that queues work
+returns before that work finishes. Use its resource completion signal
+for actions that need the finished result.
+
+### Watch shaders and other files
+
+`watch-shader!` runs a zero-argument procedure immediately. It tracks files
+read through `(bamboo shader-source)`, including nested GLSL includes.
+Each successful build replaces the list of tracked files. A failed read
+keeps missing includes on the list so creating one can repair a build.
+
+```scheme
+;; Prepare every shader on the graphics context before binding any of them.
+(watch-shader! dev reload-shaders!)
+
+;; Ordinary file watches wait for the first edit.
+(watch-files! dev '("demos/leaf-palettes.scm")
+  (lambda () (reload-resource! assets leaf)))
+```
+
+The [riverbank demo](showcase.md) prepares its four shader programs together.
+The [resource library](resources.md) prepares the leaf data in a worker.
+A file watch calls its handler once per batch even if several paths changed.
+
+### Timing, errors and cleanup
+
+The first watch registers a scene-thread callback that runs even during
+pause. A scan starts every quarter second of frame time and checks up to
+32 paths per idle frame. Watches with the same path and timestamp, size
+and inode share a check. A pass over 366 files takes 12 frames. A save
+just behind the cursor waits for the next pass. At low frame rates,
+Bamboo finishes the current pass before starting another.
+
+As soon as it detects an edit, Bamboo checks all watches in the same frame
+to pick up related saves, including files already visited in this pass.
+The full check and callbacks run synchronously, so rebuilding a large
+library or preparing shaders can still stall a frame.
+Call `(reload-changed! dev)` for an immediate full check. It returns
+the library names rebuilt successfully, in order.
+
+`(development-error dev)` returns a diagnostic string or `#f`.
+Errors also go to the current Scheme error port. After a failed batch,
+save a correction to retry. An idle frame does not repeat an unchanged error.
+
+If compilation or a top-level initializer fails, Bamboo restores the
+previous Scheme bindings for the batch. **Side effects remain.** A reload
+cannot undo mutations of shared objects, files, native scene changes or
+new subscriptions. Keep top-level forms declarative. Refresh callbacks
+run after commit and handle their own side effects. Keep a stable wrapper
+around an exported procedure if a callback needs to see its new definition.
+
+Each watch returns a cancellation procedure. Call `(stop-math!)` to stop
+just that watch. Registering the same root twice raises an error. Removing
+the last watch stops polling. `(close-development-session! dev)` closes
+the watches and their REPL. Scene disposal does this automatically.
+
+### Manual reload
+
+A standalone REPL also supports `(repl-reload! console '(game play))` and
+`(repl-reload-libraries! console '((game math) (game play)))`. Supply names
+in dependency order. Manual calls bypass the watcher and its refresh callbacks.
+Use `(repl-library-path console '(game play))` to locate source without
+loading it. Its optional third argument receives each candidate path
+before a missing source error. Use `(repl-library-loaded? console '(game play))`
+to check whether the session has a live Scheme instance with source.
+
+The library must already be loaded with source available. Ocotillo resolves
+nested and flat filenames. Recompilation runs top-level forms again in
+the original module and leaves the normal build cache alone. A successful
+reload replaces that library's definitions, including interactive edits
+made directly in it. The application's own REPL definitions stay in place.

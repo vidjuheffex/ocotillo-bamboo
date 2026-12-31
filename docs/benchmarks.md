@@ -119,6 +119,26 @@ and in the right index, leaves the static frame untouched, and repaints
 field notes once per change of selection. These checks are independent
 of the machine's speed.
 
+## Hot reload watcher
+
+Run `make benchmark-watcher` with Walk West checked out at `../walk-west`,
+or set `WALK_WEST` to the checkout directory. The benchmark watches Scheme
+sources and shader files under `src` without importing or editing the game.
+Leave those files unchanged during the run.
+
+After warming the file cache, the benchmark advances a paused offscreen
+application at a simulated 60 Hz. It records the slowest of 60 frames in
+each of 101 simulated seconds so quiet frames cannot hide a periodic
+stall. It also times one immediate `reload-changed!` after each second.
+The report shows the median and 95th percentile for both measurements.
+These are wall times, including scheduling delays. They exclude rendering,
+compilation and reload handlers.
+
+For 366 paths, a full poll used to check all 366 in one frame. The idle
+watcher now checks 32 per frame for 11 frames and 14 on the twelfth.
+The [hot reload guide](repl.md#timing-errors-and-cleanup) explains how
+Bamboo handles actual saves.
+
 ## Packed meshes
 
 The mesh benchmarks compare two uploads of the same prepared input.

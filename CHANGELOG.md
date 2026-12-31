@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Add `(bamboo development)` for automatic Scheme, shader and data reload.
+  Rebuild watched consumers after their dependencies and restore previous
+  Scheme bindings when a batch fails. Edit `demos/still_style.sld` in
+  `make repl` or save a riverbank shader in `make showcase`.
+- Follow selected imports with `watch-library-tree!`, inspect the current
+  graph with `development-libraries` and coordinate scene updates once per
+  batch with `on-reload!`. The still life demo follows its background library.
+- Spread idle hot reload scans across frames, checking up to 32 paths per
+  frame. Share checks for common inputs and reload related edits together.
 - Add `(bamboo repl)` for live Scheme commands, in-place library reload,
   session history and custom console input. Desktop terminal and authenticated
   loopback readers share the scene thread's command queue. Run `make repl`

@@ -1,8 +1,13 @@
 (define-library (bamboo shader-source)
-  (export shader-source)
+  (export shader-source with-shader-source-observer)
   (import (scheme base) (ocotillo python) (only pathlib Path)
           (rename (only re compile) (compile pattern)))
   (begin
+    ;; Report reads before opening files so a watcher can also notice
+    ;; the creation of a missing include. Generated sources have no path.
+    (define observer (make-parameter #f))
+    (define (with-shader-source-observer observe thunk)
+      (parameterize ((observer observe)) (thunk)))
     ;; Match comments first so examples inside them stay verbatim.
     (define directive
       (pattern "(?m)/\\*[\\s\\S]*?\\*/|//[^\\n]*|^[ \\t]*#[ \\t]*include[ \\t]*\"([^\"\\r\\n]+)\""))
@@ -29,7 +34,10 @@
                 (let ((target (call-method match 'group 1)))
                   (if (none? target) (call-method match 'group 0)
                       (expand (attribute-ref path 'parent) target (cons key stack)))))
-              (if generator (str ((cdr generator))) (call-method path 'read-text))))))
+              (if generator (str ((cdr generator)))
+                  (begin
+                    (when (observer) ((observer) (str path)))
+                    (call-method path 'read-text)))))))
       (let ((source (expand root entry '())))
         (if (null? flags) source
             (let ((version (call-method version-line 'match source)))

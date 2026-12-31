@@ -5,7 +5,7 @@
         (bamboo controls) (bamboo control-style) (bamboo control-input) (bamboo overlays) (bamboo navigation)
         (bamboo bindings) (bamboo actions) (bamboo action-input) (bamboo prompts) (bamboo keyboard)
         (bamboo collision) (bamboo audio) (bamboo pointer) (bamboo profile) (bamboo diagnostics)
-        (bamboo transitions) (bamboo resources) (bamboo repl)
+        (bamboo transitions) (bamboo resources) (bamboo repl) (bamboo development)
         (only (bamboo repl-client) repl-sessions repl-request))
 
 (test-begin "bamboo import")

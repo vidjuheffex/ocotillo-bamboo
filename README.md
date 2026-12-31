@@ -39,7 +39,7 @@ with background preparation and a cancellable loading screen.
 | `make settings` | [Settings](demos/settings.scm) | Adjust volume, change themes and rebind the **P** sound preview shortcut. |
 | `make typography` | [Typography](demos/typography.scm) | Compare four text renderers. **Space** swaps the top rows, **T** changes contrast and **F** shifts text by half a pixel. |
 | `make window` | [Bamboo still life](demos/bamboo.scm) | Press **R** to [reload the shared leaf mesh](docs/resources.md) and switch seasons. **F8** cycles through diagnostics. |
-| `make repl` | [Live Scheme REPL](docs/repl.md) | Type `(switch-season!)` in the launching terminal or run `uv run --no-sync bamboo repl` in a second terminal. |
+| `make repl` | [Live Scheme REPL](docs/repl.md) | [Edit and save](docs/repl.md#hot-reload) `demos/still_style.sld` to turn the bowl. Type `(switch-season!)` or connect with `uv run --no-sync bamboo repl`. |
 | `make demo` | [Software render](demos/bamboo.scm) | Save the still life to `dist/bamboo.png` without opening a window. |
 | `make glaze` | [Glazed bowl](demos/glaze.scm) | Render the patterned bowl to `dist/glaze.png` with OpenGL. |
 | `make showcase` | [Riverbank](demos/showcase.scm) | Orbit with **A/D**, zoom with **W/S** and enter `(help)` in the terminal REPL. |

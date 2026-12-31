@@ -1,20 +1,21 @@
 ;;> Trusted development commands in an open application's live module.
 (define-library (bamboo repl)
   (export make-repl close-repl! repl-eval! repl-submit! repl-reload!
+          repl-library-path repl-library-loaded? repl-reload-libraries!
           repl-output repl-error repl-history attach-repl-input! attach-repl-terminal!
           attach-repl-socket! repl-socket-port)
   (import (scheme base) (scheme write) (scheme case-lambda)
           (only (srfi 1) take filter) (ocotillo python)
           (only threading get-ident Thread Event) (only queue SimpleQueue)
           (srfi 177) (bamboo repl-wire)
-          (only importlib import-module) (only operator getitem)
-          (only sys stdin platform modules) (only os isatty)
+          (only importlib import-module) (only operator getitem setitem contains)
+          (only sys stdin platform modules exception) (only os isatty)
           (rename (only os read) (read read-bytes))
-          (only builtins bytearray len getattr vars bytes)
+          (only builtins bytearray len getattr vars bytes tuple)
           (only ocotillo.names demunge)
           (only ocotillo.libraries find REGISTRY)
           (only ocotillo.lang.expand import-spec)
-          (only ocotillo.lang.module Compiler compile-library)
+          (only ocotillo.lang.module Compiler compile-library publish)
           (rename (only ocotillo.lang.cps_modules evaluate) (evaluate evaluate-in-module))
           (only (bamboo application) application-scene on-frame-sync!)
           (only (bamboo scene) on-dispose!))
@@ -68,9 +69,7 @@
 
     ;; Resolve the declared name in the caller's registry. A path's stem
     ;; need not match the loaded module, especially for nested libraries.
-    ;;> Recompile a loaded Scheme library in place and return its name.
-    ;;> Top-level forms run again. Keep persistent state in another library.
-    (define (repl-reload! r name)
+    (define (lookup-library r name)
       (check-open! r)
       (unless (and (pair? name) (list? name)) (error "expected a library name" name))
       (let* ((spec (import-spec name))
@@ -79,16 +78,88 @@
              (table (if registry (attribute-ref registry 'modules) modules))
              (target (call-method table 'get (attribute-ref library 'name) #f))
              (path (attribute-ref library 'path)))
-        (unless (and target (not (none? path)))
+        (cons target path)))
+
+    (define (resolve-library r name)
+      (let ((entry (lookup-library r name)))
+        (unless (and (car entry) (not (none? (cdr entry))))
           (error "expected a loaded library with Scheme source" name))
-        ;; Run the source in place without publishing a cache entry built
-        ;; against live definitions. Ocotillo changes __file__ for includes.
-        (let* ((env (vars target)) (file (getitem env "__file__"))
-               (compiler (Compiler env)))
-          (dynamic-wind
-            (lambda () (call-method compiler.module.defined 'clear))
-            (lambda () (compile-library target path spec) name)
-            (lambda () (attribute-set! target '__file__ file))))))
+        entry))
+
+    ;;> Has this session already instantiated the Scheme library?
+    (define (repl-library-loaded? r name)
+      (let ((entry (lookup-library r name)))
+        (and (car entry) (not (none? (cdr entry))))))
+
+    ;;> Locate Scheme source without running its initializers. On a missing
+    ;;> import, optionally report Ocotillo's candidate paths before raising.
+    (define repl-library-path
+      (case-lambda
+        ((r name) (repl-library-path r name #f))
+        ((r name missing!)
+         (let ((path (cdr (lookup-library r name))))
+           (when (none? path)
+             (when missing!
+               (let ((registry (.get (environment r) REGISTRY #f))
+                     (observe (lambda (file) (missing! (str file)))))
+                 (if registry
+                     (call/kw find (import-spec name)
+                       (configuration (attribute-ref registry 'configuration) watch observe))
+                     (call/kw find (import-spec name) (watch observe)))))
+             (error "missing Scheme library source" name))
+           (str path)))))
+
+    ;;> Recompile a dependency-ordered list in place. Keep the original
+    ;;> globals dictionaries for retained procedures. Delay publishing
+    ;;> exports to other importers until every library has compiled.
+    (define (repl-reload-libraries! r names)
+      (check-open! r)
+      (let ((undo '()) (commit '()))
+        (define (compile! name)
+          (let* ((library (resolve-library r name)) (target (car library))
+                 (env (vars target)) (old (.copy env)))
+            (set! undo (cons (lambda () (.clear env) (.update env old)) undo))
+            ;; A fresh set of compiler bindings also drops removed macros
+            ;; and stale imports. Preserve module identity and the registry.
+            (.clear env)
+            (for-each (lambda (key)
+                        (when (contains old key) (setitem env key (getitem old key))))
+                      (cons REGISTRY '("__name__" "__package__" "__spec__" "__loader__"
+                                       "__builtins__" "__cached__" "__doc__")))
+            ;; Library initializers run behind Ocotillo's foreign frame.
+            ;; Raise in the caller's restored handler context on unwind.
+            (let ((finished? #f))
+              (dynamic-wind
+                (lambda () #f)
+                (lambda ()
+                  (compile-library target (cdr library) (import-spec name))
+                  (set! finished? #t))
+                (lambda ()
+                  (unless finished? (error "reload failed" name (str (exception)))))))
+            (setitem env "__file__" (getitem old "__file__"))
+            ;; publish compares prior export values to current bindings.
+            ;; Seed only names still exported by the new revision.
+            (set! commit
+              (cons (lambda ()
+                      (let ((previous (getitem old "__scheme_exports__"))
+                            (current (getitem env "__scheme_exports__")))
+                        (for-each
+                          (lambda (key)
+                            (when (contains previous key)
+                              (setitem current key (getitem previous key))))
+                          (tuple->list (tuple (.keys current))))
+                        (publish env)))
+                    commit))))
+        (guard (e (else (for-each (lambda (restore) (restore)) undo) (raise e)))
+          (for-each compile! names))
+        (for-each (lambda (install) (install)) (reverse commit))
+        names))
+
+    ;;> Recompile a loaded Scheme library in place and return its name.
+    ;;> Top-level forms run again. Keep persistent state in another library.
+    (define (repl-reload! r name)
+      (repl-reload-libraries! r (list name))
+      name)
 
     ;;> Return up to 100 submitted source strings, newest first.
     (define (repl-history r)

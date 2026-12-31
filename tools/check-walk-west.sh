@@ -12,7 +12,7 @@ snapshot=$(mktemp -d)
 trap 'rm -rf "$snapshot"' EXIT
 cp -R "$game/src" "$game/assets" "$game/tests" "$game/pyproject.toml" \
     "$game/uv.lock" "$game/.python-version" "$snapshot/"
-cp benchmarks/walk-west-transitions.scm "$snapshot/"
+cp benchmarks/walk-west-transitions.scm benchmarks/walk-west-reload.scm "$snapshot/"
 unset OCOTILLO_LIBRARY_PATH PYTHONPATH VIRTUAL_ENV
 cd "$snapshot"
 uv add --no-sync "$wheel" "ocotillo-scheme>=0.16.6"
@@ -23,3 +23,5 @@ export HOME="$snapshot" XDG_CACHE_HOME="$snapshot/cache" XDG_DATA_HOME="$snapsho
     tests/test_bamboo_ground.scm tests/test_bamboo_ground_scene.scm \
     tests/test_chunk_scene.scm tests/test_sun_shadow.scm
 .venv/bin/ocotillo walk-west-transitions.scm
+cp src/world_arm_ik.sld arm-ik.sld.tmp
+.venv/bin/ocotillo walk-west-reload.scm

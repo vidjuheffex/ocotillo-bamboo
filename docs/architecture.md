@@ -145,9 +145,15 @@ globals. It uses Ocotillo's CLI evaluator to preserve the module's library
 registry. The terminal and authenticated loopback socket use separate
 reader threads and one shared queue. Only an attached reader needs a
 frame callback. Commands run on the scene thread, including during pause.
-Store the live application
-outside reloadable code. Cancel old subscriptions before installing a
-replacement and test that reloading twice still updates once.
+The [development session](repl.md#hot-reload) tracks individual files,
+libraries and selected imports of a root library. Shared dependencies
+have one watch. It spreads idle metadata checks across frames and
+checks all watches together on the first edit. It compiles changed
+libraries before their watched consumers and publishes exports after the
+Scheme batch succeeds. Games can coordinate scene work once per successful
+batch with `on-reload!`. Keep the application and subscriptions in stable
+code. Install callbacks once and look up the current exported procedure
+when they run.
 
 ### Future work
 

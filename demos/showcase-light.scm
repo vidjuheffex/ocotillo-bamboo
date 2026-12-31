@@ -1,6 +1,6 @@
 ;; Lighting and shader reloads for showcase.scm
-;; Try (reload-shaders!) in the running terminal after editing a shader
-;; in dist/showcase/world/src/shaders. This reuses the existing geometry.
+;; Saving a shader in dist/showcase/world/src/shaders reruns this procedure.
+;; Try (reload-shaders!) to run it manually. The geometry stays in place.
 (define (reload-shaders! . terrain-flags)
   (define directory (string-append snapshot "/src/shaders"))
   ;; Two includes come from the game's Scheme generators. Other files

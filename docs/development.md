@@ -40,11 +40,12 @@ The bare import check needs no graphics libraries.
 | `make check-audio` | Opt in to an OpenAL lifecycle probe with generated PCM silence and gain zero; no audible-output claim |
 | `make benchmark-terrain` | [Compare Walk West meshes](benchmarks.md#walk-west-terrain) in a temporary snapshot |
 | `make benchmark-frame` | [Time offscreen desktop frames](benchmarks.md#whole-frame-benchmark) with optional PStats collectors |
+| `make benchmark-watcher` | [Time hot reload polling](benchmarks.md#hot-reload-watcher) against a Walk West checkout |
 | `make showcase` | Open the [riverbank showcase](showcase.md) and its terminal REPL |
 | `make check-showcase` | Compare two desktop views with direct Panda uploads and stress chunk retirement |
 | `make check-browser` | Run the [WebGL2 pixel checks](showcase.md#browser-smoke-test) with local browser dependencies |
 | `make window` | Open the demo in a native desktop window |
-| `make repl` | Open the still life with a [trusted Scheme terminal and local socket](repl.md) |
+| `make repl` | Open the still life with a [trusted Scheme terminal and local socket](repl.md) and [watch Scheme and palette edits](repl.md#hot-reload) |
 | `uv run --no-sync bamboo repl` | Connect to a running demo from a second terminal |
 | `make benchmark` | [Compare packed grids](benchmarks.md) with a direct Panda upload using TinyDisplay |
 | `make docs` | Build this manual in `web/dist` with strict MkDocs validation |
