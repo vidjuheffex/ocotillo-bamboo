@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.10.0 - 2026-12-31
+
 - Add `(bamboo widgets)` for keyed interactive layouts with shared rendering
   and hit testing. Preserve focus and pointer capture across rebuilds.
 - Compose toolbars, tabs, segmented choices, labeled property rows and
