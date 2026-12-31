@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.9.1 - 2026-12-31
+
 - Fix hot reload losing runtime bindings needed by scheduled frame callbacks
   and saved snapshot procedures invoked during library initialization.
 
