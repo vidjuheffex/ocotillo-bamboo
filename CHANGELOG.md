@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.12.0 - 2026-12-31
+
 - Run one collection at development UI startup to reduce first-interaction
   stalls after compiling libraries from source.
 
