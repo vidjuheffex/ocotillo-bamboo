@@ -12,7 +12,8 @@
           (only sys stdin platform modules exception) (only os isatty)
           (rename (only os read) (read read-bytes))
           (only builtins bytearray len getattr vars bytes tuple)
-          (only ocotillo.names demunge)
+          (only ocotillo.names demunge PRIVATE KEYWORD_PREFIX)
+          (only ocotillo.lang.syntax ENVIRONMENT IMPORTED_VALUES)
           (only ocotillo.libraries find REGISTRY)
           (only ocotillo.lang.expand import-spec)
           (only ocotillo.lang.module Compiler compile-library publish)
@@ -109,6 +110,14 @@
              (error "missing Scheme library source" name))
            (str path)))))
 
+    ;; Ocotillo 0.16 emits these runtime imports, identity guards and
+    ;; literal constants into the globals used by previously compiled code.
+    ;; Do not carry over compiler environments, macros or import tables.
+    (define runtime-prefixes
+      (tuple (vector "_Z_guard_" "_Z_pairs_" "_Z_arithmetic_" "_Z_builtins_"
+                     "_Z_symbol_" "_Z_symbolx_" "_Z_character_" "_Z_characterx_"
+                     "_Z_number_" "_Z_numberx_" "_Z_vector_kind_" "_Z_vector_procedure_")))
+
     ;;> Recompile a dependency-ordered list in place. Keep the original
     ;;> globals dictionaries for retained procedures. Delay publishing
     ;;> exports to other importers until every library has compiled.
@@ -117,11 +126,27 @@
       (let ((undo '()) (commit '()))
         (define (compile! name)
           (let* ((library (resolve-library r name)) (target (car library))
-                 (env (vars target)) (old (.copy env)))
+                 (env (vars target)) (old (.copy env))
+                 (fields '()) (imports (.get old IMPORTED_VALUES (dict))))
             (set! undo (cons (lambda () (.clear env) (.update env old)) undo))
             ;; A fresh set of compiler bindings also drops removed macros
             ;; and stale imports. Preserve module identity and the registry.
             (.clear env)
+            ;; An initializer may call a saved snapshot before redefining
+            ;; its fields. Keep old values temporarily, but rebuild imports
+            ;; and syntax from scratch. Cached cooperative code compares
+            ;; guard targets by identity and falls back on a changed target.
+            (for-each
+              (lambda (key)
+                (cond
+                  ((or (.startswith key runtime-prefixes) (equal? key "_Z_request"))
+                   (setitem env key (getitem old key)))
+                  ((and (or (not (.startswith key PRIVATE)) (.startswith key KEYWORD_PREFIX))
+                        (not (.startswith key "__")) (not (equal? key "_macro_"))
+                        (not (contains imports key)))
+                   (set! fields (cons key fields))
+                   (setitem env key (getitem old key)))))
+              (tuple->list (tuple (.keys old))))
             (for-each (lambda (key)
                         (when (contains old key) (setitem env key (getitem old key))))
                       (cons REGISTRY '("__name__" "__package__" "__spec__" "__loader__"
@@ -136,6 +161,12 @@
                   (set! finished? #t))
                 (lambda ()
                   (unless finished? (error "reload failed" name (str (exception)))))))
+            (let ((defined (attribute-ref (getitem env ENVIRONMENT) 'defined))
+                  (imported (.get env IMPORTED_VALUES (dict))))
+              (for-each (lambda (key)
+                          (unless (or (contains defined key) (contains imported key))
+                            (.pop env key #f)))
+                        fields))
             (setitem env "__file__" (getitem old "__file__"))
             ;; publish compares prior export values to current bindings.
             ;; Seed only names still exported by the new revision.

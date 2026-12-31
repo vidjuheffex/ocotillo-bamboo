@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Fix hot reload losing runtime bindings needed by scheduled frame callbacks
+  and saved snapshot procedures invoked during library initialization.
+
 ## 0.9.0 - 2026-12-31
 
 - Fix bundled font loading on Windows for bitmap UI text and diagnostics.

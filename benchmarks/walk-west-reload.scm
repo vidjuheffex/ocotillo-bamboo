@@ -19,6 +19,8 @@
   (define graph (development-libraries dev))
   (define source (repl-library-path console '(world arm-ik)))
   (display (length graph)) (display " watched world libraries") (newline)
+  (test-equal "console can read its previous session during reload"
+    '(world console) (repl-reload! console '(world console)))
   (test-assert "follows world imports" (member '(world mesh) graph))
   (test-assert "excludes persistent game state" (not (member '(world state) graph)))
   (test-equal "no work before a save" '() (reload-changed! dev))

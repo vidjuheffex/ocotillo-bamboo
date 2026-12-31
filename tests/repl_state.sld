@@ -1,5 +1,6 @@
 ;; The live object must outlast every recompile of (repl game).
 (define-library (repl state)
-  (export world)
+  (export world snapshot)
   (import (scheme base))
-  (begin (define world (vector 0))))
+  (begin (define snapshot (vector (lambda () (cons 0 0))))
+         (define world (vector 0))))

@@ -19,20 +19,28 @@
 
 ;; Keep subscriptions and the world outside the code being replaced.
 ;; Look up the current procedure in the live module on every update.
+(define frames 0)
+(define cancel-counter! (on-frame! app (make-counter (lambda (n) (set! frames n)))))
 (define env (game-environment))
 (define game (make-repl app env))
 (on-update! app (lambda (dt) (tick!)))
 (test-assert "same world before reload" (eq? world (repl-eval! game "world")))
 (repl-eval! game "(define (step-world!) (vector-set! world 0 42))")
 (advance! app .01)
+(test-equal "counter starts" 1 frames)
 (test-equal "replacement runs" 42 (vector-ref world 0))
 (test-assert "no private registry" (not (contains env REGISTRY)))
+(repl-eval! game "(define temporary 7)")
 (define original-path (getitem env "__file__"))
 (repl-reload! game '(repl game))
 (repl-reload! game '(repl game))
+(test-assert "removed definitions are discarded" (not (contains env "temporary")))
+(test-equal "initializer can call the previous snapshot" 3 (repl-eval! game "revision"))
 (test-equal "preserves module filename" original-path (getitem env "__file__"))
 (test-assert "same world after two reloads" (eq? world (repl-eval! game "world")))
 (advance! app .01)
+(test-equal "retained scheduled closure survives reload" 2 frames)
+(cancel-counter!)
 (test-equal "original code updates existing world once" 43 (vector-ref world 0))
 
 (define root (scene-root (application-scene app)))

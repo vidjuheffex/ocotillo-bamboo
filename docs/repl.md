@@ -286,6 +286,13 @@ new subscriptions. Keep top-level forms declarative. Refresh callbacks
 run after commit and handle their own side effects. Keep a stable wrapper
 around an exported procedure if a callback needs to see its new definition.
 
+A registered cooperative callback keeps its original body and captured
+state across reloads. Its global references use the updated module, so
+keep the names it calls available. During initialization a saved snapshot
+procedure can still read fields before their replacements are defined.
+Bamboo drops obsolete fields after compilation. Keep long-lived state in
+a separate library outside the reload batch.
+
 Each watch returns a cancellation procedure. Call `(stop-math!)` to stop
 just that watch. Registering the same root twice raises an error. Removing
 the last watch stops polling. `(close-development-session! dev)` closes
