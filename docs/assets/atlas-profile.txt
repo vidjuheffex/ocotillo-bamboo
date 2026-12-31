@@ -1,0 +1,783 @@
+Atlas on Ocotillo 0.16.9, macOS arm64, CPython 3.14.7
+
+base, unprofiled
+(scroll frames 60 paints 4 slides 56 mean-ms 7.54854164988501 p95-ms 72.81683299515862 worst-ms 100.59862499474548)
+(drag frames 30 paints 1 slides 0 mean-ms 4.996607034505966 p95-ms 3.0295000033220276 worst-ms 75.01333398977295)
+(resize frames 30 paints 1 slides 0 mean-ms 4.637800034834072 p95-ms 2.891875003115274 worst-ms 68.29904099868145)
+(hover frames 12 paints 12 slides 0 mean-ms 70.33376399946671 p95-ms 96.66233300231397 worst-ms 96.66233300231397)
+(scroll frames 60 paints 4 slides 56 mean-ms 8.539572899705187 p95-ms 74.85954099684022 worst-ms 114.89558299945202)
+(drag frames 30 paints 1 slides 0 mean-ms 5.0081055984871155 p95-ms 2.943875006167218 worst-ms 75.29679199797101)
+(resize frames 30 paints 1 slides 0 mean-ms 4.413529169202472 p95-ms 2.502540999557823 worst-ms 66.61916700250003)
+(hover frames 12 paints 12 slides 0 mean-ms 70.3511490804279 p95-ms 92.54783298820257 worst-ms 92.54783298820257)
+(scroll frames 60 paints 4 slides 56 mean-ms 7.876905551772022 p95-ms 72.97504199959803 worst-ms 109.92725001415238)
+(drag frames 30 paints 1 slides 0 mean-ms 4.847581866003263 p95-ms 2.6434159954078496 worst-ms 73.92237499880139)
+(resize frames 30 paints 1 slides 0 mean-ms 4.396298633461508 p95-ms 2.5682499981485307 worst-ms 66.1464999866439)
+(hover frames 12 paints 12 slides 0 mean-ms 69.78285041865699 p95-ms 94.7358749981504 worst-ms 94.7358749981504)
+
+base, make profile-workbench (sampled times include profiler overhead)
+Known pipe types:
+  TinyCocoaGraphicsPipe (default)
+  TinyOffscreenGraphicsPipe
+(all display modules loaded.)
+(scroll frame 17)
+[Scheme]    self ms      calls  location
+              0.564        770  scroll-within-layout [direct] src/ocotillo_bamboo/scheme/bamboo/scroll-layout.scm:287
+              0.297        551  property [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:152
+              0.293        253  translate-tree [direct] src/ocotillo_bamboo/scheme/bamboo/scroll-layout.scm:65
+              0.026          3  scroll-resolver [direct] src/ocotillo_bamboo/scheme/bamboo/scroll-ui.scm:17
+              0.020         22  refresh src/ocotillo_bamboo/scheme/bamboo/ui.sld:167
+              0.019          8  advance! [direct] src/ocotillo_bamboo/scheme/bamboo/application.sld:154
+              0.015         22  update src/ocotillo_bamboo/scheme/bamboo/screen.sld:9
+              0.013         24  _Z_debug_temp_107_lambda_ src/ocotillo_bamboo/scheme/bamboo/scroll-ui.scm:14
+              0.013         10  slide-scroll! [direct] src/ocotillo_bamboo/scheme/bamboo/scroll-ui.scm:145
+              0.012         14  layout! src/ocotillo_bamboo/scheme/bamboo/screen.sld:1
+              0.010         15  hash .venv/lib/python3.14/site-packages/ocotillo/srfi/srfi69.sld:124
+              0.008         10  slide-scroll! src/ocotillo_bamboo/scheme/bamboo/scroll-ui.scm:1
+              0.007         16  screen-position src/ocotillo_bamboo/scheme/bamboo/screen.sld:2
+              0.006          4  scheduled-entry [direct] src/ocotillo_bamboo/scheme/bamboo/application.sld:107
+              0.006         16  make-hash-table [direct] .venv/lib/python3.14/site-packages/ocotillo/srfi/srfi125.sld:64
+              0.006          2  benchmark! [direct] demos/workbench.scm:889
+              0.005          4  edge src/ocotillo_bamboo/scheme/bamboo/screen.sld:3
+              0.005          6  bounded [direct] src/ocotillo_bamboo/scheme/bamboo/scroll-ui.scm:9
+              0.004         12  require-live src/ocotillo_bamboo/scheme/bamboo/screen.sld:1
+              0.004          4  entry src/ocotillo_bamboo/scheme/bamboo/ui.sld:5
+              0.004         12  lookup [direct] src/ocotillo_bamboo/scheme/bamboo/ui.sld:82
+              0.003         12  screen-layer-closed? src/ocotillo_bamboo/scheme/bamboo/screen.sld:1
+              0.003          1  cell-ref .venv/lib/python3.14/site-packages/ocotillo_reactive/scheme/reactive/core.sld:116
+              0.003          4  application-display-scale src/ocotillo_bamboo/scheme/bamboo/application.sld:2
+              0.003          4  invoke src/ocotillo_bamboo/scheme/bamboo/application.sld:21
+[Runtime]    self ms      calls  location
+              0.587       2479  base_runtime.py:43 eq_q
+              0.426       1899  records.py:105 accessor
+              0.335        551  base_runtime.py:800 _assoc
+              0.273        861  pairs.py:131 py_to_list
+              0.245        514  control_runtime.py:273 invoke
+              0.238       1905  records.py:93 _check
+              0.211       1741  pairs.py:58 pair_q
+              0.210        291  base_runtime.py:828 map_
+              0.207        456  srfi1_runtime.py:31 _rows
+              0.199        151  cooperative.py:338 _dispatch
+              0.182        243  records.py:68 constructor
+              0.173       1214  pairs.py:69 _require_pair
+              0.171        468  pairs.py:311 cxr
+              0.166        490  control_runtime.py:59 visit
+              0.162          4  cooperative.py:422 _drive
+              0.159        468  arithmetic.py:33 add
+              0.137        666  control_runtime.py:92 has_tail_entry
+              0.119        741  pairs.py:79 cdr
+              0.117        233  control_runtime.py:59 move
+              0.110        489  pairs.py:54 cons
+              0.108        175  srfi1_runtime.py:452 every
+              0.098        551  base_runtime.py:809 assq
+              0.082       1181  srfi1_runtime.py:35 <genexpr>
+              0.077        473  pairs.py:75 car
+              0.064        533  pairs.py:62 null_q
+(scroll frame 18)
+[Scheme]    self ms      calls  location
+             10.144      13241  property [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:152
+              7.780       9173  paint-body src/ocotillo_bamboo/scheme/bamboo/ui.sld:421
+              6.662       3273  compute [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:390
+              6.428       9029  same-value? [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:323
+              1.634       2539  retain! src/ocotillo_bamboo/scheme/bamboo/ui.sld:101
+              1.624       1617  limit [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:256
+              1.337       1710  reuse-children [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:362
+              1.276       1229  allocate [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:263
+              1.105        438  draw! src/ocotillo_bamboo/scheme/bamboo/ui.sld:221
+              0.843        722  reuse [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:348
+              0.721        537  _Z_debug_temp_64_lambda_ src/ocotillo_bamboo/scheme/bamboo/ui.sld:248
+              0.688       1108  group! src/ocotillo_bamboo/scheme/bamboo/ui.sld:152
+              0.641       1617  low [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:254
+              0.618        521  mount [direct] src/ocotillo_bamboo/scheme/bamboo/ui.sld:720
+              0.611       1617  high [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:255
+              0.610        928  hash .venv/lib/python3.14/site-packages/ocotillo/srfi/srfi69.sld:124
+              0.593        211  type-style [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:172
+              0.534         93  surface-art [direct] src/ocotillo_bamboo/scheme/bamboo/surface.sld:50
+              0.534        196  rgb [direct] src/ocotillo_bamboo/scheme/bamboo/surface.sld:9
+              0.486        234  font-key src/ocotillo_bamboo/scheme/bamboo/ui.sld:1
+              0.461        898  hpad [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:244
+              0.461        696  cascade [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:178
+              0.452       1167  resolve [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:249
+              0.420        237  surface src/ocotillo_bamboo/scheme/bamboo/ui.sld:449
+              0.402        616  snap src/ocotillo_bamboo/scheme/bamboo/ui.sld:213
+[Runtime]    self ms      calls  location
+             27.031      20754  cooperative.py:338 _dispatch
+             21.338          4  cooperative.py:422 _drive
+             18.986      71776  base_runtime.py:43 eq_q
+              9.849      82986  pairs.py:58 pair_q
+              8.352      58227  pairs.py:69 _require_pair
+              7.901      20754  cooperative.py:135 request
+              7.811      34574  control_runtime.py:92 has_tail_entry
+              7.620       1003  hashing.py:114 structural_hash
+              7.557      14524  base_runtime.py:800 _assoc
+              7.544      29771  records.py:105 accessor
+              6.200      16952  pairs.py:131 py_to_list
+              4.857      29521  pairs.py:75 car
+              4.687      28706  pairs.py:79 cdr
+              4.667       8179  pairs.py:311 cxr
+              4.331      30062  records.py:93 _check
+              4.219      20310  control_runtime.py:99 is_trampoline
+              4.026      16733  pairs.py:54 cons
+              3.417      10163  base_runtime.py:54 eqv_q
+              3.317       3535  base_runtime.py:123 _equal_trees
+              2.967       4498  pairs.py:93 scheme_list
+              2.798       4160  control_runtime.py:138 trampolined
+              2.764      14331  base_runtime.py:809 assq
+              2.081      29883  pairs.py:22 __init__
+              2.052       4786  control_runtime.py:59 same__value_Zq_
+              1.967       1097  pairs.py:100 list_to_py
+(drag frame 0)
+[Scheme]    self ms      calls  location
+              7.701      10679  same-value? [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:323
+              6.691      10053  property [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:152
+              4.580       2136  compute [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:390
+              4.386       7542  paint-body src/ocotillo_bamboo/scheme/bamboo/ui.sld:421
+              1.647       2207  build [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:194
+              1.345       1710  reuse-children [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:362
+              1.232       1190  limit [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:256
+              1.162       2106  retain! src/ocotillo_bamboo/scheme/bamboo/ui.sld:101
+              0.880        841  allocate [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:263
+              0.843        722  reuse [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:348
+              0.673        547  action-face [direct] src/ocotillo_bamboo/scheme/bamboo/workbench.scm:24
+              0.636        374  draw! src/ocotillo_bamboo/scheme/bamboo/ui.sld:221
+              0.565        453  compound [direct] src/ocotillo_bamboo/scheme/bamboo/component-properties.scm:2
+              0.552       1107  group! src/ocotillo_bamboo/scheme/bamboo/ui.sld:152
+              0.522       1080  prop [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:39
+              0.510        814  hash .venv/lib/python3.14/site-packages/ocotillo/srfi/srfi69.sld:124
+              0.490        176  type-style [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:172
+              0.480       1190  low [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:254
+              0.457       1190  high [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:255
+              0.427       1103  _Z_debug_temp_18_lambda_ src/ocotillo_bamboo/scheme/bamboo/ui.sld:5
+              0.382        275  cell-ref .venv/lib/python3.14/site-packages/ocotillo_reactive/scheme/reactive/core.sld:116
+              0.361        563  cascade [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:178
+              0.356        681  hpad [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:244
+              0.352        838  resolve [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:249
+              0.318       1525  lookup [direct] src/ocotillo_bamboo/scheme/bamboo/private/behavior.sld:97
+[Runtime]    self ms      calls  location
+             16.648      17126  cooperative.py:338 _dispatch
+             16.114      70130  base_runtime.py:43 eq_q
+             13.818          4  cooperative.py:422 _drive
+              9.047      79479  pairs.py:58 pair_q
+              7.581      54690  pairs.py:69 _require_pair
+              7.431      30637  records.py:105 accessor
+              7.035      34628  control_runtime.py:92 has_tail_entry
+              6.990        904  hashing.py:114 structural_hash
+              6.258      11917  base_runtime.py:800 _assoc
+              5.550      14164  pairs.py:131 py_to_list
+              4.384      27676  pairs.py:75 car
+              4.264      27014  pairs.py:79 cdr
+              4.216      17666  pairs.py:54 cons
+              4.162      31040  records.py:93 _check
+              3.903      17126  cooperative.py:135 request
+              3.297      10346  base_runtime.py:54 eqv_q
+              3.217       6375  pairs.py:311 cxr
+              2.975      16880  control_runtime.py:99 is_trampoline
+              2.844       3054  base_runtime.py:123 _equal_trees
+              2.418       5614  control_runtime.py:59 same__value_Zq_
+              2.361       5214  pairs.py:93 scheme_list
+              2.234       3650  control_runtime.py:138 trampolined
+              2.173      11793  base_runtime.py:809 assq
+              2.036      32963  pairs.py:22 __init__
+              1.906       2607  records.py:68 constructor
+(drag frame 10)
+[Scheme]    self ms      calls  location
+              0.872       1178  map-layout-rects [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:613
+              0.468        710  ui-layout [direct] src/ocotillo_bamboo/scheme/bamboo/ui-motion.scm:35
+              0.344        610  property [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:152
+              0.096         65  _Z_debug_temp_20_lambda_ src/ocotillo_bamboo/scheme/bamboo/ui.sld:19
+              0.069         24  hit-path [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:686
+              0.016          8  advance! [direct] src/ocotillo_bamboo/scheme/bamboo/application.sld:154
+              0.013         22  update src/ocotillo_bamboo/scheme/bamboo/screen.sld:9
+              0.013          4  _Z_debug_temp_218_lambda_ demos/workbench.scm:24
+              0.011         14  layout! src/ocotillo_bamboo/scheme/bamboo/screen.sld:1
+              0.010          4  point! demos/workbench.scm:2
+              0.009          2  benchmark! [direct] demos/workbench.scm:889
+              0.009          9  refresh src/ocotillo_bamboo/scheme/bamboo/ui.sld:167
+              0.006          3  cell-ref .venv/lib/python3.14/site-packages/ocotillo_reactive/scheme/reactive/core.sld:116
+              0.005          4  scheduled-entry [direct] src/ocotillo_bamboo/scheme/bamboo/application.sld:107
+              0.005          6  _Z_debug_temp_19_lambda_ src/ocotillo_bamboo/scheme/bamboo/ui.sld:14
+              0.005          4  edge src/ocotillo_bamboo/scheme/bamboo/screen.sld:3
+              0.004          4  ui-layout src/ocotillo_bamboo/scheme/bamboo/ui-motion.scm:2
+              0.004          8  ui-preview-offset! src/ocotillo_bamboo/scheme/bamboo/ui.sld:2
+              0.003          1  hit-test [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:682
+              0.003          6  deliver! src/ocotillo_bamboo/scheme/bamboo/interaction.sld:26
+              0.003          4  application-display-scale src/ocotillo_bamboo/scheme/bamboo/application.sld:2
+              0.003          4  screen-position src/ocotillo_bamboo/scheme/bamboo/screen.sld:2
+              0.003          4  invoke src/ocotillo_bamboo/scheme/bamboo/application.sld:21
+              0.003          7  ui-point src/ocotillo_bamboo/scheme/bamboo/ui.sld:1
+              0.002          4  bounded demos/workbench.scm:1
+[Runtime]    self ms      calls  location
+              0.655       2983  records.py:105 accessor
+              0.560       2480  base_runtime.py:43 eq_q
+              0.445        936  srfi1_runtime.py:31 _rows
+              0.373       2989  records.py:93 _check
+              0.369       1200  pairs.py:131 py_to_list
+              0.360        588  control_runtime.py:59 _Z_debug_temp_86_lambda_
+              0.350        589  control_runtime.py:273 invoke
+              0.336        610  base_runtime.py:800 _assoc
+              0.327        601  control_runtime.py:138 trampolined
+              0.307        589  base_runtime.py:828 map_
+              0.300        256  cooperative.py:338 _dispatch
+              0.272       2242  pairs.py:58 pair_q
+              0.267          4  cooperative.py:422 _drive
+              0.239       1728  pairs.py:69 _require_pair
+              0.236        468  srfi1_runtime.py:452 every
+              0.206        969  control_runtime.py:92 has_tail_entry
+              0.203        490  pairs.py:311 cxr
+              0.177        592  base_runtime.py:84 equal_q
+              0.173       2336  srfi1_runtime.py:35 <genexpr>
+              0.172        530  arithmetic.py:33 add
+              0.160       1039  pairs.py:79 cdr
+              0.135        593  base_runtime.py:54 eqv_q
+              0.109        689  pairs.py:75 car
+              0.109        610  base_runtime.py:809 assq
+              0.101        123  records.py:68 constructor
+(resize frame 0)
+[Scheme]    self ms      calls  location
+              7.797      10816  same-value? [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:323
+              6.664      10070  property [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:152
+              4.660       2139  compute [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:390
+              4.172       7479  paint-body src/ocotillo_bamboo/scheme/bamboo/ui.sld:421
+              1.717       2195  build [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:194
+              1.371       1710  reuse-children [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:362
+              1.186       1190  limit [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:256
+              1.100       2066  retain! src/ocotillo_bamboo/scheme/bamboo/ui.sld:101
+              0.900        844  allocate [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:263
+              0.898        722  reuse [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:348
+              0.706        547  action-face [direct] src/ocotillo_bamboo/scheme/bamboo/workbench.scm:24
+              0.626        368  draw! src/ocotillo_bamboo/scheme/bamboo/ui.sld:221
+              0.592        453  compound [direct] src/ocotillo_bamboo/scheme/bamboo/component-properties.scm:2
+              0.539       1072  prop [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:39
+              0.504        176  type-style [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:172
+              0.504       1094  group! src/ocotillo_bamboo/scheme/bamboo/ui.sld:152
+              0.498        802  hash .venv/lib/python3.14/site-packages/ocotillo/srfi/srfi69.sld:124
+              0.468       1190  low [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:254
+              0.462       1190  high [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:255
+              0.416        563  cascade [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:178
+              0.391        272  cell-ref .venv/lib/python3.14/site-packages/ocotillo_reactive/scheme/reactive/core.sld:116
+              0.353        956  _Z_debug_temp_18_lambda_ src/ocotillo_bamboo/scheme/bamboo/ui.sld:5
+              0.343        681  hpad [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:244
+              0.332        838  resolve [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:249
+              0.317       1524  lookup [direct] src/ocotillo_bamboo/scheme/bamboo/private/behavior.sld:97
+[Runtime]    self ms      calls  location
+             16.535      71010  base_runtime.py:43 eq_q
+             16.042      16686  cooperative.py:338 _dispatch
+             13.487          4  cooperative.py:422 _drive
+              9.153      79249  pairs.py:58 pair_q
+              7.589      54203  pairs.py:69 _require_pair
+              7.403      30595  records.py:105 accessor
+              6.944      34207  control_runtime.py:92 has_tail_entry
+              6.812        892  hashing.py:114 structural_hash
+              6.250      11930  base_runtime.py:800 _assoc
+              5.694      14164  pairs.py:131 py_to_list
+              4.369      27606  pairs.py:75 car
+              4.229      30987  records.py:93 _check
+              4.225      26597  pairs.py:79 cdr
+              3.911      17393  pairs.py:54 cons
+              3.748      16686  cooperative.py:135 request
+              3.269      10187  base_runtime.py:54 eqv_q
+              3.134       6129  pairs.py:311 cxr
+              2.849      16377  control_runtime.py:99 is_trampoline
+              2.810       2988  base_runtime.py:123 _equal_trees
+              2.503       3641  control_runtime.py:138 trampolined
+              2.476       5696  control_runtime.py:59 same__value_Zq_
+              2.354       5170  pairs.py:93 scheme_list
+              2.181      11809  base_runtime.py:809 assq
+              2.073      32706  pairs.py:22 __init__
+              1.965       2587  records.py:68 constructor
+(resize frame 10)
+[Scheme]    self ms      calls  location
+              0.808       1174  map-layout-rects [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:613
+              0.440        787  property [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:152
+              0.434        207  hit-path [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:686
+              0.318        589  ui-layout [direct] src/ocotillo_bamboo/scheme/bamboo/ui-motion.scm:35
+              0.015          3  _Z_debug_temp_218_lambda_ demos/workbench.scm:24
+              0.014          8  advance! [direct] src/ocotillo_bamboo/scheme/bamboo/application.sld:154
+              0.014          4  point! demos/workbench.scm:2
+              0.013          9  refresh src/ocotillo_bamboo/scheme/bamboo/ui.sld:167
+              0.013         22  update src/ocotillo_bamboo/scheme/bamboo/screen.sld:9
+              0.010         14  layout! src/ocotillo_bamboo/scheme/bamboo/screen.sld:1
+              0.009          2  benchmark! [direct] demos/workbench.scm:889
+              0.006          3  cell-ref .venv/lib/python3.14/site-packages/ocotillo_reactive/scheme/reactive/core.sld:116
+              0.006          4  scheduled-entry [direct] src/ocotillo_bamboo/scheme/bamboo/application.sld:107
+              0.005          4  ui-layout src/ocotillo_bamboo/scheme/bamboo/ui-motion.scm:2
+              0.004          6  _Z_debug_temp_19_lambda_ src/ocotillo_bamboo/scheme/bamboo/ui.sld:14
+              0.004          1  hit-test [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:682
+              0.004          8  ui-preview-offset! src/ocotillo_bamboo/scheme/bamboo/ui.sld:2
+              0.004          4  edge src/ocotillo_bamboo/scheme/bamboo/screen.sld:3
+              0.003          4  application-display-scale src/ocotillo_bamboo/scheme/bamboo/application.sld:2
+              0.003          6  deliver! src/ocotillo_bamboo/scheme/bamboo/interaction.sld:26
+              0.003          7  ui-point src/ocotillo_bamboo/scheme/bamboo/ui.sld:1
+              0.003          4  screen-position src/ocotillo_bamboo/scheme/bamboo/screen.sld:2
+              0.003          4  invoke src/ocotillo_bamboo/scheme/bamboo/application.sld:21
+              0.002          2  bounded demos/workbench.scm:1
+              0.002          4  frame-callback [direct] src/ocotillo_bamboo/scheme/bamboo/application.sld:130
+[Runtime]    self ms      calls  location
+              0.718       3231  records.py:105 accessor
+              0.708       3148  base_runtime.py:43 eq_q
+              0.538       1167  srfi1_runtime.py:31 _rows
+              0.431        787  base_runtime.py:800 _assoc
+              0.408       3237  records.py:93 _check
+              0.400       1375  pairs.py:131 py_to_list
+              0.352        587  control_runtime.py:273 invoke
+              0.333        599  control_runtime.py:138 trampolined
+              0.321        586  control_runtime.py:59 _Z_debug_temp_86_lambda_
+              0.309        587  base_runtime.py:828 map_
+              0.281        585  srfi1_runtime.py:452 every
+              0.217       1775  pairs.py:58 pair_q
+              0.215       2908  srfi1_runtime.py:35 <genexpr>
+              0.175        125  cooperative.py:338 _dispatch
+              0.173        590  base_runtime.py:84 equal_q
+              0.156       1083  pairs.py:69 _require_pair
+              0.156        719  control_runtime.py:92 has_tail_entry
+              0.144        591  base_runtime.py:54 eqv_q
+              0.141          4  cooperative.py:422 _drive
+              0.140        787  base_runtime.py:809 assq
+              0.100        468  pairs.py:179 _proper_list_items
+              0.099        199  pairs.py:214 reverse
+              0.092        583  pairs.py:75 car
+              0.086        500  pairs.py:79 cdr
+              0.070        608  pairs.py:62 null_q
+(hover frame 4)
+[Scheme]    self ms      calls  location
+              7.948      10957  same-value? [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:323
+              6.967      10786  property [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:152
+              4.580       2143  compute [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:390
+              4.395       7963  paint-body src/ocotillo_bamboo/scheme/bamboo/ui.sld:421
+              1.758       2315  build [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:194
+              1.455       1768  reuse-children [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:362
+              1.178       1190  limit [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:256
+              1.156       2152  retain! src/ocotillo_bamboo/scheme/bamboo/ui.sld:101
+              0.994        474  hit-path [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:686
+              0.883        844  allocate [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:263
+              0.876        742  reuse [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:348
+              0.767        547  action-face [direct] src/ocotillo_bamboo/scheme/bamboo/workbench.scm:24
+              0.683        388  draw! src/ocotillo_bamboo/scheme/bamboo/ui.sld:221
+              0.557       1132  prop [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:39
+              0.547        453  compound [direct] src/ocotillo_bamboo/scheme/bamboo/component-properties.scm:2
+              0.523       1094  group! src/ocotillo_bamboo/scheme/bamboo/ui.sld:152
+              0.520        186  type-style [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:172
+              0.503        805  hash .venv/lib/python3.14/site-packages/ocotillo/srfi/srfi69.sld:124
+              0.469       1190  low [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:254
+              0.460       1190  high [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:255
+              0.417        304  cell-ref .venv/lib/python3.14/site-packages/ocotillo_reactive/scheme/reactive/core.sld:116
+              0.386        601  cascade [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:178
+              0.351        681  hpad [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:244
+              0.350       1635  lookup [direct] src/ocotillo_bamboo/scheme/bamboo/private/behavior.sld:97
+              0.326        688  distance [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:29
+[Runtime]    self ms      calls  location
+             17.215      73009  base_runtime.py:43 eq_q
+             15.916      16439  cooperative.py:338 _dispatch
+             12.948          4  cooperative.py:422 _drive
+              9.417      82537  pairs.py:58 pair_q
+              7.863      32730  records.py:105 accessor
+              7.765      56907  pairs.py:69 _require_pair
+              6.883      34255  control_runtime.py:92 has_tail_entry
+              6.731        895  hashing.py:114 structural_hash
+              6.674      12722  base_runtime.py:800 _assoc
+              5.997      14933  pairs.py:131 py_to_list
+              4.568      29118  pairs.py:75 car
+              4.432      33123  records.py:93 _check
+              4.346      27789  pairs.py:79 cdr
+              4.001      17493  pairs.py:54 cons
+              3.650      16439  cooperative.py:135 request
+              3.524      11051  base_runtime.py:54 eqv_q
+              3.235       6461  pairs.py:311 cxr
+              3.080       3188  base_runtime.py:123 _equal_trees
+              2.820      16138  control_runtime.py:99 is_trampoline
+              2.565       5764  control_runtime.py:59 same__value_Zq_
+              2.350       5202  pairs.py:93 scheme_list
+              2.323       3714  control_runtime.py:138 trampolined
+              2.287      12585  base_runtime.py:809 assq
+              2.096      33408  pairs.py:22 __init__
+              1.999       2691  records.py:68 constructor
+
+final, unprofiled
+(scroll frames 60 paints 4 slides 56 mean-ms 6.141583348896044 p95-ms 57.13379199733026 worst-ms 69.39095800044015)
+(drag frames 30 paints 1 slides 0 mean-ms 2.8342028007803797 p95-ms 2.0830410066992044 worst-ms 59.326874994440004)
+(resize frames 30 paints 1 slides 0 mean-ms 3.6301236672443338 p95-ms 1.732416989398189 worst-ms 91.69154199480545)
+(hover frames 12 paints 12 slides 0 mean-ms 54.03730549975686 p95-ms 58.1592500093393 worst-ms 58.1592500093393)
+(scroll frames 60 paints 4 slides 56 mean-ms 6.590609683917137 p95-ms 57.07420899125282 worst-ms 96.81783299311064)
+(drag frames 30 paints 1 slides 0 mean-ms 2.806425000017043 p95-ms 2.065166991087608 worst-ms 59.34333399636671)
+(resize frames 30 paints 1 slides 0 mean-ms 2.2965332987951115 p95-ms 1.7523330025142059 worst-ms 51.478666995535605)
+(hover frames 12 paints 12 slides 0 mean-ms 56.85330208264835 p95-ms 86.90770900284406 worst-ms 86.90770900284406)
+(scroll frames 60 paints 4 slides 56 mean-ms 6.613557650416624 p95-ms 58.73083299957216 worst-ms 93.15445799438749)
+(drag frames 30 paints 1 slides 0 mean-ms 2.81745143486963 p95-ms 2.0610000065062195 worst-ms 59.56829201022629)
+(resize frames 30 paints 1 slides 0 mean-ms 2.30430559895467 p95-ms 1.7202080052811652 worst-ms 51.833999998052604)
+(hover frames 12 paints 12 slides 0 mean-ms 55.738093583689384 p95-ms 78.81441699282732 worst-ms 78.81441699282732)
+
+final, make profile-workbench (sampled times include profiler overhead)
+Known pipe types:
+  TinyCocoaGraphicsPipe (default)
+  TinyOffscreenGraphicsPipe
+(all display modules loaded.)
+(scroll frame 17)
+[Scheme]    self ms      calls  location
+              0.564        770  scroll-within-layout [direct] src/ocotillo_bamboo/scheme/bamboo/scroll-layout.scm:287
+              0.301        551  property [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:154
+              0.290        253  translate-tree [direct] src/ocotillo_bamboo/scheme/bamboo/scroll-layout.scm:65
+              0.023          3  scroll-resolver [direct] src/ocotillo_bamboo/scheme/bamboo/scroll-ui.scm:17
+              0.018          8  advance! [direct] src/ocotillo_bamboo/scheme/bamboo/application.sld:154
+              0.016         22  refresh src/ocotillo_bamboo/scheme/bamboo/ui.sld:167
+              0.013         22  update src/ocotillo_bamboo/scheme/bamboo/screen.sld:9
+              0.012         24  _Z_debug_temp_107_lambda_ src/ocotillo_bamboo/scheme/bamboo/scroll-ui.scm:14
+              0.012         10  slide-scroll! [direct] src/ocotillo_bamboo/scheme/bamboo/scroll-ui.scm:145
+              0.011         14  layout! src/ocotillo_bamboo/scheme/bamboo/screen.sld:1
+              0.008         15  hash .venv/lib/python3.14/site-packages/ocotillo/srfi/srfi69.sld:124
+              0.007         10  slide-scroll! src/ocotillo_bamboo/scheme/bamboo/scroll-ui.scm:1
+              0.007         16  screen-position src/ocotillo_bamboo/scheme/bamboo/screen.sld:2
+              0.006         16  make-hash-table [direct] .venv/lib/python3.14/site-packages/ocotillo/srfi/srfi125.sld:64
+              0.006          4  scheduled-entry [direct] src/ocotillo_bamboo/scheme/bamboo/application.sld:107
+              0.005          2  benchmark! [direct] demos/workbench.scm:889
+              0.005          4  edge src/ocotillo_bamboo/scheme/bamboo/screen.sld:3
+              0.005         12  require-live src/ocotillo_bamboo/scheme/bamboo/screen.sld:1
+              0.004          6  bounded [direct] src/ocotillo_bamboo/scheme/bamboo/scroll-ui.scm:9
+              0.004         12  lookup [direct] src/ocotillo_bamboo/scheme/bamboo/ui.sld:91
+              0.004          4  entry src/ocotillo_bamboo/scheme/bamboo/ui.sld:5
+              0.003          4  invoke src/ocotillo_bamboo/scheme/bamboo/application.sld:21
+              0.003         12  screen-layer-closed? src/ocotillo_bamboo/scheme/bamboo/screen.sld:1
+              0.003          1  cell-ref .venv/lib/python3.14/site-packages/ocotillo_reactive/scheme/reactive/core.sld:116
+              0.002          4  application-display-scale src/ocotillo_bamboo/scheme/bamboo/application.sld:2
+[Runtime]    self ms      calls  location
+              0.604       2479  base_runtime.py:43 eq_q
+              0.433       1899  records.py:105 accessor
+              0.329        551  base_runtime.py:800 _assoc
+              0.276        861  pairs.py:131 py_to_list
+              0.248        514  control_runtime.py:273 invoke
+              0.238       1905  records.py:93 _check
+              0.213       1741  pairs.py:58 pair_q
+              0.210        456  srfi1_runtime.py:31 _rows
+              0.207        291  base_runtime.py:828 map_
+              0.188        151  cooperative.py:338 _dispatch
+              0.183        243  records.py:68 constructor
+              0.177       1214  pairs.py:69 _require_pair
+              0.174        468  pairs.py:311 cxr
+              0.171        490  control_runtime.py:59 visit
+              0.164          4  cooperative.py:422 _drive
+              0.155        468  arithmetic.py:33 add
+              0.135        666  control_runtime.py:92 has_tail_entry
+              0.119        741  pairs.py:79 cdr
+              0.119        233  control_runtime.py:59 move
+              0.112        175  srfi1_runtime.py:452 every
+              0.109        489  pairs.py:54 cons
+              0.096        551  base_runtime.py:809 assq
+              0.085       1181  srfi1_runtime.py:35 <genexpr>
+              0.078        473  pairs.py:75 car
+              0.066        533  pairs.py:62 null_q
+(scroll frame 18)
+[Scheme]    self ms      calls  location
+              5.575       8423  property [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:154
+              5.506       2920  compute [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:398
+              3.490       7176  paint-body src/ocotillo_bamboo/scheme/bamboo/ui.sld:429
+              1.532       1676  contents! src/ocotillo_bamboo/scheme/bamboo/ui.sld:470
+              1.312       1710  reuse-children [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:370
+              1.259       1979  retain! src/ocotillo_bamboo/scheme/bamboo/ui.sld:105
+              1.214       1020  allocate [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:268
+              0.932       1105  limit [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:256
+              0.826        722  reuse [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:353
+              0.601        211  type-style [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:174
+              0.561        275  draw! src/ocotillo_bamboo/scheme/bamboo/ui.sld:229
+              0.540       1108  group! src/ocotillo_bamboo/scheme/bamboo/ui.sld:160
+              0.492        804  hash .venv/lib/python3.14/site-packages/ocotillo/srfi/srfi69.sld:124
+              0.487        537  _Z_debug_temp_63_lambda_ src/ocotillo_bamboo/scheme/bamboo/ui.sld:256
+              0.452        696  cascade [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:180
+              0.441        386  mount [direct] src/ocotillo_bamboo/scheme/bamboo/ui.sld:772
+              0.394        465  build [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:196
+              0.348        265  cell-ref .venv/lib/python3.14/site-packages/ocotillo_reactive/scheme/reactive/core.sld:116
+              0.314        818  resolve [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:251
+              0.305        584  hpad [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:246
+              0.294        498  paint-card src/ocotillo_bamboo/scheme/bamboo/ui.sld:310
+              0.276       1238  _Z_debug_temp_10_visit src/ocotillo_bamboo/scheme/bamboo/card-paint.scm:6
+              0.274        253  translate-tree [direct] src/ocotillo_bamboo/scheme/bamboo/scroll-layout.scm:65
+              0.256        253  move-card [direct] src/ocotillo_bamboo/scheme/bamboo/scroll-layout.scm:71
+              0.252         76  place-cards [direct] src/ocotillo_bamboo/scheme/bamboo/scroll-layout.scm:167
+[Runtime]    self ms      calls  location
+             19.225      19436  cooperative.py:338 _dispatch
+             15.854          4  cooperative.py:422 _drive
+             12.701      51124  base_runtime.py:43 eq_q
+              6.009      24741  records.py:105 accessor
+              5.962      11880  base_runtime.py:800 _assoc
+              5.719        879  hashing.py:114 structural_hash
+              5.316      42626  pairs.py:58 pair_q
+              5.153      24817  control_runtime.py:92 has_tail_entry
+              4.761      31544  pairs.py:69 _require_pair
+              4.419      19436  cooperative.py:135 request
+              4.178       5320  base_runtime.py:123 _equal_trees
+              3.899      11446  pairs.py:131 py_to_list
+              3.788      14280  base_runtime.py:54 eqv_q
+              3.526      14068  pairs.py:54 cons
+              3.477      18956  control_runtime.py:99 is_trampoline
+              3.397      25090  records.py:93 _check
+              3.239       6372  pairs.py:311 cxr
+              2.700      16764  pairs.py:79 cdr
+              2.461      14780  pairs.py:75 car
+              2.108      11723  base_runtime.py:809 assq
+              2.061       3464  control_runtime.py:138 trampolined
+              1.817       2569  base_runtime.py:283 _extremum
+              1.790       3516  pairs.py:93 scheme_list
+              1.579       1535  hash_tables.py:117 _wrapped
+              1.506      22412  pairs.py:22 __init__
+(drag frame 0)
+[Scheme]    self ms      calls  location
+              3.818       5781  property [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:154
+              3.698       1734  compute [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:398
+              2.370       5090  paint-body src/ocotillo_bamboo/scheme/bamboo/ui.sld:429
+              1.653       2207  build [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:196
+              1.339       1710  reuse-children [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:370
+              0.859        991  contents! src/ocotillo_bamboo/scheme/bamboo/ui.sld:470
+              0.830        722  reuse [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:353
+              0.742       1210  retain! src/ocotillo_bamboo/scheme/bamboo/ui.sld:105
+              0.686        547  action-face [direct] src/ocotillo_bamboo/scheme/bamboo/workbench.scm:24
+              0.658        632  allocate [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:268
+              0.626        741  limit [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:256
+              0.568        453  compound [direct] src/ocotillo_bamboo/scheme/bamboo/component-properties.scm:2
+              0.530       1080  prop [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:41
+              0.492        176  type-style [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:174
+              0.470       1107  group! src/ocotillo_bamboo/scheme/bamboo/ui.sld:160
+              0.415       1103  _Z_debug_temp_18_lambda_ src/ocotillo_bamboo/scheme/bamboo/ui.sld:5
+              0.398        662  hash .venv/lib/python3.14/site-packages/ocotillo/srfi/srfi69.sld:124
+              0.387        275  cell-ref .venv/lib/python3.14/site-packages/ocotillo_reactive/scheme/reactive/core.sld:116
+              0.361        563  cascade [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:180
+              0.316       1525  lookup [direct] src/ocotillo_bamboo/scheme/bamboo/private/behavior.sld:97
+              0.268        510  paint-card src/ocotillo_bamboo/scheme/bamboo/ui.sld:310
+              0.266        558  distance [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:29
+              0.264       1246  _Z_debug_temp_10_visit src/ocotillo_bamboo/scheme/bamboo/card-paint.scm:6
+              0.252        130  control-view [direct] src/ocotillo_bamboo/scheme/bamboo/theme.sld:47
+              0.249        208  icon-node [direct] src/ocotillo_bamboo/scheme/bamboo/private/icons.sld:28
+[Runtime]    self ms      calls  location
+             13.367      14107  cooperative.py:338 _dispatch
+             11.338      47472  base_runtime.py:43 eq_q
+             11.256          4  cooperative.py:422 _drive
+              6.029      25309  records.py:105 accessor
+              5.132        752  hashing.py:114 structural_hash
+              4.803       9067  base_runtime.py:800 _assoc
+              4.747      23165  control_runtime.py:92 has_tail_entry
+              4.213      33719  pairs.py:58 pair_q
+              3.874       9155  pairs.py:131 py_to_list
+              3.742       4615  base_runtime.py:123 _equal_trees
+              3.636      23889  pairs.py:69 _require_pair
+              3.488      14133  base_runtime.py:54 eqv_q
+              3.393      25770  records.py:93 _check
+              3.380      14107  cooperative.py:135 request
+              3.075      14077  pairs.py:54 cons
+              2.409      13812  control_runtime.py:99 is_trampoline
+              2.071      12427  pairs.py:79 cdr
+              2.068       4079  pairs.py:311 cxr
+              1.913      11462  pairs.py:75 car
+              1.871       2403  records.py:68 constructor
+              1.783       4073  pairs.py:93 scheme_list
+              1.684       2809  control_runtime.py:138 trampolined
+              1.651       9003  base_runtime.py:809 assq
+              1.575      25383  pairs.py:22 __init__
+              1.424        790  pairs.py:100 list_to_py
+(drag frame 10)
+[Scheme]    self ms      calls  location
+              0.132        122  translate-tree [direct] src/ocotillo_bamboo/scheme/bamboo/scroll-layout.scm:65
+              0.118        128  make-layout-translator [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:640
+              0.101         65  _Z_debug_temp_20_lambda_ src/ocotillo_bamboo/scheme/bamboo/ui.sld:19
+              0.069         24  hit-path [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:722
+              0.029          2  _Z_debug_temp_21_lambda_ src/ocotillo_bamboo/scheme/bamboo/ui-motion.scm:8
+              0.014         21  property [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:154
+              0.012          8  advance! [direct] src/ocotillo_bamboo/scheme/bamboo/application.sld:154
+              0.012          4  _Z_debug_temp_218_lambda_ demos/workbench.scm:24
+              0.011         22  update src/ocotillo_bamboo/scheme/bamboo/screen.sld:9
+              0.009         14  layout! src/ocotillo_bamboo/scheme/bamboo/screen.sld:1
+              0.007          2  benchmark! [direct] demos/workbench.scm:889
+              0.006          4  point! demos/workbench.scm:2
+              0.006          4  scheduled-entry [direct] src/ocotillo_bamboo/scheme/bamboo/application.sld:107
+              0.005          9  refresh src/ocotillo_bamboo/scheme/bamboo/ui.sld:167
+              0.005          4  edge src/ocotillo_bamboo/scheme/bamboo/screen.sld:3
+              0.004          3  cell-ref .venv/lib/python3.14/site-packages/ocotillo_reactive/scheme/reactive/core.sld:116
+              0.004          6  _Z_debug_temp_19_lambda_ src/ocotillo_bamboo/scheme/bamboo/ui.sld:14
+              0.004          7  ui-layout src/ocotillo_bamboo/scheme/bamboo/ui-motion.scm:2
+              0.003          8  ui-preview-offset! src/ocotillo_bamboo/scheme/bamboo/ui.sld:2
+              0.003          1  hit-test [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:718
+              0.003          4  application-display-scale src/ocotillo_bamboo/scheme/bamboo/application.sld:2
+              0.003          6  deliver! src/ocotillo_bamboo/scheme/bamboo/interaction.sld:26
+              0.003          4  screen-position src/ocotillo_bamboo/scheme/bamboo/screen.sld:2
+              0.002          4  bounded demos/workbench.scm:1
+              0.002          7  ui-point src/ocotillo_bamboo/scheme/bamboo/ui.sld:1
+[Runtime]    self ms      calls  location
+              0.281        260  cooperative.py:338 _dispatch
+              0.263          4  cooperative.py:422 _drive
+              0.223       1629  pairs.py:69 _require_pair
+              0.204        490  pairs.py:311 cxr
+              0.188       1653  pairs.py:58 pair_q
+              0.174        530  arithmetic.py:33 add
+              0.140        940  pairs.py:79 cdr
+              0.118        509  records.py:105 accessor
+              0.105        689  pairs.py:75 car
+              0.091        123  records.py:68 constructor
+              0.085        389  control_runtime.py:92 has_tail_entry
+              0.073         69  cooperative.py:165 _map
+              0.069        515  records.py:93 _check
+              0.068        120  control_runtime.py:59 visit
+              0.063        260  cooperative.py:135 request
+              0.061        121  control_runtime.py:273 invoke
+              0.057        260  pairs.py:54 cons
+              0.055         71  base_runtime.py:828 map_
+              0.050        253  control_runtime.py:99 is_trampoline
+              0.043         93  pairs.py:131 py_to_list
+              0.038         78  scheme_python_runtime.py:28 _python_name
+              0.037         78  scheme_python_runtime.py:241 call_method
+              0.033         78  scheme_python_runtime.py:234 method_ref
+              0.028        423  pairs.py:22 __init__
+              0.021        180  pairs.py:62 null_q
+(resize frame 0)
+[Scheme]    self ms      calls  location
+              3.854       5779  property [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:154
+              3.449       1737  compute [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:398
+              2.302       5016  paint-body src/ocotillo_bamboo/scheme/bamboo/ui.sld:429
+              1.666       2195  build [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:196
+              1.327       1710  reuse-children [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:370
+              0.854        722  reuse [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:353
+              0.811        968  contents! src/ocotillo_bamboo/scheme/bamboo/ui.sld:470
+              0.712        547  action-face [direct] src/ocotillo_bamboo/scheme/bamboo/workbench.scm:24
+              0.697       1154  retain! src/ocotillo_bamboo/scheme/bamboo/ui.sld:105
+              0.646        635  allocate [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:268
+              0.622        741  limit [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:256
+              0.571        453  compound [direct] src/ocotillo_bamboo/scheme/bamboo/component-properties.scm:2
+              0.535       1072  prop [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:41
+              0.498        176  type-style [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:174
+              0.457       1094  group! src/ocotillo_bamboo/scheme/bamboo/ui.sld:160
+              0.425        575  same-value? [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:328
+              0.384        648  hash .venv/lib/python3.14/site-packages/ocotillo/srfi/srfi69.sld:124
+              0.381        272  cell-ref .venv/lib/python3.14/site-packages/ocotillo_reactive/scheme/reactive/core.sld:116
+              0.366        563  cascade [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:180
+              0.338        956  _Z_debug_temp_18_lambda_ src/ocotillo_bamboo/scheme/bamboo/ui.sld:5
+              0.319       1524  lookup [direct] src/ocotillo_bamboo/scheme/bamboo/private/behavior.sld:97
+              0.269        130  control-view [direct] src/ocotillo_bamboo/scheme/bamboo/theme.sld:47
+              0.267        554  distance [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:29
+              0.263        208  icon-node [direct] src/ocotillo_bamboo/scheme/bamboo/private/icons.sld:28
+              0.255       1238  _Z_debug_temp_10_visit src/ocotillo_bamboo/scheme/bamboo/card-paint.scm:6
+[Runtime]    self ms      calls  location
+             12.663      13600  cooperative.py:338 _dispatch
+             11.536      48520  base_runtime.py:43 eq_q
+             10.737          4  cooperative.py:422 _drive
+              6.002      25253  records.py:105 accessor
+              5.033        738  hashing.py:114 structural_hash
+              4.885       9132  pairs.py:131 py_to_list
+              4.757       9060  base_runtime.py:800 _assoc
+              4.726      22799  control_runtime.py:92 has_tail_entry
+              4.260      34141  pairs.py:58 pair_q
+              3.623       4527  base_runtime.py:123 _equal_trees
+              3.614      23823  pairs.py:69 _require_pair
+              3.408      13903  base_runtime.py:54 eqv_q
+              3.393      25703  records.py:93 _check
+              3.255      13600  cooperative.py:135 request
+              3.016      13754  pairs.py:54 cons
+              2.360      13237  control_runtime.py:99 is_trampoline
+              2.023      12215  pairs.py:79 cdr
+              1.931       3810  pairs.py:311 cxr
+              1.919      11608  pairs.py:75 car
+              1.768       4019  pairs.py:93 scheme_list
+              1.722       2381  records.py:68 constructor
+              1.688       2790  control_runtime.py:138 trampolined
+              1.654       9000  base_runtime.py:809 assq
+              1.566      25069  pairs.py:22 __init__
+              1.460        790  pairs.py:100 list_to_py
+(resize frame 10)
+[Scheme]    self ms      calls  location
+              0.424        207  hit-path [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:722
+              0.108        200  property [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:154
+              0.012          8  advance! [direct] src/ocotillo_bamboo/scheme/bamboo/application.sld:154
+              0.012         17  make-layout-translator [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:640
+              0.012         22  update src/ocotillo_bamboo/scheme/bamboo/screen.sld:9
+              0.009         14  layout! src/ocotillo_bamboo/scheme/bamboo/screen.sld:1
+              0.007          2  benchmark! [direct] demos/workbench.scm:889
+              0.006          3  _Z_debug_temp_218_lambda_ demos/workbench.scm:24
+              0.005          4  scheduled-entry [direct] src/ocotillo_bamboo/scheme/bamboo/application.sld:107
+              0.005          9  refresh src/ocotillo_bamboo/scheme/bamboo/ui.sld:167
+              0.005          3  translate-tree [direct] src/ocotillo_bamboo/scheme/bamboo/scroll-layout.scm:65
+              0.004          4  edge src/ocotillo_bamboo/scheme/bamboo/screen.sld:3
+              0.004          3  cell-ref .venv/lib/python3.14/site-packages/ocotillo_reactive/scheme/reactive/core.sld:116
+              0.004          8  ui-preview-offset! src/ocotillo_bamboo/scheme/bamboo/ui.sld:2
+              0.003          4  point! demos/workbench.scm:2
+              0.003          6  _Z_debug_temp_19_lambda_ src/ocotillo_bamboo/scheme/bamboo/ui.sld:14
+              0.003          7  ui-layout src/ocotillo_bamboo/scheme/bamboo/ui-motion.scm:2
+              0.003          1  hit-test [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:718
+              0.002          4  invoke src/ocotillo_bamboo/scheme/bamboo/application.sld:21
+              0.002          4  screen-position src/ocotillo_bamboo/scheme/bamboo/screen.sld:2
+              0.002          4  application-display-scale src/ocotillo_bamboo/scheme/bamboo/application.sld:2
+              0.002          6  deliver! src/ocotillo_bamboo/scheme/bamboo/interaction.sld:26
+              0.002          7  ui-point src/ocotillo_bamboo/scheme/bamboo/ui.sld:1
+              0.002          2  _Z_debug_temp_21_lambda_ src/ocotillo_bamboo/scheme/bamboo/ui-motion.scm:8
+              0.002          2  bounded demos/workbench.scm:1
+[Runtime]    self ms      calls  location
+              0.194        884  records.py:105 accessor
+              0.167        637  base_runtime.py:43 eq_q
+              0.143        129  cooperative.py:338 _dispatch
+              0.135        985  pairs.py:69 _require_pair
+              0.133       1188  pairs.py:58 pair_q
+              0.131          4  cooperative.py:422 _drive
+              0.112        890  records.py:93 _check
+              0.099        199  pairs.py:214 reverse
+              0.098        200  base_runtime.py:800 _assoc
+              0.096        468  pairs.py:179 _proper_list_items
+              0.086        583  pairs.py:75 car
+              0.068        610  pairs.py:62 null_q
+              0.065        251  arithmetic.py:154 num_le
+              0.060        402  pairs.py:79 cdr
+              0.053        120  pairs.py:311 cxr
+              0.043        206  pairs.py:131 py_to_list
+              0.036        200  base_runtime.py:809 assq
+              0.033        202  pairs.py:115 _require_list_end
+              0.032        129  cooperative.py:135 request
+              0.031        143  control_runtime.py:92 has_tail_entry
+              0.026        122  control_runtime.py:99 is_trampoline
+              0.023         66  arithmetic.py:33 add
+              0.021        307  pairs.py:22 __init__
+              0.016         12  control_runtime.py:855 dynamic_environment
+              0.014        209  booleans.py:6 not_
+(hover frame 4)
+[Scheme]    self ms      calls  location
+              4.176       6495  property [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:154
+              3.418       1741  compute [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:398
+              2.481       5406  paint-body src/ocotillo_bamboo/scheme/bamboo/ui.sld:429
+              1.721       2315  build [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:196
+              1.362       1768  reuse-children [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:370
+              0.996        474  hit-path [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:722
+              0.918       1082  contents! src/ocotillo_bamboo/scheme/bamboo/ui.sld:470
+              0.856        742  reuse [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:353
+              0.764       1240  retain! src/ocotillo_bamboo/scheme/bamboo/ui.sld:105
+              0.656        547  action-face [direct] src/ocotillo_bamboo/scheme/bamboo/workbench.scm:24
+              0.645        635  allocate [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:268
+              0.616        741  limit [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:256
+              0.559        453  compound [direct] src/ocotillo_bamboo/scheme/bamboo/component-properties.scm:2
+              0.554       1132  prop [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:41
+              0.516        186  type-style [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:174
+              0.464       1094  group! src/ocotillo_bamboo/scheme/bamboo/ui.sld:160
+              0.434        304  cell-ref .venv/lib/python3.14/site-packages/ocotillo_reactive/scheme/reactive/core.sld:116
+              0.385        651  hash .venv/lib/python3.14/site-packages/ocotillo/srfi/srfi69.sld:124
+              0.376        601  cascade [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:180
+              0.346       1635  lookup [direct] src/ocotillo_bamboo/scheme/bamboo/private/behavior.sld:97
+              0.278        590  distance [direct] src/ocotillo_bamboo/scheme/bamboo/layout.sld:29
+              0.257       1238  _Z_debug_temp_10_visit src/ocotillo_bamboo/scheme/bamboo/card-paint.scm:6
+              0.249        208  icon-node [direct] src/ocotillo_bamboo/scheme/bamboo/private/icons.sld:28
+              0.248        130  control-view [direct] src/ocotillo_bamboo/scheme/bamboo/theme.sld:47
+              0.244        506  paint-card src/ocotillo_bamboo/scheme/bamboo/ui.sld:310
+[Runtime]    self ms      calls  location
+             12.868      13373  cooperative.py:338 _dispatch
+             12.027      49994  base_runtime.py:43 eq_q
+             10.486          4  cooperative.py:422 _drive
+              6.428      27366  records.py:105 accessor
+              5.241       9852  base_runtime.py:800 _assoc
+              5.059        741  hashing.py:114 structural_hash
+              4.599      22615  control_runtime.py:92 has_tail_entry
+              4.431      35935  pairs.py:58 pair_q
+              4.173       9901  pairs.py:131 py_to_list
+              4.001       4804  base_runtime.py:123 _equal_trees
+              3.813      25535  pairs.py:69 _require_pair
+              3.726      14971  base_runtime.py:54 eqv_q
+              3.647      27817  records.py:93 _check
+              3.049      13854  pairs.py:54 cons
+              2.967      13373  cooperative.py:135 request
+              2.301      13018  control_runtime.py:99 is_trampoline
+              2.115      12911  pairs.py:79 cdr
+              2.080      12624  pairs.py:75 car
+              2.060       4142  pairs.py:311 cxr
+              1.769       9776  base_runtime.py:809 assq
+              1.758       4051  pairs.py:93 scheme_list
+              1.757       2483  records.py:68 constructor
+              1.735       2883  control_runtime.py:138 trampolined
+              1.596      25771  pairs.py:22 __init__
+              1.442        794  pairs.py:100 list_to_py

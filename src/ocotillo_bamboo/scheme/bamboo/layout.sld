@@ -10,7 +10,7 @@
           scroll-view scroll-position scrollbar scroll-direction virtual-grid
           item-height item-version overscan grid-next-index hit-path scroll-within-layout
           opacity gradient border shadow nine-slice transition-color
-          layout preferred-size relayout transition-layout map-layout-rects
+          layout preferred-size relayout transition-layout map-layout-rects make-layout-translator
           tween spring transition-enter transition-exit shared-element
           placement-object placement-rect placement-children hit-test
           layout-keys find-placement walk-layout next-key direction-key)
@@ -31,10 +31,12 @@
       x)
     (define (positive x)
       (unless (> (distance x) 0) (error "expected positive length" x)) x)
-    (define (fill weight) (dimension 'fill (positive weight)))
+    (define unit-fill (dimension 'fill 1))
+    (define (fill weight)
+      (if (eqv? weight 1) unit-fill (dimension 'fill (positive weight))))
     (define (percent value) (dimension 'percent (distance value)))
     (define (length-value x)
-      (cond ((eq? x 'fit) x) ((eq? x 'fill) (fill 1))
+      (cond ((eq? x 'fit) x) ((eq? x 'fill) unit-fill)
             ((dimension? x) x) (else (distance x))))
     (define (prop k v) (make-style (list (cons k v))))
     (define-syntax declarations
@@ -133,10 +135,10 @@
     (define (row-tracks . sizes) (track-list 'row-tracks sizes))
     (define (auto-tracks minimum) (prop 'tracks (positive minimum)))
     (define (grid-tracks obj w)
-      (let ((ts (property obj 'tracks (list (fill 1)))) (g (property obj 'gap 0)))
+      (let ((ts (property obj 'tracks (list unit-fill))) (g (property obj 'gap 0)))
         (if (list? ts) ts
             (make-list (max 1 (min (length (flow-children obj))
-                                   (exact (floor (/ (+ w g) (+ ts g)))))) (fill 1)))))
+                                   (exact (floor (/ (+ w g) (+ ts g)))))) unit-fill))))
     ;; Entries are stored latest first. A style can itself contain other styles.
     (define (style . styles)
       (make-style (fold (lambda (s acc) (append (entries s) acc)) '() styles)))
@@ -251,12 +253,15 @@
             ((eq? spec 'fit) preferred)
             ((weighted? spec) available)
             (else (* available (/ (amount spec) 100)))))
-    (define (low obj axis) (property obj (if (eq? axis 'width) 'min-width 'min-height) 0))
-    (define (high obj axis) (property obj (if (eq? axis 'width) 'max-width 'max-height) +inf.0))
     (define (limit obj axis n)
-      (let ((lo (low obj axis)) (hi (high obj axis)))
-        (cond ((< hi lo) (error "inverted size limits" axis))
-              ((< n lo) lo) ((> n hi) hi) (else n))))
+      (let* ((props (properties obj)) (width? (eq? axis 'width))
+             (lower (assq (if width? 'min-width 'min-height) props))
+             (upper (assq (if width? 'max-width 'max-height) props)))
+        (if (or lower upper)
+            (let ((lo (if lower (cdr lower) 0)) (hi (if upper (cdr upper) +inf.0)))
+              (cond ((< hi lo) (error "inverted size limits" axis))
+                    ((< n lo) lo) ((> n hi) hi) (else n)))
+            (max 0 n))))
 
     ;; Solve sum(clamp(weight * share)) = budget. Freeze only constraints
     ;; on the side of the residual, since the other bounds may become slack.
@@ -327,14 +332,14 @@
             ((pair? a) (and (pair? b) (same-value? (car a) (car b))
                             (same-value? (cdr a) (cdr b))))
             (else (equal? a b))))
-    (define paint-properties
-      '(background color texture key clip transition-layout gradient border shadow opacity slice
+    (define non-sizing-properties
+      '(arrange background color texture key clip transition-layout gradient border shadow opacity slice
         transition-color transition-enter transition-exit shared-element card-version card-leaves))
     ;; Skip paint entries in place. Building two geometry lists for every
     ;; comparison was especially costly when the first child changed.
     (define (same-geometry? a b)
-      (cond ((and (pair? a) (memq (caar a) paint-properties)) (same-geometry? (cdr a) b))
-            ((and (pair? b) (memq (caar b) paint-properties)) (same-geometry? a (cdr b)))
+      (cond ((and (pair? a) (memq (caar a) non-sizing-properties)) (same-geometry? (cdr a) b))
+            ((and (pair? b) (memq (caar b) non-sizing-properties)) (same-geometry? a (cdr b)))
             ((null? a) (null? b))
             (else (and (pair? b) (same-value? (car a) (car b))
                        (same-geometry? (cdr a) (cdr b))))))
@@ -349,14 +354,22 @@
       (let ((kind (flow-kind obj)) (prior (placement-object old)))
         (and (eq? kind (flow-kind prior))
              (case kind
-               ((custom) #f)
+               ;; Custom arrangers position children but never compute the
+               ;; parent's preferred size. Defer them like viewports.
+               ((custom)
+                (and (same-geometry? (properties obj) (properties prior))
+                     (reuse-children obj old #t)
+                     (lambda (refill) (refill obj old))))
                ((scroll-view virtual-grid)
                 (and (every (lambda (k) (same-value? (property obj k) (property prior k)))
                             '(width height min-width max-width min-height max-height
                               padding align-self aspect-ratio offset))
                      (lambda (refill) (refill obj old))))
                (else
-                (let ((same? (same-value? (properties obj) (properties prior))))
+                ;; Most property lists compare directly. Fall back to
+                ;; structural dimensions for independently built lengths.
+                (let ((same? (or (equal? (properties obj) (properties prior))
+                                 (same-value? (properties obj) (properties prior)))))
                   (and (or same? (same-geometry? (properties obj) (properties prior)))
                        (reuse-children obj old same?))))))))
     (define (reuse-children obj old same?)
@@ -404,9 +417,17 @@
                     node)))))
       ;; Named walks pass recursion into the grid helpers explicitly.
       ;; This keeps a finished pass from retaining the view's callbacks.
+      (define sizes #f)
       (define (measure root extent)
+        (unless sizes (set! sizes (make-hash-table eq?)))
         (let measure ((obj root) (available extent))
-          (let* ((obj (expand obj available))
+          (let ((last (hash-table-ref/default sizes obj #f)))
+            (if (and last (= (car last) available)) (cdr last)
+                (let ((result (natural-size obj available measure)))
+                  (hash-table-set! sizes obj (cons available result))
+                  result)))))
+      (define (natural-size obj available measure)
+        (let* ((obj (expand obj available))
                  (ws (property obj 'width 'fit)) (hs (property obj 'height 'fit))
                  (ratio (property obj 'aspect-ratio))
                  (pad (inset obj)) (kind (flow-kind obj))
@@ -456,10 +477,10 @@
                               (if ratio (if (number? hs) (* ratio hs) available)
                                   (+ (car natural) (hpad pad)))))))
               (list actual (limit obj 'height (cond ((number? hs) hs) (ratio (/ actual ratio))
-                                                 (else (+ (cadr natural) (vpad pad))))))))))
+                                                 (else (+ (cadr natural) (vpad pad)))))))))
       (define (alignment-of obj k) (property k 'align-self (property obj 'align 'stretch)))
       (define (cross k axis size pref how)
-        (limit k axis (resolve (property k axis (if (eq? how 'stretch) (fill 1) 'fit)) size pref)))
+        (limit k axis (resolve (property k axis (if (eq? how 'stretch) unit-fill 'fit)) size pref)))
       (define (linear obj kids w h horizontal?)
         (let* ((main (if horizontal? 'width 'height)) (other (if horizontal? 'height 'width))
                (extent (if horizontal? w h)) (across (if horizontal? h w))
@@ -488,7 +509,7 @@
                kids starts sizes)))
       (define (track-sizes ts extent gap preferred)
         (define (spec t)
-          (if (bounded? t) (if (weighted? (caddr t)) (caddr t) (fill 1)) t))
+          (if (bounded? t) (if (weighted? (caddr t)) (caddr t) unit-fill) t))
         (define (bound t)
           (if (bounded? t)
               (lambda (v) (max (cadr t) (if (number? (caddr t)) (min v (caddr t)) v)))
@@ -506,7 +527,7 @@
           (let ((line (list-ref lines i)))
             (largest (map (lambda (k cw) (cadr (measure k cw))) line (take sizes (length line))))))
         (let* ((given (property obj 'row-tracks '()))
-               (specs (map (lambda (i) (if (< i (length given)) (list-ref given i) (fill 1)))
+               (specs (map (lambda (i) (if (< i (length given)) (list-ref given i) unit-fill))
                            (iota (length lines)))))
           (if h (track-sizes specs h g preferred)
               (map (lambda (i t) (cond ((number? t) t)
@@ -592,8 +613,10 @@
                        (lambda (viewport prior)
                          (on-arrange viewport)
                          (let ((r (placement-rect prior)))
-                           (place-scroll viewport (car r) (cadr r) (caddr r) (cadddr r)
-                                         measure place resolve-scroll prior measure-text on-arrange)))))
+                           (if (eq? 'custom (flow-kind viewport))
+                               (fresh viewport (car r) (cadr r) (caddr r) (cadddr r) prior place)
+                               (place-scroll viewport (car r) (cadr r) (caddr r) (cadddr r)
+                                             measure place resolve-scroll prior measure-text on-arrange))))))
                 (begin (on-arrange resolved)
                        (cond
                          ((memq (flow-kind resolved) '(scroll-view virtual-grid))
@@ -602,11 +625,12 @@
                                (null? (flow-children resolved)))
                           (placed resolved (list x y w h) '()))
                          (else (fresh resolved x y w h old place))))))))
-      (let ((styled (cascade root '())))
+      (let* ((styled (cascade root '()))
+             (result (if height (place-root styled) (measure styled (distance width)))))
+        (when sizes (hash-table-clear! sizes))
         (if height
-            (let ((result (place-root styled)))
-              (placed (placement-object result) (placement-rect result) (placement-children result)))
-            (measure styled (distance width)))))
+            (placed (placement-object result) (placement-rect result) (placement-children result))
+            result)))
 
     ;;> Map a subtree's absolute rectangles without measuring it. The selector
     ;;> returns a rectangle procedure or #f to inherit the parent's transform.
@@ -617,6 +641,25 @@
           (if (and (not f) (every eq? kids next)) p
               (placed (placement-object p)
                       (if f (f (placement-rect p)) (placement-rect p)) next)))))
+
+    ;;> Prepare repeated absolute offsets of a key in one placement tree.
+    ;;> The returned procedure takes dx and dy. Unaffected branches are shared.
+    (define (make-layout-translator tree key)
+      (define plan
+        (let visit ((p tree))
+          (cond ((equal? key (property (placement-object p) 'key))
+                 (lambda (move) (translate-tree p move #f)))
+                ((null? (placement-children p)) p)
+                (else
+                 (let ((kids (map visit (placement-children p))))
+                   (if (every placement? kids) p
+                       (lambda (move)
+                         (placed (placement-object p) (placement-rect p)
+                           (map (lambda (k) (if (procedure? k) (k move) k)) kids)))))))))
+      (lambda (dx dy)
+        (if (procedure? plan)
+            (plan (lambda (r) (cons (+ (car r) dx) (cons (+ (cadr r) dy) (cddr r)))))
+            tree)))
 
     (define (walk-layout tree visit)
       (visit tree)

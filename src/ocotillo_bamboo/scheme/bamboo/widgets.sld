@@ -46,6 +46,7 @@
           (only (bamboo actions) on-action!)
           (only (srfi 152) string-contains) (bamboo layout) (bamboo ui)
           (prefix (bamboo interaction) c:)
+          (only (bamboo private behavior) indexed-list)
           (only (srfi 1) list-index filter delete-duplicates every iota take drop)
           (only (bamboo interaction) copy-text! minimum maximum step scrub precision integer-mode suffix select-all-on-focus parse-number format-number rounding on-delta
                 placeholder max-length validate-text bind-value value-binding)
@@ -126,7 +127,7 @@
       (syntax-rules ()
         ((_ (name constructor) ...)
          (begin (define (name . args) (styled-widget constructor args)) ...))))
-    (widgets (raw-number-field c:number-field-behavior) (raw-button c:button-behavior) (raw-toggle c:toggle-behavior) (raw-checkbox c:checkbox-behavior)
+    (widgets (raw-indexed-list indexed-list) (raw-number-field c:number-field-behavior) (raw-button c:button-behavior) (raw-toggle c:toggle-behavior) (raw-checkbox c:checkbox-behavior)
              (raw-slider c:slider-behavior) (raw-radio-group c:radio-group-behavior) (raw-dropdown c:dropdown-behavior)
              (raw-scroll-list c:scroll-list-behavior) (raw-progress-bar c:progress-bar-behavior)
              (raw-text-field c:text-field-behavior) (raw-text-area c:text-area-behavior))

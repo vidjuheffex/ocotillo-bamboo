@@ -2,7 +2,7 @@
 (import (scheme base) (scheme char) (scheme cxr) (scheme file) (scheme read)
         (scheme write) (scheme process-context) (reactive) (ocotillo python)
         (only (srfi 1) iota filter every delete-duplicates take drop)
-        (only time perf-counter) (only (srfi 132) list-sort) (only (srfi 152) string-contains)
+        (only (ocotillo profile) with-profile) (only time perf-counter) (only (srfi 132) list-sort) (only (srfi 152) string-contains)
         (only panda3d.core loadPrcFileData Filename)
         (bamboo scene) (bamboo edits) (bamboo application) (bamboo actions) (bamboo action-input)
         (bamboo layout) (bamboo ui) (bamboo widgets) (bamboo theme) (bamboo icons))
@@ -107,6 +107,7 @@
     (if (eq? order 'manual) ids
         (list-sort (lambda (a b) (if descending? (before? b a) (before? a b))) ids))))
 (define-computed rows (visible))
+(define-computed row-vector (list->vector rows))
 (define-computed palette
   (if night? night-theme
       (theme paper-theme (theme-token 'base "#e3e6e6") (theme-token 'panel "#fafbfa")
@@ -356,7 +357,7 @@
                       (on-click (lambda () (set! order 'manual))) (selected (eq? order 'manual))))))
     (if (eq? page 'Cards)
         (data-view
-          (@ (key 'assets) (items rows) (item-version material-version) (selection selected) (on-select choose!) (render draw)
+          (@ (key 'assets) (items row-vector) (item-version material-version) (selection selected) (on-select choose!) (render draw)
              (height (max 110 (- h (if compact? 126 134)))) (row-height 150) (tile 155)))
         (data-table
           (@ (key 'assets)
@@ -365,7 +366,7 @@
             (column (width 10) (height 30) (splitter (@ (key 'col-resize))))
             (wide (sort-by 'type "Type"))
             (fixed 124 (sort-by 'finish "Finish"))))
-             (items rows) (item-version material-version) (selection selected) (on-select choose!) (render draw)
+             (items row-vector) (item-version material-version) (selection selected) (on-select choose!) (render draw)
              (height (max 110 (- h (if compact? 165 181)))) (row-height (if compact? 34 44)))))))
 (define (topbar)
   (row (gap 7) (align 'center)
@@ -471,7 +472,7 @@
             (browser body-h (- w 38 pane (if (memq dock '(float window)) 0 274)))
             (and (eq? dock 'right) (inspector)))
           (row (align 'center) (gap 12)
-            (head (string-append (cond ((null? folders) "All") ((null? (cdr folders)) (symbol->string (car folders))) (else "Multiple")) "    /    " (num (length rows)) " materials"))
+            (head (string-append (cond ((null? folders) "All") ((null? (cdr folders)) (symbol->string (car folders))) (else "Multiple")) "    /    " (num (vector-length row-vector)) " materials"))
             (tag (string-append (num (length selected)) " selected"))
             (space) (tag "Shift   Range       Ctrl   Toggle       Right click   Menu       Drag rows or tabs")))
         (and floating?
@@ -497,8 +498,8 @@
 (define drag #f)
 (define hover-key #f)
 (define (row-id k)
-  (and (pair? k) (eq? 'assets (car k)) (< (cadr k) (length rows))
-       (list-ref rows (cadr k))))
+  (and (pair? k) (eq? 'assets (car k)) (< (cadr k) (vector-length row-vector))
+       (vector-ref row-vector (cadr k))))
 (define (bounded n lo hi) (exact (round (max lo (min hi n)))))
 (define (point! event tree x y)
   (define target (and tree (hit-test tree x y)))
@@ -887,6 +888,11 @@
 ;; Measure application updates without rendering or vsync. Use structural
 ;; assertions so machines with different CPU speeds run the same workload.
 (define (benchmark!)
+  (define profiling? (member "--profile-frames" (command-line)))
+  (define (sample? name i)
+    (and profiling?
+         (case name ((scroll) (memv i '(17 18))) ((hover) (= i 4))
+               ((drag resize) (memv i '(0 10))) (else #f))))
   (define trace? (member "--trace" (command-line)))
   (define (measure name frames input!)
     (define paints 0)
@@ -900,12 +906,27 @@
           ((scroll) (set! slides (+ 1 slides)))))))
     (for-each
       (lambda (i)
-        (let ((before (perf-counter)) (count paints))
+        (define (step)
           (input! i)
-          (advance! app (/ 1. 60))
+          (advance! app (/ 1. 60)))
+        (let ((before (perf-counter)) (count paints))
+          (if (sample? name i)
+              (begin
+                (write (list name 'frame i) (current-error-port))
+                (newline (current-error-port))
+                (with-profile step))
+              (step))
           (set! samples (cons (* 1000 (- (perf-counter) before)) samples))
-          (when (and trace? (> paints count))
-            (set! paint-times (cons (list i (car samples) (ui-stats view)) paint-times)))))
+          (when (> paints count)
+            (let ((stats (ui-stats view)))
+              (define (stat key) (cdr (assq key stats)))
+              (verify (if (eq? name 'scroll)
+                          (and (<= (stat 'arranged) 90) (<= (stat 'measured) 20))
+                          (and (<= (stat 'arranged) 12) (zero? (stat 'measured))
+                               (zero? (stat 'created)) (<= (stat 'updated) 2)))
+                      (list 'work-budget name i stats))
+              (when trace?
+                (set! paint-times (cons (list i (car samples) stats) paint-times)))))))
       (iota frames))
     (disconnect)
     (when trace?
@@ -923,7 +944,7 @@
                   (when (zero? (modulo i 4)) (send-input! inputs '(wheel down) #t))))))
     (verify (> (property (placement-object (find-placement (ui-layout view) 'assets))
                          'scroll-position) 800) 'wheel-distance)
-    (verify (< count 30) 'buffered-rows))
+    (verify (<= count 6) 'buffered-rows))
   (advance! app 1.)
   (click 'float)
   (aim 'grip)
@@ -932,7 +953,7 @@
                 (lambda (i)
                   (set! pointer (list (- (car pointer) 4) (- (cadr pointer) 1)))))))
     (verify (= (car (bounds 'floating)) 480) 'drag-distance)
-    (verify (< count 4) 'retained-panel))
+    (verify (<= count 2) 'retained-panel))
   (send-input! inputs '(pointer-button mouse1) #f)
   (advance! app .1)
   (verify (= float-x 480) 'drag-commit)
@@ -941,10 +962,21 @@
   (send-input! inputs '(pointer-button mouse1) #t)
   (let ((count (measure 'resize 30
                  (lambda (i) (set! pointer (list (+ (car pointer) 2) (cadr pointer)))))))
-    (verify (and (= pane 238) (< count 4)) 'resize-preview))
+    (verify (and (= pane 238) (<= count 2)) 'resize-preview))
   (send-input! inputs '(pointer-button mouse1) #f)
   (advance! app .1)
-  (verify (= pane 298) 'resize-commit))
+  (verify (= pane 298) 'resize-commit)
+  ;; Resolve input coordinates outside the timed region.
+  (let ((points (list->vector
+                  (map (lambda (i)
+                         (let ((r (bounds (list 'assets i))))
+                           (list (+ (car r) 20) (+ (cadr r) 12))))
+                       (iota 6 24)))))
+    ;; Pointer motion is sampled after paint. Prime the first pending change.
+    (aim '(assets 30))
+    (verify (= 12 (measure 'hover 12
+                    (lambda (i) (set! pointer (vector-ref points (modulo i 6))))))
+            'hover-paints)))
 (unless checking? (load!))
 (parameterize ((widget-pointer-filter point!))
   (demo! "Bamboo   /   Atlas material library" 1280 820 screen

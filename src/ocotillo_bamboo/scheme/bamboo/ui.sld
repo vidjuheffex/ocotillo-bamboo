@@ -74,9 +74,18 @@
     ;; under the nearest key. Repeated keys get separate occurrence numbers so
     ;; a locker item and its matching pack slot can both be on screen.
     (define-record-type <entry>
-      (entry path parent model paint generation) entry?
+      (make-entry path parent model paint generation batch) entry?
+      (batch entry-batch set-entry-batch!)
       (path path-of) (parent parent-of) (model model-of) (paint paint-of)
       (generation generation set-generation!))
+    (define (entry path parent model paint generation)
+      (make-entry path parent model paint generation #f))
+    ;; A group with no nested keys owns a consecutive run of drawables.
+    ;; The run never includes its owning group, avoiding a reference cycle.
+    (define-record-type <draw-batch>
+      (draw-batch placement clip alpha order motion items) draw-batch?
+      (placement batch-placement) (clip batch-clip) (alpha batch-alpha)
+      (order batch-order) (motion batch-motion) (items batch-items))
     (include "card-paint.scm")
     (define (table) (make-hash-table equal? hash))
     (define (lookup t k) (hash-table-ref/default t k #f))
@@ -88,7 +97,8 @@
     ;; A captured panel moves as one native parent. Its descendants with
     ;; screen-space scissors need the same displacement in normalized units.
     (define-record-type <preview>
-      (make-preview key move x y) preview?
+      (make-preview key move x y offset) preview?
+      (offset preview-offset)
       (key preview-key) (move preview-move)
       (x preview-x set-preview-x!) (y preview-y set-preview-y!))
     (define (panel-mover ui parent)
@@ -122,7 +132,7 @@
         (if (and (zero? dx) (zero? dy)) (clear-preview! ui)
             (let ((p (or (panel-preview ui)
                          (let ((node (ui-node ui key)))
-                           (and node (make-preview key (panel-mover ui node) 0 0))))))
+                           (and node (make-preview key (panel-mover ui node) 0 0 (preview-layout key)))))))
               (when p
                 (set-panel-preview! ui p)
                 (set-preview-x! p dx) (set-preview-y! p dy)
@@ -152,6 +162,10 @@
       (define next-fades (fades ui))
       (define path-type (core 'NodePath))
       (define index 0)
+      (define skipped 0)
+      (define capturing #f)
+      (define batch-items-reversed '())
+      (define latest-group #f)
       (define created 0)
       (define reused 0)
       (define updated 0)
@@ -244,7 +258,11 @@
           (let ((item (entry path parent model paint #f)))
             (if available
                 (set! collected (cons (cons id item) collected))
-                (hash-table-set! next id item)))
+                (begin
+                  (hash-table-set! next id item)
+                  (cond ((eq? model 'group) (set! latest-group item))
+                        (capturing
+                         (set! batch-items-reversed (cons (cons id item) batch-items-reversed)))))))
           path))
       (define (group! id parent p timing prior)
         (let* ((r (placement-rect p)) (obj (placement-object p))
@@ -476,7 +494,8 @@
                (scissor (and clip (list (/ (car clip) w) (/ (caddr clip) w)
                                         (- 1. (/ (cadddr clip) h)) (- 1. (/ (cadr clip) h)))))
                (timing (and k (not animated?) (if clip 0 (property obj 'transition-layout 0))))
-               (group (if k (group! id parent p timing (lookup old id)) parent))
+               (prior (and k (lookup old id)))
+               (group (if k (group! id parent p timing prior) parent))
                (moving-parent? (or animated? shared
                                    (and timing (or (> (motion-duration timing) 0)
                                                    (property obj 'transition-enter)
@@ -489,34 +508,67 @@
                 (draw! (cons kind id) group bounds scissor color
                   (if pattern (car pattern) image) #f 0
                   (if pattern (cadr pattern) (and image (property obj 'slice))) alpha fade-seconds))))
-          (when k (hash-table-set! seen k (+ 1 ordinal)))
-          (when (or (not clip) (and (< (car clip) (caddr clip)) (< (cadr clip) (cadddr clip))))
-            (when (and (> cw 0) (> ch 0))
-              (when shade
-                (surface 'shadow (caddr shade)
-                  (list (+ x (car shade)) (+ y (cadr shade)) cw ch) r #f #f))
-              (when edge (surface 'border (cadr edge) rect r #f #f))
-              (when (or bg tex tones)
-                (let ((in (if edge (car edge) 0)))
-                  (surface 'box bg
-                    (if edge (list (+ x in) (+ y in) (- cw in in) (- ch in in)) rect)
-                    (max 0 (- r in)) tex tones)))
-              (when (eq? 'text (flow-kind obj))
-                (paint-label obj group id rect scissor alpha fade-seconds)))
-            (unless (null? (placement-children p))
-              (let ((plain? (and card? (property obj 'card-leaves)))
-                    (scroll? (property obj 'scroll-limit)))
-                (let loop ((kids (placement-children p)) (i 0))
-                  (when (pair? kids)
-                    (if plain?
-                        (paint-leaf (car kids) group (cons i id) scissor alpha)
-                        (let ((container
-                               (cond ((not scroll?) group)
-                                     ((= i 0) (scroll-parent 'content k group))
-                                     ((= i 2) (scroll-parent 'thumb k group))
-                                     (else group))))
-                          (paint-one (car kids) clip container (cons i id) moving-parent? alpha)))
-                    (loop (cdr kids) (+ i 1)))))))))
+          (define (contents!)
+            (when (or (not clip) (and (< (car clip) (caddr clip)) (< (cadr clip) (cadddr clip))))
+              (when (and (> cw 0) (> ch 0))
+                (when shade
+                  (surface 'shadow (caddr shade)
+                    (list (+ x (car shade)) (+ y (cadr shade)) cw ch) r #f #f))
+                (when edge (surface 'border (cadr edge) rect r #f #f))
+                (when (or bg tex tones)
+                  (let ((in (if edge (car edge) 0)))
+                    (surface 'box bg
+                      (if edge (list (+ x in) (+ y in) (- cw in in) (- ch in in)) rect)
+                      (max 0 (- r in)) tex tones)))
+                (when (eq? 'text (flow-kind obj))
+                  (paint-label obj group id rect scissor alpha fade-seconds)))
+              (unless (null? (placement-children p))
+                (let ((plain? (and card? (property obj 'card-leaves)))
+                      (scroll? (property obj 'scroll-limit)))
+                  (let loop ((kids (placement-children p)) (i 0))
+                    (when (pair? kids)
+                      (if plain?
+                          (paint-leaf (car kids) group (cons i id) scissor alpha)
+                          (let ((container
+                                 (cond ((not scroll?) group)
+                                       ((= i 0) (scroll-parent 'content k group))
+                                       ((= i 2) (scroll-parent 'thumb k group))
+                                       (else group))))
+                            (paint-one (car kids) clip container (cons i id) moving-parent? alpha)))
+                      (loop (cdr kids) (+ i 1))))))))
+          (define (replay! batch)
+            (let* ((items (batch-items batch)) (n (length items)))
+              (for-each (lambda (pair)
+                          (set-generation! (cdr pair) token)
+                          (hash-table-set! next (car pair) (cdr pair))) items)
+              (set! index (+ index n))
+              (set! skipped (+ skipped n))
+              (set! reused (+ reused n))
+              (set-entry-batch! latest-group batch)))
+          (cond
+            ((not k) (contents!))
+            (else
+             (hash-table-set! seen k (+ 1 ordinal))
+             ;; A nested key invalidates the enclosing recording. Scroll
+             ;; layers and animated groups require their own bookkeeping.
+             (set! capturing #f)
+             (let ((batch (and prior (entry-batch prior))))
+               (cond
+                 ((or moving-parent? (property obj 'scroll-limit)) (contents!))
+                 ((and batch (not resized?) (eq? p (batch-placement batch))
+                       (= index (batch-order batch)) (= alpha (batch-alpha batch))
+                       (eq? (ui-motion? ui) (batch-motion batch))
+                       (equal? clip (batch-clip batch)))
+                  (replay! batch))
+                 (else
+                  (let ((owner latest-group) (start index))
+                    (set! capturing #t)
+                    (set! batch-items-reversed '())
+                    (contents!)
+                    (when (and capturing (pair? batch-items-reversed))
+                      (set-entry-batch! owner
+                        (draw-batch p clip alpha start (ui-motion? ui) batch-items-reversed)))
+                    (set! capturing #f)))))))))
       (guard (reason (else (for-each (lambda (restore!) (restore!)) undo)
                            (for-each remove-node! fresh)
                            (raise reason)))
@@ -556,7 +608,7 @@
       (set-fades! ui (filter (lambda (f) (not (call-method (fade-path f) 'is-empty))) next-fades))
       (set-changes! ui (reverse changes))
       (set-counts! ui (list (cons 'measured measured) (cons 'arranged arranged)
-                            (cons 'created created) (cons 'updated updated)
+                            (cons 'skipped-draws skipped) (cons 'created created) (cons 'updated updated)
                             (cons 'reused reused) (cons 'removed removed))))
 
     (define (draw-outlines ui)

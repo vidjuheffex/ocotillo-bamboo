@@ -7,19 +7,102 @@ UI frames. These targets run from a Bamboo checkout.
 
 ## Atlas scrolling
 
-Run `make benchmark-workbench ARGS=--trace` to time 60 scroll updates
-and 30 updates each for a floating panel drag and splitter resize. The
-trace prints the zero-based frame index, elapsed milliseconds and UI
-statistics for each paint. Timing includes input and application updates
-and excludes GPU drawing and vsync.
+Run `make benchmark-workbench ARGS=--trace` for 60 wheel scroll updates,
+30 floating panel drag updates, 30 splitter resize updates and 12 row
+hovers. Each paint prints its zero-based frame index, milliseconds and
+UI statistics. Timing includes input and application updates. GPU drawing
+and vsync are excluded. The hover sequence moves between six visible
+rows with one pending move primed before measurement.
 
-In three local macOS runs of the 360-material table, the median of the
-per-run means fell from 8.35 to 6.82 ms after the layout changes. Median
-p95 fell from 87.93 to 68.19 ms. Each run had 56 buffered translations
-and four paints. During a typical refill Bamboo arranged 101 objects,
-down from 238, by preserving the surrounding layout and measured sidebars.
-The paints still exceed a 16.7 ms frame budget. Check individual paints
-when comparing changes, since the mean hides these stalls.
+`make check` runs this sequence with work budgets independent of machine speed.
+Scroll permits six paints with up to 90 arrangements and 20 measurements each.
+Drag and resize each permit two paints. Hover requires all 12 paints.
+Each non-scroll paint permits 12 arrangements, two native updates, no new
+nodes and no measurements. Inspect the reported frame and counters if a
+budget fails.
+
+### Ocotillo 0.17.0 comparison
+
+These measurements keep Bamboo's vector and custom layout changes fixed.
+Each column shows the median of three unprofiled run means in milliseconds
+on macOS arm64 with TinyDisplay. Lower is faster.
+
+| Interaction | 0.16.9 | 0.17.0 |
+| --- | ---: | ---: |
+| Scroll | 5.74 | 5.56 |
+| Hover | 44.30 | 41.44 |
+| Drag | 2.51 | 2.44 |
+| Resize | 1.95 | 1.79 |
+
+Scroll still needed four paints and 56 buffered translations. The slowest
+scroll frames in the three 0.17.0 runs took 131, 79 and 81 ms. Hover
+still exceeds the 16.7 ms budget for 60 Hz. Small differences between
+means may reflect run-to-run variation.
+
+## Ocotillo runtime report
+
+This historical profile predates the vector and custom layout changes.
+
+The 360-material Atlas table provides a desktop reproduction for the
+Ocotillo team. Run from a Bamboo checkout with the locked native group.
+The profiling target loads source libraries and wraps individual updates
+in `with-profile`. It writes Scheme and runtime self times to stderr.
+Use a separate process with the normal compiler settings for timings.
+
+```sh
+make profile-workbench >atlas-frames.txt 2>atlas-profile.txt
+for run in 1 2 3; do make benchmark-workbench ARGS=--trace; done
+```
+
+Compare scroll frame 17 (buffered) with 18 (row refill), hover frame 4,
+and frames 0 and 10 of each drag and resize (initial paint and steady
+movement). Confirm the event type in the trace if geometry or scrolling
+changes. The measured scroll sequence had four paints and 56 translations.
+The first drag and resize frames each painted once. All 12 hovers painted.
+
+### Unprofiled measurements
+
+Median of three runs per column in milliseconds, macOS 15.8.3 arm64,
+CPython 3.14.7, TinyDisplay, Ocotillo 0.16.9 and Reactive 0.9.0. The
+baseline used Bamboo v0.11.0 with the same benchmark harness and updated
+lockfile. The final runs include the layout, paint and preview changes.
+[Download the timing summaries and both sets of profiles](assets/atlas-profile.txt).
+
+| Interaction | Baseline mean | Final mean | Baseline p95 | Final p95 |
+| --- | ---: | ---: | ---: | ---: |
+| Scroll | 7.88 | 6.59 | 72.98 | 57.13 |
+| Hover | 70.33 | 55.74 | 94.74 | 78.81 |
+| Panel drag | 5.00 | 2.82 | 2.94 | 2.07 |
+| Splitter resize | 4.41 | 2.30 | 2.57 | 1.73 |
+
+For 12 hovers p95 is the slowest sample. For 30 drag or resize updates
+p95 omits the single slowest frame. The median worst frames for drag and
+resize were still 59.34 and 51.83 ms. Refills and hovers also exceed
+16.7 ms. Use these short runs to identify expensive work, not as CI limits.
+
+### Findings for runtime maintainers
+
+Bamboo reused measured sizes within a pass, reduced recursive comparisons,
+skipped unchanged keyed draws and prepared panel translations once. On
+the refill, calls attributed to `property` fell from 13,241 to 8,423.
+On hover they fell from 10,786 to 6,495 and the renderer skipped 114 draws
+while updating two. Steady drag fell from 610 to 21 property calls.
+
+The remaining hotspots are candidates for investigation. These are
+generated Python call counts from one final profile per frame.
+
+| Frame | cooperative.py `_dispatch` | base_runtime.py `eq_q` | records.py `accessor` |
+| --- | ---: | ---: | ---: |
+| Scroll 18 | 19,436 | 51,124 | 24,741 |
+| Hover 4 | 13,373 | 49,994 | 27,366 |
+
+Start with the cost of cooperative dispatch for short calls and equality
+checks during association-list lookup. Compare the same workloads under
+a candidate runtime and the 0.16.9 control, keeping the Bamboo sources
+fixed. Confirm changes in the unprofiled runs and check that paint counts
+and geometry assertions still agree. The profile alone cannot distinguish
+an expensive primitive from a caller invoking it too often. Generated
+helpers share source locations and tracing changes execution time.
 
 ## The Last Beacon
 

@@ -1,6 +1,6 @@
 ;;> Semantic controls and input handling independent of presentation and Panda.
 (define-library (bamboo private behavior)
-  (export interaction number-field minimum maximum step scrub precision integer-mode suffix select-all-on-focus parse-number format-number rounding on-delta
+  (export indexed-list interaction number-field minimum maximum step scrub precision integer-mode suffix select-all-on-focus parse-number format-number rounding on-delta
           control-display-text control-suffix control-scrub binding-value set-binding-value!
           button toggle checkbox slider slider-gesture radio-group dropdown scroll-list progress-bar
           text-field text-area placeholder max-length validate-text control-placeholder control-limit
@@ -35,7 +35,7 @@
       (kind control-kind) (id control-id) (label control-label) (source source)
       (options control-options) (range control-range) (rows control-rows))
     (define (option-index? c i)
-      (and (exact-integer? i) (<= 0 i) (< i (length (control-options c)))))
+      (and (exact-integer? i) (<= 0 i) (< i (option-count (control-options c)))))
     (define (control-value c)
       (let ((v ((reader (source c)))) (r (control-range c)))
         (unless (case (control-kind c)
@@ -81,6 +81,9 @@
       (control kind id label src opts #f (min rows (length opts))))
     (define (radio-group id label src opts) (choices 'radio id label src opts 1))
     (define (dropdown id label src opts) (choices 'dropdown id label src opts 1))
+    ;; Virtual rows provide their own labels. Only the extent is needed here.
+    (define (option-count opts) (if (integer? opts) opts (length opts)))
+    (define (indexed-list id src count) (control (quote list) id "" src count #f 1))
     (define (scroll-list id label src opts n) (choices 'list id label src opts n))
 
     ;; A group is a focus scope. Applications can switch to a different
@@ -220,7 +223,7 @@
     (define (adjust! g c delta)
       (let ((r (control-range c)) (opts (control-options c)))
         (cond ((control-popup g)
-               (set-choice! g (clamp (+ (control-choice g) delta) 0 (- (length opts) 1))))
+               (set-choice! g (clamp (+ (control-choice g) delta) 0 (- (option-count opts) 1))))
               ((numeric? c) (commit-number! g c delta))
               ((eq? (control-kind c) 'slider)
                (let ((write! (lambda ()
@@ -232,7 +235,7 @@
                                               (handler 'commit #f)))
                        (else (write!)))))
               ((memq (control-kind c) '(dropdown radio list))
-               (put! c (clamp (+ delta (control-value c)) 0 (- (length opts) 1))))
+               (put! c (clamp (+ delta (control-value c)) 0 (- (option-count opts) 1))))
               ((memq (control-kind c) '(checkbox toggle)) (put! c (> delta 0))))))
     (define (cycle! g delta)
       (let* ((ids (targets g)) (i (list-index (lambda (id) (eq? id (control-focus g))) ids)))

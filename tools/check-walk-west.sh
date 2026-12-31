@@ -15,7 +15,7 @@ cp -R "$game/src" "$game/assets" "$game/tests" "$game/pyproject.toml" \
 cp benchmarks/walk-west-transitions.scm benchmarks/walk-west-reload.scm "$snapshot/"
 unset OCOTILLO_LIBRARY_PATH PYTHONPATH VIRTUAL_ENV
 cd "$snapshot"
-uv add --no-sync "$wheel" "ocotillo-scheme>=0.16.7"
+uv add --no-sync "$wheel" "ocotillo-scheme==0.17.0"
 uv sync --locked --no-dev
 export HOME="$snapshot" XDG_CACHE_HOME="$snapshot/cache" XDG_DATA_HOME="$snapshot/data"
 .venv/bin/ocotillo tests/run.scm tests/test_native_host.scm tests/test_draw_mesh.scm \

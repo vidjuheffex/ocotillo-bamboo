@@ -290,6 +290,9 @@ For large collections, supply a vector and two procedures that take one
 item each. The first returns a stable key, the second builds its card.
 The grid assigns that key to the card root. Give each item a unique key
 independent of its position in the vector.
+Alternatively, pass a nonnegative integer count to `virtual-grid`. The
+procedures receive zero-based indices for the visible window and overscan.
+Use this form when the data already has an indexed accessor.
 
 ```scheme
 (define gear '#("Ash Blade" "Reed Bow" "Sun Cowl" "Mist Jade"))
@@ -689,12 +692,23 @@ returned by `(ui-stats view)`. The overlay itself is excluded from counts.
 | arranged | Flow objects whose child rectangles were recomputed |
 | created, removed | Native parents and draw paths added or retired |
 | reused | Paths kept from the previous build, including updated paths |
+| skipped-draws | Retained draws in unchanged keyed groups that bypassed painting, included in reused |
 | updated | Retained entries with changed properties, parent or bounds |
 
 `(ui-changes view)` lists the last build's individual edits. For example,
 `(updated box key flask 0)` identifies the first flask background. Numbers
 between the draw kind and the key are child indices from the draw back
 toward the keyed parent. A replacement appears as creation and removal.
+
+The layout pass remembers the most recent measurement of each flow object
+at its available width. Custom measurement callbacks should give consistent
+answers within one pass. A new pass starts with an empty cache.
+
+For repeated drag offsets, `(make-layout-translator tree key)` returns a
+procedure taking logical `dx` and `dy`. Each call moves matching subtrees
+relative to the original tree and shares unaffected branches. Create a
+new translator when the source tree changes. `ui-preview-offset!` handles
+this automatically for a mounted panel.
 
 Headless callers can use `(relayout root w h measure-text previous on-arrange)`
 with a previous placement tree and the same measurement policy. The callback

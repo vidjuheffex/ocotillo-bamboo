@@ -454,7 +454,10 @@ for composition and input routing.
 - `select-items` and `move-item` operate on stable IDs. `data-view`
   virtualizes a list or thumbnail grid. Its renderer receives an item,
   selection membership and hover state and returns ordinary layout nodes.
-  `data-table` adds a fixed header. For either widget, put
+  `data-table` adds a fixed header. Both accept lists or vectors in
+  `(items ...)`. For large collections, supply a stable vector and replace
+  it when the ordering changes. This avoids copying every item on repaint.
+  Keyboard navigation can still scan for the selected item. For either widget, put
   `(item-version version-of)` in `@` to reuse rows while scrolling.
   The procedure takes one item. The `data-item-version` parameter
   supplies a shared default. Use `(item-version #f)` to opt out locally.

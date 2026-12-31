@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- Accept vectors in data views and tables, resolve row styles once per
+  state combination and avoid allocating labels and indices for hidden rows.
+- Refresh custom layouts without rearranging unchanged ancestors.
+  Check workbench interaction budgets in `make check`.
+- Pin Ocotillo Scheme 0.17.0 for development. Rebuild browser runtime
+  directories with the matching Ocotillo archive.
+- Add hover measurements and `make profile-workbench` for targeted
+  scroll, hover, drag and resize profiles.
+- Reuse measurements within each layout pass and skip painting unchanged
+  keyed groups. Inspect `skipped-draws` in `ui-stats`. Reuse panel
+  translation paths during drag and resize with `make-layout-translator`.
+
 ## 0.11.0 - 2026-12-31
 
 ### Migration

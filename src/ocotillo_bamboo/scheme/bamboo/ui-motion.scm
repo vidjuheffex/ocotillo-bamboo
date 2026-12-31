@@ -32,15 +32,22 @@
                  (zero? (list-ref (initial-speed m) 4)))
       (call-method path 'set-transparency #t)
       (call-method path 'set-color-scale 1. 1. 1. (inexact (list-ref v 4))))))
+;; Remember the path to the dragged panel while the layout is stable.
+;; A new scroll snapshot or motion pose changes the source tree.
+(define (preview-layout key)
+  (let ((source #f) (translate #f) (x #f) (y #f) (result #f))
+    (lambda (tree dx dy)
+      (unless (and (eq? source tree) (= dx x) (= dy y))
+        (unless (eq? source tree)
+          (set! translate (make-layout-translator tree key))
+          (set! source tree))
+        (set! result (translate dx dy))
+        (set! x dx) (set! y dy))
+      result)))
 (define (ui-layout ui)
   (let ((tree (motion-layout ui)) (p (panel-preview ui)))
     (if (and tree p)
-        (map-layout-rects tree
-          (lambda (node)
-            (and (equal? (preview-key p) (property (placement-object node) 'key))
-                 (lambda (r)
-                   (cons (+ (car r) (preview-x p))
-                         (cons (+ (cadr r) (preview-y p)) (cddr r)))))))
+        ((preview-offset p) tree (preview-x p) (preview-y p))
         tree)))
 (define (motion-layout ui)
 

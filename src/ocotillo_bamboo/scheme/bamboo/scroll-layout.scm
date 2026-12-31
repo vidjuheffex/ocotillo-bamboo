@@ -29,11 +29,11 @@
   (let ((obj (viewport 'scroll-view args)))
     (unless (= (length (flow-children obj)) 1) (error "scroll-view needs one child"))
     obj))
-;;> Render just the visible rows and overscan of a vector. Both procedures
+;;> Render just the visible rows and overscan of a vector or index range. Both procedures
 ;;> receive one item. The returned key identifies the root of its card.
 (define (virtual-grid data identify render . args)
-  (unless (and (vector? data) (procedure? identify) (procedure? render))
-    (error "expected a vector, item key procedure and renderer"))
+  (unless (and (or (vector? data) (and (exact-integer? data) (>= data 0))) (procedure? identify) (procedure? render))
+    (error "expected a vector or count, item key procedure and renderer"))
   (let ((obj (viewport 'virtual-grid
                (list (prop 'data data) (prop 'identify identify) (prop 'render render) args))))
     (unless (and (null? (flow-children obj)) (property obj 'item-height)
@@ -175,7 +175,7 @@
     (define (remember p)
       (hash-table-set! index (property (placement-object p) 'key) p))
     (define (place-item i)
-      (let* ((item (vector-ref data i)) (id (identify item))
+      (let* ((item (if (vector? data) (vector-ref data i) i)) (id (identify item))
              (left (+ x (* (modulo i columns) (+ cw g))))
              (top (+ y (* (quotient i columns) (+ ch g))))
              ;; Wrap the version so #f is a valid value.
@@ -224,7 +224,7 @@
          (candidate (and previous (reuse child previous)))
          (retained (and candidate (not (procedure? candidate)) candidate))
          (g (property obj 'gap 0)) (minimum (property obj 'tracks))
-         (count (and virtual? (vector-length (property obj 'data))))
+         (count (and virtual? (let ((data (property obj (quote data)))) (if (vector? data) (vector-length data) data))))
          (columns (if (and virtual? minimum)
                       (max 1 (min count (exact (floor (/ (+ w g) (+ minimum g)))))) 1))
          (stride (and virtual? (+ (property obj 'item-height) g)))

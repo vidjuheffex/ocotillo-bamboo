@@ -140,7 +140,7 @@ check-wheel: dist
 check-walk-west: dist
 	sh tools/check-walk-west.sh
 
-check: test docs check-wheel
+check: test docs check-wheel benchmark-workbench
 
 release-initial release-patch release-minor release-major:
 	sh tools/release.sh $(@:release-%=%) $(ARGS)
@@ -246,6 +246,9 @@ check-workbench-window:
 check-windows:
 	uv run --locked --group native ocotillo tests/test_windows.scm --window
 
-.PHONY: benchmark-workbench
+.PHONY: benchmark-workbench profile-workbench
+profile-workbench:
+	uv run --locked --group native ocotillo --source-libraries demos/workbench.scm --check --benchmark --profile-frames --trace
+
 benchmark-workbench:
 	uv run --locked --group native ocotillo demos/workbench.scm --check --benchmark $(ARGS)
