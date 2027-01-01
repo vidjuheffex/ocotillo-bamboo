@@ -40,7 +40,11 @@ the lower right during `bamboo dev`. Click to inspect the last changed
 files, elapsed reload time, errors and watched libraries with their source
 files. On Windows, files on another drive appear with their full paths.
 Scroll or use Previous and Next for long lists. Click the badge again
-to collapse it. Dismiss hides it for the session. The panel uses the
+to collapse it. Choose **Move left** or **Move right** in the panel to
+switch bottom corners for this session. **Dismiss** hides the badge
+until a different error occurs or a failure returns after recovery.
+Successful reloads and repeated reports of the same error keep it hidden.
+The panel uses the
 Bamboo widget pointer route. Views with custom input can forward raw
 output-pixel events to the procedure returned by `ui-development-handler`.
 

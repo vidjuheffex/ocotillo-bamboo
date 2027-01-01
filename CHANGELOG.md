@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Move the development badge between bottom corners from its panel.
+  Dismiss it until the next new error without reserving application space.
+
 - Fix the development indicator failing to open on Windows when a watched
   file is on a different drive from the working directory.
 
