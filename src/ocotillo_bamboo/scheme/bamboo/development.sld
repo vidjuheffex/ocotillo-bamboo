@@ -2,12 +2,20 @@
 (define-library (bamboo development)
   (export enable-ui-reload! make-development-session close-development-session! development-repl
           watch-library! watch-library-tree! development-libraries
-          watch-shader! watch-files! on-reload! reload-changed! development-error)
+          watch-shader! watch-files! on-reload! reload-changed! development-error
+          development-indicator development-status development-files development-restarts
+          development-duration watch-restart! watch-restart-source! watch-restart-library!)
   (import (scheme base) (scheme case-lambda) (scheme write) (ocotillo python)
-          (only (scheme process-context) get-environment-variable)
-          (only (bamboo ui) invalidate-ui!)
-          (only (srfi 1) any filter filter-map delete-duplicates)
-          (only operator contains setitem) (only gc collect)
+          (only (scheme process-context) get-environment-variable command-line)
+          (only (scheme file) file-exists?)
+          (only (bamboo ui) invalidate-ui! mount-ui-sync! close-ui! ui-point
+                ui-development-handler set-ui-development-handler!)
+          (only (bamboo layout) row column stack box text offset width height background radius
+                border font-size font-weight color align padding gap space clip)
+          (only (scheme cxr) caddr cadddr) (only (srfi 152) string-split)
+          (only time monotonic) (only os.path relpath)
+          (only (srfi 1) any filter filter-map delete-duplicates append-map take drop)
+          (only operator contains setitem delitem) (only gc collect)
           (only pathlib Path) (only os stat) (only threading get-ident) (only builtins tuple)
           (only ocotillo.lang.read read-source) (only ocotillo.lang.derived cond-expand-body)
           (only ocotillo.lang.expand import-spec)
@@ -18,7 +26,8 @@
   (begin
     (define-record-type <development>
       (session app owner repl watches cancel busy index checks remaining elapsed
-               roots hooks deferred-files deferred-libraries hook-error) development?
+               roots hooks deferred-files deferred-libraries hook-error monitor) development?
+      (monitor monitor-of)
       (app app set-app!) (owner owner) (repl development-repl)
       (watches watches set-watches!) (cancel cancel set-cancel!) (busy busy? set-busy!)
       (index path-index) (checks checks set-checks!) (remaining remaining set-remaining!)
@@ -45,7 +54,12 @@
       (and (equal? (get-environment-variable "BAMBOO_DEV") "1")
            (let ((dev (make-development-session application namespace)))
              (for-each (lambda (name) (watch-library! dev name)) (cons library more))
-             (on-reload! dev (lambda (paths libraries) (invalidate-ui! view)))
+             (when view
+               (on-reload! dev (lambda (paths libraries) (invalidate-ui! view)))
+               (mount-indicator! dev view)
+               (let ((entry (car (command-line))))
+                 (when (and (file-exists? entry) (.endswith (str entry) ".scm"))
+                   (watch-restart-source! dev entry "Startup code runs once per application."))))
              ;; Source compilation leaves cycles that can otherwise trigger a
              ;; full collection on the first interaction. Leave GC policy intact.
              (when startup-cleanup?
@@ -55,7 +69,7 @@
     ;;> Create a scene-owned REPL. Watching starts with the first registration.
     (define (make-development-session application namespace)
       (let ((dev (session application (get-ident) (make-repl application namespace)
-                          '() #f #f (dict) '() '() 0.0 '() '() '() '() #f)))
+                          '() #f #f (dict) '() '() 0.0 '() '() '() '() #f (make-monitor))))
         (on-dispose! (application-scene application) (lambda () (close-development-session! dev)))
         dev))
     (define (stop-poll! dev)
@@ -67,13 +81,14 @@
       (set-elapsed! dev 0.0))
     (define (close-development-session! dev)
       (check-owner! dev)
+      (close-indicator! dev)
       (stop-poll! dev)
       (set-watches! dev '())
       (set-roots! dev '())
       (set-hooks! dev '())
       (set-app! dev #f)
       (close-repl! (development-repl dev)))
-    (define (development-error dev) (or (any problem (watches dev)) (hook-error dev)))
+    (define (development-error dev) (or (any problem (watches dev)) (hook-error dev) (build-error (monitor-of dev))))
 
     ;; Include inode and size to notice atomic saves and rapid replacements.
     (define (stamp path)
@@ -100,7 +115,7 @@
     ;; Otherwise collect every changed path during that same pass.
     (define (changed-watches dev paths)
       (define (changed? item)
-        (if paths
+        (if (or (name item) (string? (refresh item)) (pair? (hooks dev)))
             (let ((changed #f))
               (for-each (lambda (entry)
                           (when (edited? entry)
@@ -108,7 +123,9 @@
                             (set! changed #t)))
                         (stamps item))
               changed)
-            (any edited? (stamps item))))
+            (any (lambda (entry)
+                   (and (edited? entry) (begin (setitem paths (car entry) #t) #t)))
+                 (stamps item))))
       (filter changed? (watches dev)))
     (define (report! items labels reason)
       (let ((out (open-output-string)))
@@ -270,13 +287,20 @@
       (dynamic-wind
         (lambda () (set-busy! dev #t))
         (lambda ()
-          (let* ((files (and (pair? (hooks dev)) (dict)))
-                 (changed (changed-watches dev files))
+          (let* ((start (monotonic))
+                 (files (dict))
+                 (dirty (changed-watches dev files))
+                 (changed (filter (lambda (item) (not (string? (refresh item)))) dirty))
                  (plan (reload-code! dev (filter name changed))))
             (for-each (lambda (item) (unless (name item) (reload-asset! item))) changed)
-            (when (pair? changed)
+            (when (pair? dirty)
+              (record-restarts! dev dirty files)
               (rebuild-checks! dev)
-              (when files (notify-batch! dev files plan)))
+              (when (pair? changed)
+                (notify-batch! dev files plan)
+                (set-files! (monitor-of dev) (tuple->list (tuple (.keys files))))
+                (set-duration! (monitor-of dev) (exact (round (* 1000 (- (monotonic) start))))))
+              (refresh-indicator! dev))
             plan))
         (lambda () (set-busy! dev #f)))))
-  (include "development-sources.scm"))
+  (include "development-sources.scm" "development-indicator.scm"))

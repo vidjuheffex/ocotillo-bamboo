@@ -110,7 +110,9 @@
                         (list (call-method p 'get-x) (call-method p 'get-y)))))))
       (define (deliver! event xy)
         (let* ((view (input-view channel)) (logical (and xy (apply ui-point view xy))))
-          (unless (or (apply screen-keyboard-pointer! board event (or xy '(-1 -1)))
+          (unless (or (and (ui-development-handler view)
+                           ((ui-development-handler view) event xy))
+                      (apply screen-keyboard-pointer! board event (or xy '(-1 -1)))
                       (and root (apply overlay-pointer! root event (or xy '(-1 -1))))
                       (and pointer-filter
                            (apply pointer-filter event (ui-layout view) (or logical '(-1 -1))))

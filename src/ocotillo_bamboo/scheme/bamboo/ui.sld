@@ -1,6 +1,6 @@
 ;;> Scene-owned screen presentation. Create native resources only on mount.
 (define-library (bamboo ui)
-  (export mount-ui! mount-ui-sync! close-ui! invalidate-ui! on-ui-paint! on-ui-layout! ui-preview-offset! ui-layout ui-hit ui-point ui-outlines!
+  (export ui-development-handler set-ui-development-handler! mount-ui! mount-ui-sync! close-ui! invalidate-ui! on-ui-paint! on-ui-layout! ui-preview-offset! ui-layout ui-hit ui-point ui-outlines!
           ui-scroll! ui-scroll-by! ui-scroll-pointer! ui-reveal! set-ui-visible! ui-visible?
           make-ui-mounter prepare-ui! discard-ui-content!
           ui-stats ui-changes ui-node ui-text-mode ui-text-method ui-text-metrics ui-motion? set-ui-motion!)
@@ -16,7 +16,8 @@
     (define-record-type <ui>
       (view layer cancel root dirty tree scale debug outlines nodes motions counts changes fades
             scrolls gliding grab baseline cards observers followers method metrics enabled effects exits
-            visible entrances untrack prepare preview) ui?
+            visible entrances untrack prepare preview development) ui?
+      (development ui-development-handler set-ui-development-handler!)
       (preview panel-preview set-panel-preview!)
       (prepare prepare set-prepare!)
       (untrack untrack set-untrack!)
@@ -793,7 +794,7 @@
              (type (core 'TextNode)) (layer (make-screen-layer app order))
              (root (attach-node! (screen-anchor layer 'top-left) "Layout"))
              (ui (view layer #f root #t #f 1. #f #f (table) '() '() '() '() (table) #f #f #f '() '() '()
-                       (pool-method pool) #f #t '() '() #t '() #f #f #f))
+                       (pool-method pool) #f #t '() '() #t '() #f #f #f #f))
              (art (pool-art pool)) (make-surface (pool-surface pool))
              (stop-build #f) (stop-layout #f) (flow #f) (layout-dirty? #f)
              (probe (type "Measure")) (cache (pool-runs pool)) (fixed (pool-labels pool))
@@ -808,9 +809,13 @@
                           (let ((message (str e)))
                             (unless (equal? last-error message)
                               (set! last-error message)
+                              (when (ui-development-handler ui)
+                                ((ui-development-handler ui) 'build-error message))
                               (display (string-append "Bamboo dev: keeping previous UI. " message "\n")
                                        (current-error-port))))))
                 (set! flow (build w h))
+                (when (and last-error (ui-development-handler ui))
+                  ((ui-development-handler ui) 'build-error #f))
                 (set! last-error #f))
               (set! flow (build w h))))
         (define faces (pool-faces pool))

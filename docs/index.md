@@ -1,5 +1,7 @@
 # Ocotillo Bamboo
 
+**Built on Bamboo. Powered by Panda.**
+
 Build a mesh once and place it under any number of Panda3D parents.
 Bamboo provides Scheme procedures for static geometry, transforms,
 render state and explicit cleanup. Open a window or reuse an existing Panda host.

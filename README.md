@@ -7,6 +7,8 @@
 
 # Ocotillo Bamboo
 
+**Built on Bamboo. Powered by Panda.**
+
 Bamboo builds packed [Panda3D](https://www.panda3d.org/) geometry and
 manages scene lifetimes in [Ocotillo Scheme](https://github.com/vidjuheffex/ocotillo).
 Open a window or borrow a host with the [application, camera and keyboard API](docs/application.md).

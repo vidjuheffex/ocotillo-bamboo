@@ -9,7 +9,7 @@
           (rename component-editable-cell editable-cell)
           autofocus data-item-version
           (rename component-data-table data-table)
-          (rename component-tooltip-label tooltip-label) command command-id command-title command-bindings connect-commands! invoke-command!
+          (rename component-tooltip-label tooltip-label) command standard-command command-shortcut-label command-id command-title command-bindings connect-commands! invoke-command!
           (rename component-command-menu command-menu)
           (rename component-command-palette command-palette)
           (rename component-icon-button icon-button)
@@ -42,12 +42,12 @@
           button toggle checkbox slider radio-group dropdown scroll-list progress-bar
           text-field text-area bind-value value-binding
           widget-bindings widget-contexts widget-view mount-widgets!)
-  (import (bamboo icons) (bamboo private icons) (scheme base) (scheme char) (scheme cxr)
+  (import (only sys platform) (bamboo icons) (bamboo private icons) (scheme base) (scheme char) (scheme cxr)
           (only (bamboo actions) on-action!)
           (only (srfi 152) string-contains) (bamboo layout) (bamboo ui)
           (prefix (bamboo interaction) c:)
           (only (bamboo private behavior) indexed-list)
-          (only (srfi 1) list-index filter delete-duplicates every iota take drop)
+          (only (srfi 1) append-map list-index filter delete-duplicates every iota take drop)
           (only (bamboo interaction) copy-text! minimum maximum step scrub precision integer-mode suffix select-all-on-focus parse-number format-number rounding on-delta
                 placeholder max-length validate-text bind-value value-binding)
           (only (bamboo interaction) control-pointer-filter pointer-bindings pointer-context attach-controls! detach-controls!) (bamboo theme))

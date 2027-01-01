@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Show reload results, watched files, builder failures and startup edits in a
+  dismissible development indicator. Add reasoned restart watches for files,
+  Scheme sources and libraries.
+
+- Add standard widget commands with platform shortcut labels and a reusable
+  `(bamboo resize)` library for draggable rectangles.
+
 ## 0.12.0 - 2026-12-31
 
 - Run one collection at development UI startup to reduce first-interaction

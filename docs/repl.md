@@ -33,6 +33,35 @@ Restart for changes to the entry file or unwatched libraries. Normal runs
 return `#f` from this helper and start no watches. Neither command opens
 a REPL listener.
 
+### Development indicator
+
+A view registered with `enable-ui-reload!` gets a small status button in
+the lower right during `bamboo dev`. Click to inspect the last changed
+files, elapsed reload time, errors and watched libraries with their source
+files. Scroll or use Previous and Next for long lists. Click the badge again
+to collapse it. Dismiss hides it for the session. The panel uses the
+Bamboo widget pointer route. Views with custom input can forward raw
+output-pixel events to the procedure returned by `ui-development-handler`.
+
+Set `BAMBOO_DEV_INDICATOR=0` to hide the indicator, or parameterize
+`development-indicator` to `'left`, `'right` or `#f` around registration.
+The helper tracks the CLI entry `.scm` file and its includes as startup code.
+Register other files whose state cannot safely be reinitialized.
+
+```scheme
+(when dev
+  (watch-restart-library! dev '(viewer decoder) "Owns the open video.")
+  (watch-restart-source! dev "bootstrap.scm" "Installs native callbacks.")
+  (watch-restart! dev '("settings.toml") "Read at startup."))
+```
+
+Use one policy per file. Restart notices persist until the next launch.
+An error takes precedence over restart notices. A successful edit clears
+its error. Unregistered imports are outside the monitor. Use
+`development-status`, `development-files`, `development-duration` (milliseconds),
+`development-restarts` and `development-error` for a custom presentation.
+The duration covers reload and callbacks, excluding the next screen paint.
+
 The first successful `enable-ui-reload!` in development runs one full
 garbage collection at startup to reclaim source compilation temporaries.
 This can add startup time. It leaves the interpreter's collection settings

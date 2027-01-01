@@ -639,3 +639,27 @@ Each separate `make workbench` launch has independent sample data. Launches
 share the saved workspace file, so the most recent layout save wins.
 Arbitrary dock trees, spreadsheet
 cell navigation and viewport widgets remain outside the prototype.
+
+## Standard application commands
+
+Use `(standard-command 'undo undo!)` and `(standard-command 'redo redo!)`
+with the existing `command-bindings` and `connect-commands!` procedures.
+Include their IDs in an active context. Add both to the same context so
+Shift plus the shortcut modifier and Z selects redo. Focused text editors
+get first refusal. The application chooses the history and callbacks.
+The other IDs are `new`, `open`, `save` and `save-as`. Use
+`(command-shortcut-label cmd)` for the host label or pass `'mac` or
+`'desktop` as a second argument for previews.
+
+## Resize handles
+
+Import `(bamboo resize)`. Given a layout rectangle (x y width height),
+`(resize-handles rect)` returns eight (direction x y) entries. Draw them
+in the overlay and call `(resize-hit rect x y tolerance)` on pointer down.
+It returns a compass direction such as `'nw` or #f. Edges can be grabbed
+between handles. Use `'move` explicitly to translate.
+
+During drag, use `(resize-rect original handle dx dy min-w min-h centered?)`
+with total travel since press in the same units as the rectangle. True keeps
+the center fixed. False keeps the opposite edge fixed. Preview the returned
+rectangle, discard it on cancel and commit it once on release.
