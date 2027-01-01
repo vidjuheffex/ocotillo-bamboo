@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.13.1 - 2027-01-01
+
 - Move the development badge between bottom corners from its panel.
   Dismiss it until the next new error without reserving application space.
 
