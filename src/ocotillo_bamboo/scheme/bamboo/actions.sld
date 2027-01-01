@@ -8,7 +8,8 @@
           capture-binding! binding-capture? binding-conflicts action-bindings default-action-bindings
           replace-bindings! swap-bindings! reset-bindings!
           binding-overrides load-binding-overrides!)
-  (import (scheme base) (scheme case-lambda) (scheme inexact) (only (scheme cxr) caddr)
+  (import (scheme base) (only (scheme process-context) get-environment-variable)
+          (srfi 211 syntax-case) (scheme case-lambda) (scheme inexact) (only (scheme cxr) caddr)
           (only (reactive) define-reactive batch current-history)
           (only (srfi 1) filter find every any last drop-right delete-duplicates))
   (begin
@@ -202,7 +203,7 @@
     (define (action-down? m id) (positive? (action-value m id)))
 
     ;;> Receive (phase value) synchronously. Return an idempotent unsubscribe procedure.
-    (define (on-action! m id proc)
+    (define (register-action! m id proc)
       (check-action m id)
       (unless (procedure? proc) (error "expected action callback"))
       (let ((entry (cons id proc)))
@@ -564,4 +565,19 @@
       (unless (and (list? data) (>= (length data) 2)
                    (eq? 'bamboo-bindings (car data)) (equal? 1 (cadr data)))
         (error "unsupported binding profile"))
-      (commit! m (cddr data) 'load))))
+      (commit! m (cddr data) 'load))
+
+    ;; Keep procedural syntax last so it does not split the compiler’s definition batch.
+    ;; Only direct identifiers can be read again without repeating effects.
+    (define-syntax on-action!
+      (lambda (form)
+        (syntax-case form ()
+          ((_ inputs action handler)
+           (identifier? #'handler)
+           #'(register-action! inputs action
+               (if (and (equal? (get-environment-variable "BAMBOO_DEV") "1")
+                        (procedure? handler))
+                   (lambda (phase value) (handler phase value))
+                   handler)))
+          ((_ args ...) #'(register-action! args ...))
+          (_ #'register-action!))))))

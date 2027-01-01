@@ -4,7 +4,8 @@
           application-output application-camera application-lens application-display-scale
           on-update! on-frame! on-frame-sync! set-paused! advance! request-stop! step! run!
           reset-elapsed-time!)
-  (import (scheme base) (scheme inexact) (only (srfi 1) filter)
+  (import (scheme base) (scheme inexact) (srfi 211 syntax-case)
+          (only (scheme process-context) get-environment-variable) (only (srfi 1) filter)
           (srfi 177) (ocotillo python) (only importlib import-module)
           (only builtins hasattr len) (only sys platform)
           (only (ocotillo scheduler) make-scheduler scheduler-required?)
@@ -145,7 +146,7 @@
             (set-subscriptions! app (filter (lambda (item) (not (eq? entry item)))
                                             (subscriptions app)))
             (cancel-entry! entry)))))
-    (define (on-frame! app proc . name) (register! app #t proc name #f))
+    (define (register-frame! app proc . name) (register! app #t proc name #f))
     (define (on-update! app proc . name) (register! app #f proc name #f))
     ;;> Register a frame callback that always completes synchronously.
     ;;> No scheduler is installed. Use on-frame! for code that can await.
@@ -314,4 +315,21 @@
           (set-scene! app #f)
           (set-page! app #f)
           (set-state! app 'closed)
-          (unless (null? errors) (error "application cleanup failed" (reverse errors))))))))
+          (unless (null? errors) (error "application cleanup failed" (reverse errors))))))
+
+    ;; Keep procedural syntax last so it does not split the compiler’s definition batch.
+    ;; Keep the original registration and scheduler across library edits.
+    ;; Factories and higher-order calls still supply a single procedure value.
+    (define-syntax on-frame!
+      (lambda (form)
+        (syntax-case form ()
+          ((_ app handler name ...)
+           (identifier? #'handler)
+           #'(register-frame! app
+               (if (and (equal? (get-environment-variable "BAMBOO_DEV") "1")
+                        (procedure? handler))
+                   (lambda (dt) (handler dt))
+                   handler)
+               name ...))
+          ((_ args ...) #'(register-frame! args ...))
+          (_ #'register-frame!))))))

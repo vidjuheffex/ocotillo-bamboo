@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- In `bamboo dev`, direct `on-action!` and `on-frame!` registrations follow
+  named handlers across library reloads without replacing subscriptions.
+
 ## 0.13.2 - 2027-01-01
 
 - Offer Restart in the development panel after startup edits. The launcher

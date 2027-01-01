@@ -382,10 +382,25 @@ If compilation or a top-level initializer fails, Ocotillo restores the
 previous Scheme bindings for the batch. **Side effects remain.** A reload
 cannot undo mutations of shared objects, files, native scene changes or
 new subscriptions. Keep top-level forms declarative. Refresh callbacks
-run after commit and handle their own side effects. Keep a stable wrapper
-around an exported procedure if a callback needs to see its new definition.
+run after commit and handle their own side effects.
 
-A registered cooperative callback keeps its original body and captured
+### Named action and frame callbacks
+
+Under `bamboo dev`, direct registrations such as
+`(on-action! inputs 'pan pan!)` and `(on-frame! app tick!)` read the named
+binding again on each dispatch. When a watched library replaces either
+procedure, the next invocation uses the new body. The subscription, its
+cancellation procedure and any in-progress invocation stay in place.
+Keep the callback signature compatible. A successful library reload does
+not validate the arguments of the next call.
+
+This also follows explicit reassignment of the named binding in development.
+Normal runs capture the procedure at registration. Passing a factory call,
+an inline lambda or registering through a procedure alias captures a value
+in both modes. Editing a registration in startup code still requires a restart.
+These registrations do not add libraries to the watch list.
+
+A captured cooperative callback keeps its original body and captured
 state across reloads. Its global references use the updated module, so
 keep the names it calls available. During initialization a saved snapshot
 procedure can still read fields before their replacements are defined.
