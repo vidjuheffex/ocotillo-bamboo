@@ -4,7 +4,7 @@
           application-output application-camera application-lens application-display-scale
           on-update! on-frame! on-frame-sync! set-paused! advance! request-stop! step! run!
           reset-elapsed-time!)
-  (import (scheme base) (scheme inexact) (srfi 211 syntax-case)
+  (import (scheme base) (only (bamboo private live) schedule-development!) (scheme inexact) (srfi 211 syntax-case)
           (only (scheme process-context) get-environment-variable) (only (srfi 1) filter)
           (srfi 177) (ocotillo python) (only importlib import-module)
           (only builtins hasattr len) (only sys platform)
@@ -288,6 +288,8 @@
                       (attribute-ref task 'cont))
                     "bamboo-update" 0)))))
           (set-state! app 'open)
+          (unless (setting app 'borrow #f)
+            (schedule-development! app (application-scene app) on-frame-sync!))
           app)))
 
     (define (close-application! app)

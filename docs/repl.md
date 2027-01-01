@@ -19,15 +19,55 @@ uv run bamboo run examples/scene.scm
 uv run bamboo dev -- shots/*.jpg
 ```
 
-For live UI updates, import `(bamboo development)` and `(ocotillo python)`.
-After mounting the view, name the imported libraries that can safely reload.
+### Automatic refresh
+
+Run `uv run bamboo dev` and save an application library. No development
+imports or REPL commands are needed. On the first frame of an owned desktop
+application, Bamboo follows imports from the entry file and its includes
+to loaded `.sld` files under the entry directory. It follows local imports
+through state libraries too. Normal runs and borrowed hosts skip this setup.
+
+The window and scene stay open. After a successful batch, Bamboo invalidates
+the application's mounted views. Direct calls to `mount-ui!` and
+`mount-ui-sync!` with a named builder read its current binding on rebuild.
+For example, this registration keeps following the imported `draw` procedure
+as you save its library.
+
+```scheme
+(define view (mount-ui-sync! app draw))
+```
+
+Automatic discovery uses source conventions. It recognizes procedure
+definitions, simple constants and aliases, Reactive `define-computed` and
+common Bamboo theme declarations. It checks for assignments to top-level
+values in the same library. Libraries containing record declarations,
+writable reactive cells or unrecognized startup forms stay loaded, and
+edits to them require a restart. Entry files and their includes also remain
+startup code. Keep effectful work out of declarations that look like
+constants. Source inspection cannot detect every mutation through an alias
+or a macro.
+
+If an edit adds an unsupported initializer to a live library, the batch is
+rejected before that initializer runs. Save a correction to retry. Bamboo
+does not replay startup registrations or migrate arbitrary state. Each
+automatic revision owns the Reactive cleanup procedures it registers.
+Rejected revisions release theirs on rollback, replaced ones on commit,
+and the final ones on session close.
+
+### Explicit watch lists
+
+An existing development session created before the first frame takes
+precedence. To choose libraries yourself, import `(bamboo development)` and
+`(ocotillo python)` and call this after mounting the view.
 
 ```scheme
 (enable-ui-reload! app view (globals) '(viewer ui))
 ```
 
-In dev mode this returns a scene-owned development session. Saves to those
-libraries and their includes invalidate the view after a successful reload.
+Omit the library names to use discovery while keeping the session handle
+for custom hooks. In dev mode this returns a scene-owned development
+session. Saves to the named libraries and their includes invalidate the
+view after a successful reload.
 Keep state in the host and read live bindings inside the view builder.
 Restart for changes to the entry file or unwatched libraries. Normal runs
 return `#f` from this helper and start no watches. Neither command opens
@@ -35,7 +75,8 @@ a REPL listener.
 
 ### Development indicator
 
-A view registered with `enable-ui-reload!` gets a small status button in
+The most recently mounted view at automatic startup, or the view passed
+to `enable-ui-reload!`, gets a small status button in
 the lower right during `bamboo dev`. Click to inspect the last changed
 files, elapsed reload time, errors and watched libraries with their source
 files. On Windows, files on another drive appear with their full paths.

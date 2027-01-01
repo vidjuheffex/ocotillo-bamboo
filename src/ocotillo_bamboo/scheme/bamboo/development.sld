@@ -5,7 +5,8 @@
           watch-shader! watch-files! on-reload! reload-changed! development-error
           development-indicator development-status development-files development-restarts
           development-duration before-restart! watch-restart! watch-restart-source! watch-restart-library!)
-  (import (scheme base) (scheme case-lambda) (scheme write) (ocotillo python)
+  (import (only (bamboo private live) claim-development! live-views)
+          (bamboo private revisions) (scheme base) (scheme case-lambda) (scheme write) (ocotillo python)
           (only (scheme process-context) get-environment-variable command-line)
           (only (scheme file) file-exists?)
           (only (bamboo ui) invalidate-ui! mount-ui-sync! close-ui! ui-point
@@ -14,7 +15,7 @@
                 border font-size font-weight color align justify padding gap space clip)
           (only (scheme cxr) caddr cadddr) (only (srfi 152) string-split)
           (only time monotonic) (only os.path relpath)
-          (only (srfi 1) any filter filter-map delete-duplicates append-map take drop)
+          (only (srfi 1) any every filter filter-map delete-duplicates append-map take drop)
           (only operator contains setitem delitem) (only gc collect)
           (only pathlib Path) (only os stat) (only threading get-ident) (only builtins tuple)
           (only ocotillo.lang.read read-source) (only ocotillo.lang.derived cond-expand-body)
@@ -26,8 +27,10 @@
   (begin
     (define-record-type <development>
       (session app owner repl watches cancel busy index checks remaining elapsed
-               roots hooks deferred-files deferred-libraries hook-error monitor) development?
+               roots hooks deferred-files deferred-libraries hook-error monitor reader revisions) development?
       (monitor monitor-of)
+      (reader read-library set-read-library!)
+      (revisions revision-owner set-revision-owner!)
       (app app set-app!) (owner owner) (repl development-repl)
       (watches watches set-watches!) (cancel cancel set-cancel!) (busy busy? set-busy!)
       (index path-index) (checks checks set-checks!) (remaining remaining set-remaining!)
@@ -48,14 +51,22 @@
       (unless (app dev) (error "closed development session"))
       (when (busy? dev) (error "recursive development reload")))
     (define startup-cleanup? #t)
-    ;;> Under bamboo dev, watch the named UI libraries and rebuild the mounted
-    ;;> view after successful reloads. Return the scene-owned session or #f.
-    (define (enable-ui-reload! application view namespace library . more)
+    ;;> Under bamboo dev, watch named libraries for one view or omit names
+    ;;> to discover local libraries and refresh all mounted views.
+    ;;> Return the scene-owned session or #f.
+    (define (enable-ui-reload! application view namespace . libraries)
       (and (equal? (get-environment-variable "BAMBOO_DEV") "1")
            (let ((dev (make-development-session application namespace)))
-             (for-each (lambda (name) (watch-library! dev name)) (cons library more))
+             (if (null? libraries)
+                 (begin
+                   (set-revision-owner! dev (make-revision-owner))
+                   (discover-application! dev (car (command-line)))
+                   (on-reload! dev (lambda (paths names)
+                                     (for-each invalidate-ui! (live-views application)))))
+                 (for-each (lambda (name) (watch-library! dev name)) libraries))
              (when view
-               (on-reload! dev (lambda (paths libraries) (invalidate-ui! view)))
+               (when (pair? libraries)
+                 (on-reload! dev (lambda (paths names) (invalidate-ui! view))))
                (mount-indicator! dev view)
                (let ((entry (car (command-line))))
                  (when (and (file-exists? entry) (.endswith (str entry) ".scm"))
@@ -68,8 +79,9 @@
              dev)))
     ;;> Create a scene-owned REPL. Watching starts with the first registration.
     (define (make-development-session application namespace)
+      (claim-development! application)
       (let ((dev (session application (get-ident) (make-repl application namespace)
-                          '() #f #f (dict) '() '() 0.0 '() '() '() '() #f (make-monitor))))
+                          '() #f #f (dict) '() '() 0.0 '() '() '() '() #f (make-monitor) library-imports #f)))
         (on-dispose! (application-scene application) (lambda () (close-development-session! dev)))
         dev))
     (define (stop-poll! dev)
@@ -83,6 +95,7 @@
       (check-owner! dev)
       (close-indicator! dev)
       (stop-poll! dev)
+      (when (revision-owner dev) ((revision-owner dev)))
       (set-watches! dev '())
       (set-roots! dev '())
       (set-hooks! dev '())

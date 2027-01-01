@@ -4,7 +4,8 @@
           ui-scroll! ui-scroll-by! ui-scroll-pointer! ui-reveal! set-ui-visible! ui-visible?
           make-ui-mounter prepare-ui! discard-ui-content!
           ui-stats ui-changes ui-node ui-text-mode ui-text-method ui-text-metrics ui-motion? set-ui-motion!)
-  (import (only (scheme char) string-ci=?) (only (bamboo private icons) icon-source?) (scheme base) (scheme cxr) (scheme inexact)
+  (import (only (bamboo private live) track-view! forget-view!) (srfi 211 syntax-case)
+          (only (scheme char) string-ci=?) (only (bamboo private icons) icon-source?) (scheme base) (scheme cxr) (scheme inexact)
           (only (scheme process-context) get-environment-variable) (only (scheme write) display)
           (only (scheme hash-table) make-hash-table hash-table-ref/default hash-table-set!
                 hash-table-size hash-table-contains? hash-table-clear! hash-table->alist)
@@ -745,6 +746,7 @@
         (clear-preview! ui)
         ((cancel-of ui))
         (set-cancel! ui #f)
+        (forget-view! ui)
         (set-visible! ui #f)
         (discard-ui-content! ui)
         (set-untrack! ui #f)
@@ -756,13 +758,9 @@
         (for-each (lambda (notify!) (notify! 'close)) (followers ui))
         (set-followers! ui '())))
 
-    ;;> Build receives logical width and height. Optional arguments are a
-    ;;> minimum canvas width and height, then display order.
-    (define (mount-ui! app build . options)
+    (define (mount-live app build . options)
       (mount app build options on-frame! (resources app)))
-    ;;> Mount like mount-ui! for builders, renderers and observers that
-    ;;> complete synchronously. The UI runs without a cooperative scheduler.
-    (define (mount-ui-sync! app build . options)
+    (define (mount-sync app build . options)
       (mount app build options on-frame-sync! (resources app)))
     ;;> Return a synchronous mount procedure taking a builder and the usual
     ;;> canvas options. Its views share a font, measurements and surface art.
@@ -966,5 +964,34 @@
             (when stop-build (stop-build) (set! stop-build #f))
             (set! flow #f)))
         (set-cancel! ui (subscribe app (lambda (dt) (when (ui-visible? ui) (refresh dt))) "UI layout"))
+        (when dev? (track-view! app ui))
         (on-dispose! owner (lambda () (close-ui! ui)))
-        ui))))
+        ui))
+
+    ;; Read a named builder again on each rebuild. A factory expression
+    ;; still runs only at mount, and first-class uses keep their value.
+    (define-syntax live-builder
+      (lambda (form)
+        (syntax-case form ()
+          ((_ build)
+           (identifier? #'build)
+           #'(if (and (equal? (get-environment-variable "BAMBOO_DEV") "1")
+                      (procedure? build))
+                 (lambda (w h) (build w h))
+                 build))
+          ((_ build) #'build))))
+    ;;> Build receives logical width and height. Optional arguments are a
+    ;;> minimum canvas width and height, then display order. In development
+    ;;> a named builder follows its binding across library edits.
+    (define-syntax mount-ui!
+      (lambda (form)
+        (syntax-case form ()
+          ((_ app build args ...) #'(mount-live app (live-builder build) args ...))
+          (_ #'mount-live))))
+    ;;> Mount like mount-ui! for builders, renderers and observers that
+    ;;> complete synchronously. The UI runs without a cooperative scheduler.
+    (define-syntax mount-ui-sync!
+      (lambda (form)
+        (syntax-case form ()
+          ((_ app build args ...) #'(mount-sync app (live-builder build) args ...))
+          (_ #'mount-sync))))))

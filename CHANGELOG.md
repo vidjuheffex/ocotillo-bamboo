@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Discover local Scheme libraries automatically under `bamboo dev`. Keep
+  native hosts and state libraries mounted, refresh named UI builders and
+  release Reactive cleanup callbacks when a revision retires. Existing
+  explicit development sessions take precedence.
+
 - In `bamboo dev`, direct `on-action!` and `on-frame!` registrations follow
   named handlers across library reloads without replacing subscriptions.
 

@@ -140,6 +140,20 @@ and binding changes through Reactive.
 
 ### Live development
 
+The desktop launcher keeps the native application alive across source
+revisions. A one-shot frame callback lets startup finish before
+[automatic discovery](repl.md#automatic-refresh). An explicit session
+claims the application first. The scene owns polling and teardown.
+Mounted views register on creation and leave the refresh list on close.
+The application library resolves the development library lazily to avoid
+an import cycle through the UI.
+
+The automatic session classifies each local library at startup and checks
+replacement declarations again before compilation. Stable libraries keep
+their existing objects. Reloadable libraries share an Ocotillo transaction.
+Reactive cleanup follows the library that registered it during revision,
+so replacing one library leaves unrelated derived cells connected.
+
 The opt-in [REPL](repl.md) takes an application and the running module's
 globals. It uses Ocotillo's CLI evaluator to preserve the module's library
 registry. The terminal and authenticated loopback socket use separate
@@ -154,6 +168,14 @@ Scheme batch succeeds. Games can coordinate scene work once per successful
 batch with `on-reload!`. Keep the application and subscriptions in stable
 code. Install callbacks once and look up the current exported procedure
 when they run.
+
+To exercise this path in a desktop application, run
+`sh tools/check-cairn-live.sh` with Cairn checked out at `../cairn` and
+its virtual environment using this editable Bamboo checkout. Set `CAIRN`
+to select another checkout. The test copies the offscreen fixture, removes
+its explicit development setup and changes a frame handler and timeline
+control. It checks the native host, open shot, observations, undo history,
+selection and playhead before the viewer completes its normal checks.
 
 ### Future work
 
