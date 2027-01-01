@@ -4,7 +4,7 @@
           watch-library! watch-library-tree! development-libraries
           watch-shader! watch-files! on-reload! reload-changed! development-error
           development-indicator development-status development-files development-restarts
-          development-duration watch-restart! watch-restart-source! watch-restart-library!)
+          development-duration before-restart! watch-restart! watch-restart-source! watch-restart-library!)
   (import (scheme base) (scheme case-lambda) (scheme write) (ocotillo python)
           (only (scheme process-context) get-environment-variable command-line)
           (only (scheme file) file-exists?)
@@ -19,7 +19,7 @@
           (only pathlib Path) (only os stat) (only threading get-ident) (only builtins tuple)
           (only ocotillo.lang.read read-source) (only ocotillo.lang.derived cond-expand-body)
           (only ocotillo.lang.expand import-spec)
-          (only (bamboo application) application-scene on-frame-sync!)
+          (only (bamboo application) application-scene on-frame-sync! request-stop!)
           (only (bamboo scene) on-dispose!)
           (only (bamboo shader-source) with-shader-source-observer)
           (bamboo repl))

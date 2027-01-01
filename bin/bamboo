@@ -2,7 +2,7 @@
 ;; Launch local applications or forward REPL forms to the scene thread.
 (import (scheme base) (scheme write) (scheme process-context) (ocotillo python)
         (only sys stdin executable platform) (only pathlib Path) (only tomllib loads)
-        (only subprocess call)
+        (only subprocess call Popen) (only tempfile TemporaryDirectory)
         (only os execv environ) (only operator setitem)
         (bamboo repl-client) (only (bamboo repl-wire) source-status))
 
@@ -17,6 +17,28 @@
          (tool (.get config "tool" (dict)))
          (settings (.get tool "bamboo" (dict))))
     (.get settings "entry" "src/main.scm")))
+
+;; The app owns shutdown. Wait for its normal exit before starting another
+;; interpreter, and never treat an application exit code as a restart.
+(define (develop argv)
+  (define directory (TemporaryDirectory))
+  (define request (Path (attribute-ref directory 'name) "restart"))
+  (define (run-once)
+    (let ((child (Popen argv)))
+      ;; A terminal interrupt reaches both processes. Give the app time
+      ;; to release its resources even if the launcher receives it first.
+      (guard (e ((isinstance e KeyboardInterrupt) (.wait child) 130))
+        (.wait child))))
+  (setitem environ "BAMBOO_RESTART_FILE" (str request))
+  (dynamic-wind
+    (lambda () #f)
+    (lambda ()
+      (let loop ()
+        (let ((code (run-once)))
+          (if (and (zero? code) (call-method request 'is-file))
+              (begin (.unlink request) (loop))
+              code))))
+    (lambda () (.cleanup directory))))
 
 (define (launch dev? args)
   (define explicit? (and (pair? args) (not (string=? (car args) "--"))))
@@ -33,7 +55,9 @@
   ;; On Windows wait for the child and let subprocess quote paths with spaces.
   ;; On Unix replace the launcher so the app receives terminal signals directly.
   (setitem environ "BAMBOO_DEV" (if dev? "1" "0"))
-  (if (string=? platform "win32") (exit (call argv)) (execv executable argv)))
+  (cond (dev? (exit (develop argv)))
+        ((string=? platform "win32") (exit (call argv)))
+        (else (execv executable argv))))
 
 (define (select-port requested)
   (let ((ports (repl-sessions)))

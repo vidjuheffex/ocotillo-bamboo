@@ -44,9 +44,22 @@ to collapse it. Choose **Move left** or **Move right** in the panel to
 switch bottom corners for this session. **Dismiss** hides the badge
 until a different error occurs or a failure returns after recovery.
 Successful reloads and repeated reports of the same error keep it hidden.
-The panel uses the
-Bamboo widget pointer route. Views with custom input can forward raw
+The panel uses the Bamboo widget pointer route. Views with custom input can forward raw
 output-pixel events to the procedure returned by `ui-development-handler`.
+
+After a startup edit, choose **Restart**, then **Confirm**. The development
+launcher requests a normal stop and waits for the process to exit successfully
+before reopening the same entry point with its original arguments. A restart
+creates a new session. Save your work first. Ordinary exits and crashes do
+not trigger a relaunch.
+
+Use `before-restart!` to register a synchronous checkpoint or veto for the
+session. Returning `#f` or raising cancels the restart and leaves the app open.
+
+```scheme
+(when dev
+  (before-restart! dev (lambda () (save-draft!) #t)))
+```
 
 Set `BAMBOO_DEV_INDICATOR=0` to hide the indicator, or parameterize
 `development-indicator` to `'left`, `'right` or `#f` around registration.
