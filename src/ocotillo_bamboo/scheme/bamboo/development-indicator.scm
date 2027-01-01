@@ -70,20 +70,26 @@
         (write (name item) out) (get-output-string out))
       (if (string? (refresh item)) "Restart only" "Assets")))
 
+;; Windows cannot express a path relative to a directory on another drive.
+;; Keep the original file name in that case so the panel can still open.
+(define (indicator-path file)
+  (guard (e ((isinstance e ValueError) file))
+    (relpath file)))
+
 ;; List the actual input graph, including nested includes and dependencies.
 (define (report-lines dev)
   (append
     (if (development-error dev) (list "Reload failed" (development-error dev)) '())
-    (append-map (lambda (entry) (list (string-append "Restart   " (relpath (car entry))) (cdr entry)))
+    (append-map (lambda (entry) (list (string-append "Restart   " (indicator-path (car entry))) (cdr entry)))
                 (development-restarts dev))
     (if (pair? (development-files dev))
         (cons (string-append "Last attempt   " (number->string (development-duration dev)) " ms")
-              (map relpath (development-files dev))) '())
+              (map indicator-path (development-files dev))) '())
     (list "Watching")
     (append-map
       (lambda (item)
         (cons (library-label item)
-              (map (lambda (entry) (string-append "    " (relpath (car entry)))) (stamps item))))
+              (map (lambda (entry) (string-append "    " (indicator-path (car entry)))) (stamps item))))
       (watches dev))))
 
 (define (wrap-lines lines limit)

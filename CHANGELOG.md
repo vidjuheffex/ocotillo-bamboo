@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Fix the development indicator failing to open on Windows when a watched
+  file is on a different drive from the working directory.
+
 ## 0.13.0 - 2027-01-01
 
 - Show reload results, watched files, builder failures and startup edits in a

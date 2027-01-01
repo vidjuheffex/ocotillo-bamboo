@@ -38,7 +38,8 @@ a REPL listener.
 A view registered with `enable-ui-reload!` gets a small status button in
 the lower right during `bamboo dev`. Click to inspect the last changed
 files, elapsed reload time, errors and watched libraries with their source
-files. Scroll or use Previous and Next for long lists. Click the badge again
+files. On Windows, files on another drive appear with their full paths.
+Scroll or use Previous and Next for long lists. Click the badge again
 to collapse it. Dismiss hides it for the session. The panel uses the
 Bamboo widget pointer route. Views with custom input can forward raw
 output-pixel events to the procedure returned by `ui-development-handler`.
