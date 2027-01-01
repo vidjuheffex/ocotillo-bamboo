@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.13.2 - 2027-01-01
+
 - Offer Restart in the development panel after startup edits. The launcher
   waits for clean shutdown and preserves the original arguments. Applications
   can checkpoint or cancel with `before-restart!`.
