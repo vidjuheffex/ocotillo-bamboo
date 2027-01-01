@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.13.0 - 2027-01-01
+
 - Show reload results, watched files, builder failures and startup edits in a
   dismissible development indicator. Add reasoned restart watches for files,
   Scheme sources and libraries.
