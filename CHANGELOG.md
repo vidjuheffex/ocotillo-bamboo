@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.17.0 - 2027-01-02
+
 - Mounted widgets now update interaction feedback locally. Button actions and
   radio, segmented and tab selection writes run after the feedback frame.
   Multiple selections in one group before a draw commit only the latest.
