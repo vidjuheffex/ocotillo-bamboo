@@ -122,11 +122,9 @@
           (else
            (set! confirming? #f)
            (guard (e (else (set! restart-message (string-append "Restart cancelled. " (str e)))))
-             (if ((prepare-restart state))
-                 (begin
-                   (.touch (Path (restart-file)))
-                   (request-stop! (app dev))
-                   (set! restart-message "Restarting…"))
+             (if (and ((prepare-restart state))
+                      (request-stop! (app dev) (lambda () (.touch (Path (restart-file))))))
+                 (set! restart-message "Restarting…")
                  (set! restart-message "Restart cancelled."))))))
   (define hidden? #f)
   (define previous-error #f)

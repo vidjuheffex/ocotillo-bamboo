@@ -143,6 +143,16 @@
 (define interrupted (on-update! app (lambda (dt) (error "interrupted"))))
 (test-error "task error reaches the caller" #t (step! app))
 (interrupted)
+(define checks 0)
+(define cancel-check
+  (before-stop! app (lambda () (set! checks (+ checks 1)) #f)))
+(test-assert "veto keeps the application running" (not (request-stop! app)))
+(cancel-check)
+(cancel-check)
+(define remove-failure (before-stop! app (lambda () (error "cannot checkpoint"))))
+(test-assert "checkpoint exception also vetoes stop" (not (request-stop! app)))
+(remove-failure)
+(before-stop! app (lambda () (set! checks (+ checks 1)) #t))
 (define frames 0)
 (on-update! app (lambda (dt)
                   (set! frames (+ frames 1))
@@ -151,6 +161,8 @@
 (test-equal "one update per step" 1 frames)
 (run! app)
 (test-equal "stop exits loop" 3 frames)
+(test-assert "repeated request is already accepted" (request-stop! app))
+(test-equal "one veto and one accepted checkpoint" 2 checks)
 ;; Combined browser ownership contract, using the native protocol backend here:
 ;; real application close must invoke scene audio before root and host teardown.
 (define audio-cleanups 0)
@@ -175,6 +187,10 @@
 ;; Close while Panda is dispatching input, before the normal render task.
 (define mgr (attribute-ref (application-host second) 'taskMgr))
 (test-assert "owned host draws before close" (call-method mgr 'hasTaskNamed "igLoop"))
+(define allow-close! (before-stop! second (lambda () #f)))
+(call-method (application-host second) 'userExit)
+(test-assert "veto keeps native drawing alive" (call-method mgr 'hasTaskNamed "igLoop"))
+(allow-close!)
 (call-method mgr 'add
   (lambda (task)
     (call-method (application-host second) 'userExit)

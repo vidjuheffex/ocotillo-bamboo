@@ -77,11 +77,25 @@
                (set! startup-cleanup? #f)
                (collect))
              dev)))
+    ;; A manually attached socket wins. Failure to bind or publish its
+    ;; credentials must leave file watching and application startup intact.
+    (define (connect-repl! dev)
+      (let ((console (development-repl dev)))
+        (when (and (app dev) (not (repl-socket-port console))
+                   (not (equal? (get-environment-variable "BAMBOO_DEV_REPL") "0")))
+          (guard (e (else
+                      (display (string-append "Bamboo REPL unavailable: " (str e) "\n")
+                               (current-error-port))))
+            (attach-repl-socket! console)
+            (display (string-append "Bamboo REPL on port "
+                                    (number->string (repl-socket-port console)) "\n")
+                     (current-error-port))
+            (flush-output-port (current-error-port))))))
     ;;> Create a scene-owned REPL. Watching starts with the first registration.
     (define (make-development-session application namespace)
-      (claim-development! application)
       (let ((dev (session application (get-ident) (make-repl application namespace)
                           '() #f #f (dict) '() '() 0.0 '() '() '() '() #f (make-monitor) library-imports #f)))
+        (claim-development! application (lambda () (connect-repl! dev)))
         (on-dispose! (application-scene application) (lambda () (close-development-session! dev)))
         dev))
     (define (stop-poll! dev)

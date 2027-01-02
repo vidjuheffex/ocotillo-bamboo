@@ -3,9 +3,10 @@
           open-application! close-application! application-host application-scene
           application-output application-camera application-lens application-display-scale
           on-update! on-frame! on-frame-sync! set-paused! advance! request-stop! step! run!
-          reset-elapsed-time!)
+          before-stop! reset-elapsed-time!)
   (import (scheme base) (only (bamboo private live) schedule-development!) (scheme inexact) (srfi 211 syntax-case)
-          (only (scheme process-context) get-environment-variable) (only (srfi 1) filter)
+          (only (scheme process-context) get-environment-variable) (only (srfi 1) filter every)
+          (only (scheme write) display)
           (srfi 177) (ocotillo python) (only importlib import-module)
           (only builtins hasattr len) (only sys platform)
           (only (ocotillo scheduler) make-scheduler scheduler-required?)
@@ -37,8 +38,10 @@
       (option 'borrow host))
 
     (define-record-type <application>
-      (new-app options state host scene page scale task subscriptions paused stopped dispatching stepping failure children)
+      (new-app options state host scene page scale task subscriptions paused stopped dispatching stepping failure children checks checking)
       application?
+      (checks stop-checks set-stop-checks!)
+      (checking checking-stop? set-checking-stop!)
       (children children set-children!)
       (options options set-options!)
       (state state set-state!)
@@ -66,7 +69,7 @@
         (when (and (assq 'borrow config)
                    (or (assq 'size config) (assq 'title config) (assq 'mode config)))
           (error "borrowed host owns its window settings"))
-        (new-app config 'new #f #f #f 1. #f '() #f #f #f #f #f '())))
+        (new-app config 'new #f #f #f 1. #f '() #f #f #f #f #f '() '() #f)))
 
     (define (setting app name fallback)
       (let ((item (assq name (options app))))
@@ -90,7 +93,40 @@
       (require-open app)
       (unless (boolean? value) (error "expected a pause flag"))
       (set-paused-state! app value))
-    (define (request-stop! app) (require-open app) (stop! app #t))
+    ;;> Run a synchronous check before a requested stop. Return #f or raise
+    ;;> to keep running. The result of registration cancels the check.
+    (define (before-stop! app check)
+      (require-open app)
+      (unless (procedure? check) (error "expected a stop check"))
+      (let ((entry (list check)))
+        (set-stop-checks! app (append (stop-checks app) (list entry)))
+        (lambda ()
+          (set-stop-checks! app (filter (lambda (item) (not (eq? item entry))) (stop-checks app))))))
+
+    ;;> Return #t if the stop was accepted. An optional final action runs
+    ;;> once after all checks succeed, before dispatch stops.
+    (define (request-stop! app . accepted)
+      (define (approve? entry)
+        (guard (e (else
+                    (display (string-append "Bamboo stop cancelled: " (str e) "\n")
+                             (current-error-port))
+                    #f))
+          ((car entry))))
+      (require-open app)
+      (unless (or (null? accepted) (and (null? (cdr accepted)) (procedure? (car accepted))))
+        (error "expected one stop action"))
+      (cond ((stopped? app) #t)
+            ((checking-stop? app) #f)
+            (else
+              (dynamic-wind
+                (lambda () (set-checking-stop! app #t))
+                (lambda ()
+                  (and (every approve? (stop-checks app))
+                       (begin
+                         (when (pair? accepted) ((car accepted)))
+                         (stop! app #t)
+                         #t)))
+                (lambda () (set-checking-stop! app #f))))))
 
     ;; The list changes only on registration and cancellation. Clearing
     ;; a slot also cancels it in a dispatch already walking the old list.
@@ -249,9 +285,9 @@
         ;; native window until the owner has stepped out of the draw loop.
         (let* ((host (host-of app)) (win (attribute-ref host 'win)))
           (define (finish!)
-            (request-stop! app)
             ;; Returning from userExit does not end the current Panda step.
-            (call-method (attribute-ref host 'taskMgr) 'remove "igLoop"))
+            (when (request-stop! app)
+              (call-method (attribute-ref host 'taskMgr) 'remove "igLoop")))
           (attribute-set! host 'finalizeExit finish!)
           (when (and (string=? platform "darwin") (hasattr win "set_close_request_event"))
             (call-method host 'accept "bamboo-close-request" (lambda () (call-method host 'userExit)))
@@ -300,6 +336,7 @@
           (define (attempt proc)
             (guard (e (else (set! errors (cons e errors)))) (proc)))
           (set-state! app 'closing)
+          (set-stop-checks! app '())
           (for-each (lambda (entry) (attempt (lambda () (cancel-entry! entry))))
                     (subscriptions app))
           (set-subscriptions! app '())

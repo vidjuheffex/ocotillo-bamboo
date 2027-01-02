@@ -154,7 +154,12 @@ their existing objects. Reloadable libraries share an Ocotillo transaction.
 Reactive cleanup follows the library that registered it during revision,
 so replacing one library leaves unrelated derived cells connected.
 
-The opt-in [REPL](repl.md) takes an application and the running module's
+The desktop development session attaches its authenticated loopback reader
+on the first frame unless disabled or already attached. The scene owns
+the socket and credential cleanup. Stop checks run before creating a
+restart request, while direct teardown remains unconditional.
+
+The [REPL](repl.md) takes an application and the running module's
 globals. It uses Ocotillo's CLI evaluator to preserve the module's library
 registry. The terminal and authenticated loopback socket use separate
 reader threads and one shared queue. Only an attached reader needs a

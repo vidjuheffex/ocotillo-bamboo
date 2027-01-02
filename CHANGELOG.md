@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Start the authenticated local REPL automatically under `bamboo dev`.
+  Set `BAMBOO_DEV_REPL=0` to disable it. Use `before-stop!` for shared
+  checkpoint and veto handling on quit and development restart.
 - Discover local Scheme libraries automatically under `bamboo dev`. Keep
   native hosts and state libraries mounted, refresh named UI builders and
   release Reactive cleanup callbacks when a revision retires. Existing

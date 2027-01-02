@@ -19,6 +19,15 @@ uv run bamboo run examples/scene.scm
 uv run bamboo dev -- shots/*.jpg
 ```
 
+On the first frame of an owned desktop application, `bamboo dev` starts an
+[authenticated local REPL](#local-authentication) and prints its port to
+standard error. Use `uv run --no-sync bamboo sessions` from another terminal.
+Commands run in the live module, even when gameplay is paused. No manual
+evaluation is needed for file refresh. Set `BAMBOO_DEV_REPL=0` to disable
+automatic attachment while keeping file watching. A socket or credential
+setup failure prints a warning and leaves the application running.
+`bamboo run` does not start a listener.
+
 ### Automatic refresh
 
 Run `uv run bamboo dev` and save an application library. No development
@@ -70,8 +79,8 @@ session. Saves to the named libraries and their includes invalidate the
 view after a successful reload.
 Keep state in the host and read live bindings inside the view builder.
 Restart for changes to the entry file or unwatched libraries. Normal runs
-return `#f` from this helper and start no watches. Neither command opens
-a REPL listener.
+return `#f` from this helper and start no watches. If you attach your own
+socket to the development session before the first frame, Bamboo keeps it.
 
 ### Development indicator
 
@@ -94,12 +103,13 @@ before reopening the same entry point with its original arguments. A restart
 creates a new session. Save your work first. Ordinary exits and crashes do
 not trigger a relaunch.
 
-Use `before-restart!` to register a synchronous checkpoint or veto for the
-session. Returning `#f` or raising cancels the restart and leaves the app open.
+Use [`before-stop!`](application.md#protect-unsaved-work) for checkpoints
+that also apply to ordinary quits. A confirmed restart runs any existing
+`before-restart!` check first, then the ordinary stop checks. Bamboo creates
+the launcher request only after approval. Register the same checkpoint once.
 
 ```scheme
-(when dev
-  (before-restart! dev (lambda () (save-draft!) #t)))
+(before-stop! app (lambda () (save-draft!)))
 ```
 
 Set `BAMBOO_DEV_INDICATOR=0` to hide the indicator, or parameterize
@@ -157,7 +167,7 @@ and shaders.
 
 **Use only trusted input.** Commands have the full privileges of the
 running game, including Python interop and file access. Leave the REPL
-out of player builds. A session starts with no readers or listeners.
+out of player builds. A standalone `make-repl` starts with no readers or listeners.
 The two interactive REPL demos explicitly enable both the terminal and a
 local socket. The ordinary `make window` demo enables neither.
 

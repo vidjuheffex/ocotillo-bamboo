@@ -40,4 +40,4 @@ SCM
 grep -q '"second key"' tests/viewer.scm
 sed '/"second key"/r probe' tests/viewer.scm >viewer.scm
 mv viewer.scm tests/viewer.scm
-HOME="$temp" CAIRN_REPL=0 "$cairn/.venv/bin/ocotillo" "$launcher" dev src/check.scm -- --check
+HOME="$temp" BAMBOO_DEV_REPL=0 CAIRN_REPL=0 "$cairn/.venv/bin/ocotillo" "$launcher" dev src/check.scm -- --check

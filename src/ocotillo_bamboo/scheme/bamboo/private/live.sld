@@ -16,8 +16,11 @@
     (define (forget-view! view)
       (unless (null? views)
         (set! views (filter (lambda (pair) (not (eq? view (cdr pair)))) views))))
-    (define (claim-development! app)
-      (set! pending (filter (lambda (item) (not (eq? app item))) pending)))
+    (define (claim-development! app ready!)
+      (let ((entry (assq app pending)))
+        (when entry (set-cdr! entry ready!))))
+    (define (forget! app)
+      (set! pending (filter (lambda (item) (not (eq? app (car item)))) pending)))
     ;; Resolve the host lazily. Calling eval here would compile the native
     ;; startup path with continuation support even in normal runs.
     (define (start! app)
@@ -28,14 +31,16 @@
     (define (schedule-development! app scene subscribe)
       (when (and (equal? (get-environment-variable "BAMBOO_DEV") "1")
                  (get-environment-variable "BAMBOO_RESTART_FILE"))
-        (set! pending (cons app pending))
-        (on-dispose! scene (lambda () (claim-development! app)))
+        (set! pending (cons (cons app #f) pending))
+        (on-dispose! scene (lambda () (forget! app)))
         ;; Wait for startup registrations, including any explicit watch policy.
         (letrec ((cancel
                   (subscribe app
                     (lambda (dt)
                       (cancel)
-                      (when (memq app pending)
-                        (claim-development! app)
-                        (start! app))))))
+                      (let ((entry (assq app pending)))
+                        (when entry
+                          (unless (cdr entry) (start! app))
+                          (forget! app)
+                          (when (cdr entry) ((cdr entry)))))))))
           #t)))))

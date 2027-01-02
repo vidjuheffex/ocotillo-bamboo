@@ -46,9 +46,35 @@ objects such as a directional light after opening the application.
 A light's initial forward direction depends on the current convention.
 
 On macOS, Bamboo routes Command-Q and the close button through the owned
-window’s close request. The draw task stops and `run!` returns. Keep
+window’s close request. If accepted, the draw task stops and `run!` returns. Keep
 `close-application!` in the cleanup path so scene resources are released
 before the host destroys the window. Borrowed hosts retain their own policy.
+
+### Protect unsaved work
+
+After opening the application, use `before-stop!` to register a synchronous
+check for ordinary stop requests, native quit requests routed through Bamboo
+and confirmed development restarts. The application can save a draft while
+the scene and its resources are still open.
+
+```scheme
+(define cancel-check
+  (before-stop! app
+    (lambda ()
+      (if (dirty?) (save-draft!) #t))))
+```
+
+Checks run in registration order on the scene thread. Return `#f` or raise
+to cancel the request and keep the application running. An exception is
+reported on the error port. A later attempt runs the checks again, so make
+checkpoint writes safe to repeat. Call `(cancel-check)` to unregister.
+
+`(request-stop! app)` returns `#t` on acceptance and `#f` on veto.
+An optional zero-argument final action runs after approval and before
+dispatch stops. If that action raises, the error propagates and the app
+remains running. Repeating an accepted request skips both checks and action.
+Direct `close-application!` always performs teardown. Keep it in the cleanup
+path and use `request-stop!` for user-facing quit commands.
 
 Only one ShowBase can own the process at a time. An application opens once.
 Closing it removes the frame task, releases the [scene](geometry.md),
