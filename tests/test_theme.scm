@@ -9,8 +9,8 @@
       (when-state 'hover (background "green")))
     (widget-variant 'button 'danger (color "red"))))
 (define (look states name . extra)
-  (box (apply widget-resolved-style palette 'button name states
-              (variant 'danger) extra)))
+  (box (@ (style (apply widget-resolved-style palette 'button name states
+              (variant 'danger) extra)))))
 (test-equal "blue" (property (look '() 'face) 'background))
 (test-equal "green" (property (look '(hover) 'face) 'background))
 (test-equal "red" (property (look '() 'label) 'color))
@@ -32,7 +32,7 @@
 (define (receive phase x y)
   (set! events (cons (list phase x y) events)) #t)
 (define g (i:make-controls (list (i:interaction 'dial receive)) (lambda () #f)))
-(define tree (layout (row (box (width 10)) (box (key 'dial) (width 50))) 100 60))
+(define tree (layout (row (box (@ (style (width 10)))) (box (@ (key 'dial) (style (width 50))))) 100 60))
 (i:control-pointer! g tree 'down 20 20)
 (i:control-pointer! g tree 'move 90 25)
 (i:control-pointer! g tree 'up 90 25)
@@ -58,7 +58,7 @@
 (test-equal "inspector uses both axes" '(9 18 9 18)
   (with-theme studio (property (property-inspector (@ (key 'studio))) 'padding)))
 (test-equal "semantic type overrides inherited leading" 28
-  (with-theme studio (property (text "Heading" (type-style 'heading)) 'line-height)))
+  (with-theme studio (property (text "Heading" (@ (style (type-style 'heading)))) 'line-height)))
 (test-equal "widget label typography" 600
   (property (first-child (first-child (first-child (control-view buttons ok studio)))) 'font-weight))
 (test-equal "density can leave the base type alone" 14
@@ -129,17 +129,17 @@
 (test-equal 'icon
   (property (first-child (first-child
     (control-view buttons ok palette
-      (part-view 'content (lambda (group item) (box (key 'icon))))))) 'key))
+      (part-view 'content (lambda (group item) (box (@ (key 'icon)))))))) 'key))
 (i:control-pointer! g tree 'down 20 10)
 (i:reconcile-controls! g '())
 (test-equal '(cancel #f #f) (car events))
 (test-equal "scope overrides variant" "coral"
-  (property (box (widget-resolved-style
+  (property (box (@ (style (widget-resolved-style
       (theme palette (widget-scope 'button (color "coral")))
-      'button 'label '() (variant 'danger))) 'color))
-(test-equal 30 (property (box (widget-resolved-style
+      'button 'label '() (variant 'danger))))) 'color))
+(test-equal 30 (property (box (@ (style (widget-resolved-style
   (theme palette (widget-size-defaults 'button 'compact (height 30)))
-  'button 'root '() (widget-size 'compact))) 'height))
+  'button 'root '() (widget-size 'compact))))) 'height))
 (test-equal "token inheritance" "cyan"
   (theme-color (theme palette (theme-token 'accent "cyan")) 'accent))
 (test-equal 0 (parameterize ((widget-theme palette))
@@ -167,9 +167,9 @@
 (test-equal "color preview" 0 (property (swatch
   (with-theme palette (color-picker (@ (key 'rgb) (value (bind-value channels)))))) 'radius))
 (test-equal "prompt cap" 0 (property (first-child (binding-prompt '(key space) "Jump" palette)) 'radius))
-(test-equal "switch track" 0 (property (box (widget-resolved-style palette 'toggle 'track '())) 'radius))
+(test-equal "switch track" 0 (property (box (@ (style (widget-resolved-style palette 'toggle 'track '())))) 'radius))
 (test-equal "thumb stays circular" 8
-  (property (box (radius 8) (widget-resolved-style palette 'toggle 'thumb '())) 'radius))
+  (property (box (@ (style (radius 8) (widget-resolved-style palette 'toggle 'thumb '())))) 'radius))
 (define (option-colors)
   (map (lambda (option) (property option 'background))
     (flow-children (first-child (control-view group tabs palette
@@ -229,7 +229,7 @@
     (i:text-field-behavior 'text-field "Text" (i:bind-value draft))
     (i:text-area-behavior 'text-area "Text" (i:bind-value draft) 2)
     (i:number-field-behavior 'number "Amount" (i:bind-value amount))))
-(define hit-button (layout (box (key 'ok)) 100 40))
+(define hit-button (layout (box (@ (key 'ok))) 100 40))
 (i:control-pointer! buttons hit-button 'down 5 5)
 (test-assert "pointer keeps logical focus" (i:control-state? buttons ok 'focused))
 (test-assert "pointer hides ring" (not (i:control-state? buttons ok 'focus-visible)))

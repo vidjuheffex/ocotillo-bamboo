@@ -24,11 +24,11 @@
 (define builds 0)
 (define removed '())
 (define failed-cleanups 0)
-(define (page w h) (column (key 'one) (background "#123456") (text "1")))
+(define (page w h) (column (@ (key 'one) (style (background "#123456"))) (text "1")))
 (define (pack w h)
   (set! builds (+ 1 builds))
   (unless (eq? 'one (control-focus (screen-controls nav 'pack))) (error "unexpected pack focus"))
-  (column (key 'bag) (transition-enter .1) (text (number->string count))))
+  (column (@ (key 'bag) (style (transition-enter .1))) (text (number->string count))))
 (define home (screen 'home buttons page))
 (test-error "duplicate screen" #t (make-navigator home home))
 (define nav

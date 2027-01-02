@@ -59,7 +59,7 @@
 (on-frame! tool (lambda (dt) (set! seen (+ seen 1))))
 (define ui (mount-widgets! tool inputs
   (lambda (w h)
-    (column (background "#ff0000")
+    (column (@ (style (background "#ff0000")))
       (button (@ (key 'test) (label "Hello") (on-click (lambda () (set! clicks (+ 1 clicks))))))))
   (lambda () (request-stop! tool)) (lambda () '(20 20))))
 (step! app) (step! app)

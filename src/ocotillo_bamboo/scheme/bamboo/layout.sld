@@ -6,9 +6,10 @@
           width height min-width min-height max-width max-height fill percent
           gap padding align justify align-self tracks row-tracks minmax auto-tracks radius start-angle offset
           responsive aspect-ratio paragraph span strong inline-image
-          background color font-size line-height baseline-grid text-baseline font-file font-weight letter-spacing current-text-run measure-text-run key texture clip scroll-offset
-          scroll-view scroll-position scrollbar scroll-direction virtual-grid
-          item-height item-version overscan grid-next-index hit-path scroll-within-layout
+          background color font-size line-height baseline-grid text-baseline font-file font-weight letter-spacing current-text-run measure-text-run
+          texture clip scroll-offset
+          scroll-view virtual-grid
+          item-height grid-next-index hit-path scroll-within-layout
           opacity gradient border shadow nine-slice transition-color
           layout preferred-size relayout transition-layout map-layout-rects make-layout-translator
           tween spring transition-enter transition-exit shared-element
@@ -136,7 +137,7 @@
               (leading (lines))
               (else (measure value size w)))))
     (define (identity x) x)
-    (declarations identity font-file color background texture key clip)
+    (declarations identity font-file color background texture clip)
     (define (alignment value)
       (unless (memq value '(start center end stretch)) (error "invalid alignment" value)) value)
     (declarations alignment align align-self)
@@ -185,7 +186,7 @@
                                    (exact (floor (/ (+ w g) (+ ts g)))))) unit-fill))))
     ;; Entries are stored latest first. A style can itself contain other styles.
     (define (style . styles)
-      (make-style (fold (lambda (s acc) (append (entries s) acc)) '() styles)))
+      (make-style (fold (lambda (s acc) (if s (append (entries s) acc) acc)) '() styles)))
     ;;> Apply declarations to the outer node while sharing all descendants.
     (define (style-flow obj s)
       (if (or (not s) (null? (entries s))) obj
@@ -235,31 +236,35 @@
     (define-syntax responsive
       (syntax-rules ()
         ((_ (available) clause ...)
-         (build 'responsive (list (width 'fill) (prop 'choose (lambda (available) (cond clause ...))))))))
+         (build 'responsive '() (width 'fill) (prop 'choose (lambda (available) (cond clause ...)))))))
     (include "properties.scm")
-    ;; Read @ from the caller's arguments before adding constructor defaults.
+    ;; Keep constructor defaults, user declarations and content separate.
     (define (build kind args . defaults)
-      (let ((ps '()) (kids '()) (body (layout-arguments args)))
-        ;; Keep the recursive walk local to the call. A self-referencing
-        ;; closure over ps and kids would retain the entire finished flow.
-        (let add ((x (if (null? defaults) body (cons defaults body))))
-          (cond ((style? x) (set! ps (if (null? ps) (entries x) (append (entries x) ps))))
-                ((flow-object? x) (set! kids (cons x kids)))
+      (let ((ps '()) (kids '())
+            (block (and (pair? args) (property-block? (car args)) (car args))))
+        (define (declare! rule)
+          (when rule
+            (unless (style? rule) (error "expected a declaration in style" rule))
+            (set! ps (if (null? ps) (entries rule) (append (entries rule) ps)))))
+        (for-each declare! defaults)
+        (when block
+          (for-each (lambda (p) (declare! (layout-property p)))
+                    (reverse (property-entries block)))
+          (for-each declare! (property-styles block)))
+        (let add ((x (if block (cdr args) args)))
+          (cond ((flow-object? x) (set! kids (cons x kids)))
                 ((list? x) (for-each add x))
                 ((not x) #f)
-                (else (error "expected style or flow object" x))))
+                (else (error "expected content after @, put declarations inside style" x))))
         (make-flow kind ps (reverse kids))))
     (define-syntax containers
       (syntax-rules ()
         ((_ name ...) (begin (define (name . args) (build 'name args)) ...))))
     (containers row column stack grid wrap radial canvas box)
-    (define (space) (box (width 'fill) (height 'fill)))
+    (define (space) (box (@ (style (width 'fill) (height 'fill)))))
     (define (text string . args)
       (unless (string? string) (error "expected text string"))
-      ;; A single reusable style can supply the immutable tail directly.
-      (if (and (pair? args) (null? (cdr args)) (style? (car args)))
-          (make-flow 'text (cons (cons 'string string) (entries (car args))) '())
-          (build 'text args (prop 'string string))))
+      (with-properties (build 'text args) (list (cons 'string string))))
     (include "paragraph.scm")
     ;;> Break styled runs at ASCII spaces. Inline objects are atomic.
     (define (flow . args)

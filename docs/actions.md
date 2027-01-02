@@ -281,7 +281,7 @@ the sound preview shortcut and watch its keycap update.
 
 ```scheme
 (define (footer w h)
-  (row (gap 18)
+  (row (@ (style (gap 18)))
     (action-prompt inputs 'accept "Equip")
     (action-prompt inputs 'back "Back")))
 ```

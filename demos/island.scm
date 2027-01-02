@@ -41,21 +41,21 @@
   ;; The marker is purely visual. Interact is a separate fixed button in
   ;; the footer, so its hit target never depends on the camera transform.
   (stack
-    (row (width 174) (height 42) (key 'marker) (justify 'center) (align 'center)
-         (radius 10) (background (if (in-reach?) honey deep))
+    (row (@ (key 'marker) (style (width 174) (height 42) (justify 'center) (align 'center)
+         (radius 10) (background (if (in-reach?) honey deep))))
          (label (hint) 17 (if (in-reach?) deep ink)))
     (column
-      (row (height 74) (align 'center) (padding 0 36) (gap 18) (background deep)
+      (row (@ (style (height 74) (align 'center) (padding 0 36) (gap 18) (background deep)))
         (label "B E L L   I S L A N D" 18 honey)
         ;; Direct launches skip the title, so show save warnings here too.
         (and (memq (status) '(failed conflict unreadable)) (label (save-note "") 15 honey))
         (space)
-        (label (objective) 20 ink) (box (width 44) (height 44) (texture (icon (if (archer?) 'bow 'sword)))))
+        (label (objective) 20 ink) (box (@ (style (width 44) (height 44) (texture (icon (if (archer?) 'bow 'sword)))))))
       (space)
-      (row (height 62) (align 'center) (padding 0 36) (gap 28) (background deep)
+      (row (@ (style (height 62) (align 'center) (padding 0 36) (gap 28) (background deep)))
         (label (movement-hint) 16 mist)
         (space)
-        (stack (key 'interact) (width 205) (height 44) (align 'center)
+        (stack (@ (key 'interact) (style (width 205) (height 44) (align 'center)))
           (action-prompt commands 'accept (if (finished? expedition) "Return to title" "Interact") theme))
         (action-prompt commands 'pack "Inventory" theme)
         (action-prompt commands 'pause "Pause" theme)))))
@@ -127,10 +127,10 @@
     (heading "B E L L   I S L A N D" (if failed? "Crossing failed" "Crossing the bay"))
     (label (if failed? "Return to the title to try again."
                (join "Preparing the island    " (num percent) "%")) 18 mist)
-    (row (gap 5) (height 6)
-      (map (lambda (i) (box (width 'fill) (radius 3)
-                         (background (if (< i (quotient percent 10)) mint "#32495e")))) (iota 10)))
-    (box (height 16))
+    (row (@ (style (gap 5) (height 6)))
+      (map (lambda (i) (box (@ (style (width 'fill) (radius 3)
+                         (background (if (< i (quotient percent 10)) mint "#32495e")))))) (iota 10)))
+    (box (@ (style (height 16))))
     (button-row 'back (if failed? "Back to title" "Cancel crossing"))
     (space)))
 
@@ -223,7 +223,7 @@
   (set! bell-island (scene-definition 'bell-island (scene-jobs island-jobs submit!) setup-island!))
   (set! director (make-scene-director app))
   (let ((cover (mount-ui-sync! app
-                 (lambda (w h) (box (background deep) (opacity (transition-opacity director))))
+                 (lambda (w h) (box (@ (style (background deep) (opacity (transition-opacity director))))))
                  1080 720 52)))
     (bind! scene (positive? (transition-opacity director))
       (lambda (visible?) (set-ui-visible! cover visible?))))

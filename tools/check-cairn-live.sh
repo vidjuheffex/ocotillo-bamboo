@@ -133,4 +133,13 @@ SCM
 grep -q '"second key"' tests/viewer.scm
 sed '/"second key"/r probe' tests/viewer.scm >viewer.scm
 mv viewer.scm tests/viewer.scm
-HOME="$temp" BAMBOO_DEV_RESTART=0 BAMBOO_DEV_REPL=0 CAIRN_REPL=0 "$cairn/.venv/bin/ocotillo" "$launcher" dev src/check.scm -- --check
+status=0
+HOME="$temp" BAMBOO_DEV_RESTART=0 BAMBOO_DEV_REPL=0 CAIRN_REPL=0 \
+  "$cairn/.venv/bin/ocotillo" "$launcher" dev src/check.scm -- --check 2>viewer.err || status=$?
+cat viewer.err >&2
+test "$status" -eq 0 || exit "$status"
+# A failed builder keeps the old tree interactive, so clicks can still pass.
+if grep -Fq 'Bamboo dev: keeping previous UI.' viewer.err; then
+  echo "Cairn rejected a UI build during the live check" >&2
+  exit 1
+fi

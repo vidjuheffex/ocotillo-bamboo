@@ -8,7 +8,7 @@
 (define (span . args) (build 'span (map inline-content args)))
 (define (strong . args) (build 'span (map inline-content args) (prop 'font-weight 'bold)))
 (define (inline-image image size)
-  (box (width (positive size)) (height size) (texture image)))
+  (box (@ (style (width (positive size)) (height size) (texture image)))))
 
 (define (paragraph . args)
   (define body (apply span args))

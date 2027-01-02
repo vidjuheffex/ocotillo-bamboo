@@ -2,15 +2,6 @@
 ;; grid derives its full extent without asking the renderer about any item.
 (declarations distance scroll-position)
 (declarations positive item-height)
-;;> Opt into retaining a card while its key and version are unchanged.
-;;> Read all state affecting its appearance in the version procedure.
-;;> A wrapper may supply its underlying renderer as the stable identity.
-(define (item-version version . renderer)
-  (unless (procedure? version) (error "expected an item version procedure"))
-  (cond ((null? renderer) (prop 'item-version version))
-        ((and (null? (cdr renderer)) (procedure? (car renderer)))
-         (style (prop 'item-version version) (prop 'renderer-id (car renderer))))
-        (else (error "expected one item renderer"))))
 (define (overscan rows)
   (unless (and (exact-integer? rows) (>= rows 0)) (error "expected extra row count"))
   (prop 'overscan rows))
@@ -21,9 +12,9 @@
   (unless (memq axis '(vertical horizontal)) (error "invalid scroll axis" axis))
   (prop 'scroll-direction axis))
 (define (viewport kind args . metadata)
-  (let ((obj (build kind (append args (list (clip #t))) (width 'fill) (height 'fill) metadata)))
+  (let ((obj (apply build kind args (width 'fill) (height 'fill) metadata)))
     (unless (property obj 'key) (error "a scroll viewport needs a key"))
-    obj))
+    (style-flow obj (clip #t))))
 ;;> Clip a single child and scroll its natural extent along one axis.
 (define (scroll-view . args)
   (let ((obj (viewport 'scroll-view args)))
@@ -261,10 +252,10 @@
                     (cons 'scroll-thumb thumb) (cons 'scroll-start first) (cons 'scroll-end end)
                     (cons card-history (and prior (car prior)))))
             (list x y width height)
-            (cons (placed (box (clip #t)) (list left top w h) kids)
+            (cons (placed (box (@ (style (clip #t)))) (list left top w h) kids)
                   (if show?
-                      (list (placed (box (background "#233847") (radius 4)) track '())
-                            (placed (box (background "#90adbb") (radius 4)) thumb '()))
+                      (list (placed (box (@ (style (background "#233847") (radius 4)))) track '())
+                            (placed (box (@ (style (background "#90adbb") (radius 4)))) thumb '()))
                       '())))))
 
 ;;> Navigate the whole vector, including rows with no current placements.

@@ -120,20 +120,20 @@
 (define (mint) (tone "#85e3c1" "#006450"))
 (define (loss) (tone "#ff9b86" "#a02f35"))
 (define (waves) (list (gold) (tone "#94bdff" "#39568c") (mint)))
-(define (label s size tint) (text s (font-size size) (color tint)))
+(define (label s size tint) (text s (@ (style (font-size size) (color tint)))))
 ;; Centering is constant, so it can be a shared style. Build panel and
 ;; edge on demand so their colors follow the current theme and focus.
 (define-style center (align 'center) (justify 'center))
 (define (panel) (style (background (paper)) (border 1 (line)) (radius 18)))
 (define (edge k) (border 2 (if (eq? k (active)) (gold) (line))))
-(define (icon k size) (box (width size) (aspect-ratio 1) (texture (art k))))
+(define (icon k size) (box (@ (style (width size) (aspect-ratio 1) (texture (art k))))))
 (define (chip k title)
-  (row (key k) (edge k) (radius 10) (background (paper)) (height 38) (padding 0 17)
-       center (text title (font-size 15))))
+  (row (@ (key k) (style (edge k) (radius 10) (background (paper)) (height 38) (padding 0 17)
+       center)) (text title (@ (style (font-size 15))))))
 (define (header)
-  (row (height 52) (align 'center) (gap 12)
+  (row (@ (style (height 52) (align 'center) (gap 12)))
     (icon 'sun 40)
-    (text "Embertrail" (font-size 32))
+    (text "Embertrail" (@ (style (font-size 32))))
     (space)
     (chip 'reset "Reset")
     (chip 'theme (if daylight? "Night theme" "Day theme"))))
@@ -143,54 +143,54 @@
 ;; target mark on that same scale. The signed delta previews a click
 ;; without moving the bar until the player actually changes gear.
 (define (meter title n target delta tint)
-  (row (height 29) (gap 10) (align 'center)
-    (text title (width 74) (font-size 15))
-    (stack (width 'fill) (height 8) (radius 4) (background (well))
-      (box (width (percent (* 100 (/ n 12)))) (radius 4) (background tint))
-      (row (box (width (percent (* 100 (/ target 12))))) (box (width 2) (background (ink)))))
-    (row (width 58) (gap 3) (align 'center)
+  (row (@ (style (height 29) (gap 10) (align 'center)))
+    (text title (@ (style (width 74) (font-size 15))))
+    (stack (@ (style (width 'fill) (height 8) (radius 4) (background (well))))
+      (box (@ (style (width (percent (* 100 (/ n 12)))) (radius 4) (background tint))))
+      (row (box (@ (style (width (percent (* 100 (/ target 12))))))) (box (@ (style (width 2) (background (ink)))))))
+    (row (@ (style (width 58) (gap 3) (align 'center)))
       (label (num n) 17 (if (< n target) (loss) (ink)))
       (label (string-append "/ " (num target)) 14 (muted)))
-    (text (if (zero? delta) "" (signed delta)) (font-size 15) (width 30)
-          (color (if (< delta 0) (loss) (mint))))))
+    (text (if (zero? delta) "" (signed delta)) (@ (style (font-size 15) (width 30)
+          (color (if (< delta 0) (loss) (mint))))))))
 
 ;; While dragging, highlight the one slot that accepts the source item.
 ;; The empty placeholder takes the same height as an equipped icon.
 (define (slot-view k title)
   (let* ((old (worn gear k)) (drag (held))
          (match? (and drag (eq? k (slot drag)))))
-    (column (key k) (width 'fill) (background (well)) (radius 12)
-      (if match? (border 2 (mint)) (edge k)) center (gap 4)
-      (if old (icon old 44) (row (height 44) center (glyph:icon (@ (name 'plus) (size 24) (style (color (muted)))))))
+    (column (@ (key k) (style (width 'fill) (background (well)) (radius 12)
+      (if match? (border 2 (mint)) (edge k)) center (gap 4)))
+      (if old (icon old 44) (row (@ (style (height 44) center)) (glyph:icon (@ (name 'plus) (size 24) (style (color (muted)))))))
       (label title 13 (muted)))))
 
 ;; Left panel. A stack paints the portrait and name over the landscape.
 ;; The two flexible spaces split any spare height around the stat block,
 ;; keeping the crossing button against the bottom edge.
 (define (profile)
-  (column (panel) (padding 18) (gap 12)
-    (stack (height 164) (clip #t)
-      (box (texture landscape))
-      (row (padding 0 12) (align 'end)
-        (box (texture portrait) (width 144) (height 144))
-        (column (justify 'center) (height 164) (gap 4) (color "#fff6d9")
+  (column (@ (style (padding 18) (gap 12) (panel)))
+    (stack (@ (style (height 164) (clip #t)))
+      (box (@ (style (texture landscape))))
+      (row (@ (style (padding 0 12) (align 'end)))
+        (box (@ (style (texture portrait) (width 144) (height 144))))
+        (column (@ (style (justify 'center) (height 164) (gap 4) (color "#fff6d9")))
           (label "L V   1 2" 13 "#ffce86")
-          (text "Pip" (font-size 38))
-          (text "Fox scout" (font-size 16)))))
-    (row (align 'center) (text "Equipped" (font-size 20)) (space)
+          (text "Pip" (@ (style (font-size 38))))
+          (text "Fox scout" (@ (style (font-size 16)))))))
+    (row (@ (style (align 'center))) (text "Equipped" (@ (style (font-size 20)))) (space)
       (label (string-append (num (length gear)) " / 3") 14 (muted)))
-    (row (height 90) (gap 8) (map slot-view slots labels))
+    (row (@ (style (height 90) (gap 8))) (map slot-view slots labels))
     (space)
-    (row (align 'center) (text "Frostline Pass" (font-size 20)) (space)
+    (row (@ (style (align 'center))) (text "Frostline Pass" (@ (style (font-size 20)))) (space)
       (label (if (ready? gear) "READY" "TARGETS") 12 (if (ready? gear) (mint) (muted))))
-    (column (gap 5)
+    (column (@ (style (gap 5)))
       ;; map passes one entry from each list to meter. All five lists
       ;; follow the attack, defense, agility order in ember-gear.scm.
       (map meter attributes (totals gear) targets
            (if (candidate) (comparison gear (candidate)) '(0 0 0)) (waves)))
     (space)
-    (row (key 'go) (height 48) (radius 12) center (edge 'go)
-         (background (if (ready? gear) "#87e3be" (well)))
+    (row (@ (key 'go) (style (height 48) (radius 12) center (edge 'go)
+         (background (if (ready? gear) "#87e3be" (well)))))
          (label (cond (won? "Play again") ((ready? gear) "Cross the pass") (else "Meet all three targets"))
                 16 (if (ready? gear) "#152832" (muted))))))
 
@@ -202,17 +202,17 @@
   (define k (id n))
   (define equipped? (memq k gear))
   (define (contents size)
-    (row (padding 0 12) (gap 12) (align 'center)
-      (stack (width size) (height size) (radius 12) (background "#22364b")
-        (row center (icon k (- size 10))))
-      (column (width 'fill) (gap 5)
+    (row (@ (style (padding 0 12) (gap 12) (align 'center)))
+      (stack (@ (style (width size) (height size) (radius 12) (background "#22364b")))
+        (row (@ (style center)) (icon k (- size 10))))
+      (column (@ (style (width 'fill) (gap 5)))
         (label (sxml:attr n 'slot) 14 (muted))
-        (text (sxml:text n) (font-size (if (> size 50) 19 15)))
+        (text (sxml:text n) (@ (style (font-size (if (> size 50) 19 15)))))
         (label (if equipped? "Equipped" "In pack") 13 (if equipped? (mint) (muted))))))
-  (stack (key k) (radius 13)
+  (stack (@ (key k) (style (radius 13)
     (border 2 (cond ((eq? k (active)) (gold)) (equipped? (mint)) (else (line))))
     (background (if (eq? k (active)) (tone "#334153" "#ffe9c8") (well)))
-    (transition-color .12)
+    (transition-color .12)))
     (responsive (w) ((< w 250) (contents 42)) (else (contents 68)))))
 
 ;; present in pack starts with the 'relics element. The first template
@@ -222,28 +222,28 @@
 (define inventory
   (stylesheet
     (template 'relics (n)
-      (grid (tracks 'fill 'fill) (gap 12) (apply-templates (relics n))))
+      (grid (@ (style (tracks 'fill 'fill) (gap 12))) (apply-templates (relics n))))
     (template 'item (n) (card n))))
 
 ;; A docked tooltip stays readable with mouse, drag and keyboard input.
 ;; Mixed text and icons wrap together using Bamboo's paragraph layout.
 (define (tooltip)
   (let ((k (candidate)))
-    (column (height 114) (padding 15 18) (radius 12) (background (well)) (gap 8)
-      (cond (won? (paragraph (font-size 20) (strong (color (mint)) "Pass crossed! ")
+    (column (@ (style (height 114) (padding 15 18) (radius 12) (background (well)) (gap 8)))
+      (cond (won? (paragraph (@ (style (font-size 20))) (strong (@ (style (color (mint)))) "Pass crossed! ")
                             "Pip made it to the summit."))
             ((not k) (paragraph "Select gear to preview its effect on " (strong "Pip's stats.")))
             (else
               (list
-                (paragraph (font-size 17)
+                (paragraph (@ (style (font-size 17)))
                   (if (memq k gear) "Remove " "Equip ") (inline-image (art k) 20) " "
-                  (strong (color (gold)) (sxml:text (relic k))) "   /   "
-                  (span (color (muted)) (sxml:attr (relic k) 'slot)))
-                (row (gap 18)
+                  (strong (@ (style (color (gold)))) (sxml:text (relic k))) "   /   "
+                  (span (@ (style (color (muted)))) (sxml:attr (relic k) 'slot)))
+                (row (@ (style (gap 18)))
                   (map (lambda (s d)
-                         (paragraph (font-size 15) s " "
-                           (strong (color (cond ((negative? d) (loss)) ((positive? d) (mint))
-                                                (else (muted)))) (signed d))))
+                         (paragraph (@ (style (font-size 15))) s " "
+                           (strong (@ (style (color (cond ((negative? d) (loss)) ((positive? d) (mint))
+                                                (else (muted)))))) (signed d))))
                        attributes (comparison gear k))))))
       (label (cond (won? "Play again to start from camp.")
                    (message message)
@@ -253,10 +253,10 @@
 ;; Reserve room for the heading and the tooltip. The grid gets whatever
 ;; height remains, so hovering never pushes a card out from under the mouse.
 (define (pack)
-  (column (panel) (padding 20) (gap 16)
-    (row (align 'center) (text "Inventory" (font-size 24)) (space)
+  (column (@ (style (padding 20) (gap 16) (panel)))
+    (row (@ (style (align 'center))) (text "Inventory" (@ (style (font-size 24)))) (space)
          (label "06   /   ALL GEAR" 13 (muted)))
-    (stack (height 'fill) (present document inventory))
+    (stack (@ (style (height 'fill))) (present document inventory))
     (tooltip)))
 
 ;; During a drag, draw a non-interactive copy at the pointer. Hit testing
@@ -276,12 +276,12 @@
 ;; until a nearer style overrides them.
 (define (screen w h)
   (let ((drag (held)))
-    (stack (font-size 16) (color (ink)) (background (tone "#0b1421" "#ddd4c0"))
-      (column (padding 24) (gap 18)
+    (stack (@ (style (font-size 16) (color (ink)) (background (tone "#0b1421" "#ddd4c0"))))
+      (column (@ (style (padding 24) (gap 18)))
         (header)
-        (grid (height 'fill) (gap 18) (tracks (minmax 322 396) (fill 17/10))
+        (grid (@ (style (height 'fill) (gap 18) (tracks (minmax 322 396) (fill 17/10))))
           (profile) (pack))
-        (row (align 'center) (font-size 14) (color (muted))
+        (row (@ (style (align 'center) (font-size 14) (color (muted))))
           (text "Tab / arrows    Browse       Enter    Select       Esc    Exit")
           (space) (text "F1    Layout")))
       (and drag pointer
@@ -289,8 +289,8 @@
            ;; applied by mount-ui!. Subtract half the icon width to center
            ;; it on the cursor. With no key it cannot intercept a drop.
            (let ((pt (apply ui-point view pointer)))
-             (box (width 52) (height 52) (opacity .85) (texture (art drag))
-                  (offset (- (car pt) 26) (- (cadr pt) 26))))))))
+             (box (@ (style (width 52) (height 52) (opacity .85) (texture (art drag))
+                  (offset (- (car pt) 26) (- (cadr pt) 26))))))))))
 
 ;; The control channel handles navigation. Only F1 needs a game shortcut.
 (define inputs

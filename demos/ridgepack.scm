@@ -105,39 +105,40 @@
 (define peach "#ffb675")
 (define shades (list peach "#85c9f3" "#d2b1fc"))
 (define (number x) (number->string x))
-(define (label s size tint) (text s (font-size size) (color tint)))
+(define (label s size tint) (text s (@ (style (font-size size) (color tint)))))
 (define-style middle (align 'center) (justify 'center))
-(define (icon n size . options)
-  (box (width size) (height size) (texture (list-ref sprites (- (sxml:num-attr n 'index) 1))) options))
+(define (icon n size animated?)
+  (box (@ (key (and animated? (item-id n))) (style (width size)
+      (height size) (texture (list-ref sprites (- (sxml:num-attr n 'index) 1))) (and animated? (transition-layout .28))))))
 
 ;; Animate only the square artwork. The card and its icon share an action,
 ;; with the card appearing first and the icon second in all three modes.
 ;; This lets the text take its final shape immediately without stretching.
 (define (locker-icon n size)
-  (icon n size (key (item-id n)) (transition-layout .28)))
+  (icon n size #t))
 
 (define (badges n)
-  (row (gap 12) middle
+  (row (@ (style (gap 12) middle))
     (map (lambda (v tint)
-           (row (gap 5) (align 'center)
-             (box (width 7) (height 7) (background tint))
+           (row (@ (style (gap 5) (align 'center)))
+             (box (@ (style (width 7) (height 7) (background tint))))
              (label (number v) 14 (if (> v 0) cream quiet)))) (stats n) shades)))
 
 ;; The outer stack owns the hit target. Two units of padding leave its
 ;; background visible as a border around whatever the current mode supplies.
 (define (item-shell n . body)
   (let ((selected (sxml:attr n 'packed)) (hover (eq? focus (item-id n))))
-    (stack (key (item-id n)) (padding 2)
-      (background (cond (hover peach) (selected mint) (else raised)))
-      (stack (background (cond (selected "#214449") (hover raised) (else surface))) body))))
+    (stack (@ (key (item-id n)) (style (padding 2)
+      (background (cond (hover peach) (selected mint) (else raised)))))
+      (stack (@ (style (background (cond (selected "#214449") (hover raised) (else surface))))) body))))
 
 ;; The two columns overlap in the shell. The first centers the gear, while
 ;; the second puts the number and selection marker in opposite corners.
 (define (tile n marker)
   (item-shell n
-    (column middle (gap 6)
+    (column (@ (style middle (gap 6)))
       (locker-icon n 80) (label (sxml:text n) 18 cream) (badges n))
-    (column (padding 10)
+    (column (@ (style (padding 10)))
       (row (label (string-append "0" (sxml:attr n 'index)) 12 quiet)
            (space) marker))))
 
@@ -148,18 +149,18 @@
 (define tile-view
   (stylesheet
     (template 'gear (n)
-      (grid (tracks 'fill 'fill 'fill) (gap 12) (apply-templates (items n))))
+      (grid (@ (style (tracks 'fill 'fill 'fill) (gap 12))) (apply-templates (items n))))
     (template packed-items (n) (tile n (label "IN" 14 mint)))
     (template 'item (n) (tile n (glyph:icon (@ (name 'plus) (size 14) (style (color quiet))))))))
 
 ;; The same items can take equal shares of the list's available height.
 (define ledger-view
   (stylesheet
-    (template 'gear (n) (column (gap 6) (apply-templates (items n))))
+    (template 'gear (n) (column (@ (style (gap 6))) (apply-templates (items n))))
     (template 'item (n)
-      (stack (height 'fill)
+      (stack (@ (style (height 'fill)))
         (item-shell n
-          (row (padding 0 18) (align 'center) (gap 18)
+          (row (@ (style (padding 0 18) (align 'center) (gap 18)))
             (label (sxml:attr n 'index) 15 quiet)
             (locker-icon n 44) (label (sxml:text n) 17 cream)
             (space) (badges n)
@@ -171,38 +172,38 @@
   (stylesheet
     (template 'gear (n)
       (stack
-        (column middle (gap 4)
+        (column (@ (style middle (gap 4)))
           (label (string-append (number (length packed)) " / 3") 26 mint)
           (label "PACKED" 12 quiet))
         (radial (apply-templates (items n)))))
     (template 'item (n)
-      (stack (width 128) (height 112)
-        (item-shell n (column middle (gap 3)
+      (stack (@ (style (width 128) (height 112)))
+        (item-shell n (column (@ (style middle (gap 3)))
           (locker-icon n 48) (label (sxml:text n) 13 cream) (badges n)))))))
 
 ;; Reusing the locker key makes clicks in either place toggle the same item.
 (define slot-view
   (stylesheet
     (template 'item (n)
-      (row middle (key (item-id n)) (width 'fill) (height 64)
-        (background (if (eq? focus (item-id n)) raised ink)) (icon n 48)))))
+      (row (@ (key (item-id n)) (style middle (width 'fill) (height 64)
+        (background (if (eq? focus (item-id n)) raised ink)))) (icon n 48 #f)))))
 
 ;; Building the screen
 ;; These helpers return descriptions of boxes and text. Bamboo measures and
 ;; draws the assembled tree after screen returns.
 (define (button id title active?)
-  (row (key id) (padding 0 13) (height 34) middle
-    (background (cond ((eq? focus id) peach) (active? cream) (else raised)))
+  (row (@ (key id) (style (padding 0 13) (height 34) middle
+    (background (cond ((eq? focus id) peach) (active? cream) (else raised)))))
     (label title 14 (if (or (eq? focus id) active?) ink quiet))))
 
 ;; The heading takes its preferred height. The remaining space belongs
 ;; to the chosen presentation of the entire locker document.
 (define (shelf)
-  (column (width 'fill) (gap 16)
-    (row (align 'center) (gap 5)
+  (column (@ (style (width 'fill) (gap 16)))
+    (row (@ (style (align 'center) (gap 5)))
       (label "Gear locker" 23 cream) (space)
       (map (lambda (v s) (button v s (eq? view-mode v))) modes '("Grid" "List" "Wheel")))
-    (stack (height 'fill)
+    (stack (@ (style (height 'fill)))
       (present locker (case view-mode
                         ((tiles) tile-view)
                         ((ledger) ledger-view)
@@ -210,14 +211,14 @@
 
 ;; Show the actual total in the label, but stop the fill at the track edge.
 (define (meter title value target tint)
-  (column (gap 6)
-    (row (align 'center)
-      (box (width 9) (height 9) (background tint)) (box (width 8))
+  (column (@ (style (gap 6)))
+    (row (@ (style (align 'center)))
+      (box (@ (style (width 9) (height 9) (background tint)))) (box (@ (style (width 8))))
       (label title 15 cream) (space)
       (label (string-append (number value) " / " (number target)) 15
              (if (>= value target) mint quiet)))
-    (stack (height 6) (background ink)
-      (box (background tint) (width (percent (min 100 (* 100 (/ value target)))))))))
+    (stack (@ (style (height 6) (background ink)))
+      (box (@ (style (background tint) (width (percent (min 100 (* 100 (/ value target)))))))))))
 
 ;; XPath returns document order. Restore the player's selection order before
 ;; handing the nodes to slot-view, then fill the remaining spaces with plus icons.
@@ -226,13 +227,13 @@
     (template 'gear (n)
       (define selected (packed-items n))
       (define (lookup id) (find (lambda (item) (eq? (item-id item) id)) selected))
-      (row (gap 8) (height 64)
+      (row (@ (style (gap 8) (height 64)))
         (apply-templates (map lookup packed) slot-view)
-        (map (lambda (i) (row (width 'fill) middle (background ink) (glyph:icon (@ (name 'plus) (size 23) (style (color quiet))))))
+        (map (lambda (i) (row (@ (style (width 'fill) middle (background ink))) (glyph:icon (@ (name 'plus) (size 23) (style (color quiet))))))
              (iota (- 3 (length packed))))))))
 (define (pack-panel narrow?)
-  (column (width (if narrow? 'fill 330)) (background surface) (padding 24) (gap 15)
-    (row (align 'center)
+  (column (@ (style (width (if narrow? 'fill 330)) (background surface) (padding 24) (gap 15)))
+    (row (@ (style (align 'center)))
       (label "Trail pack" 22 cream) (space) (button 'reset "Clear" #f))
     (present locker pack-view)
     (map meter '("Warmth" "Water" "Food") (total) (cdr (objective)) shades)
@@ -242,8 +243,8 @@
                  ((ready?) "All targets met. Ready to go!")
                  (else "Pack 3 items to meet every target.")) 14
            (cond (note peach) ((ready?) mint) (else quiet)))
-    (row (key 'go) (height 48) middle
-      (background (cond ((eq? focus 'go) cream) ((ready?) mint) (else raised)))
+    (row (@ (key 'go) (style (height 48) middle
+      (background (cond ((eq? focus 'go) cream) ((ready?) mint) (else raised)))))
       (label (cond (won? "Play again") ((= route 2) "Finish trek") (else "Next crossing"))
              17 (if (or (ready?) (eq? focus 'go)) ink quiet)))))
 
@@ -252,19 +253,19 @@
 ;; the pack takes 330 units and the locker gets the remaining width.
 (define (screen w h)
   (let ((narrow? (and (< w 940) (>= h 1160))))
-    (column (background ink) (padding 24 32) (gap 20)
-      (stack (height 152)
-        (box (texture sky))
-        (column (padding 0 28) (justify 'center) (gap 7)
+    (column (@ (style (background ink) (padding 24 32) (gap 20)))
+      (stack (@ (style (height 152)))
+        (box (@ (style (texture sky))))
+        (column (@ (style (padding 0 28) (justify 'center) (gap 7)))
           (label "R I D G E P A C K" 14 peach)
           (label (if won? "Trail complete" (car (objective))) (if narrow? 30 39) cream)
           (label (string-append "CROSSING   0" (number (+ route 1)) "   /   03") 13 quiet)))
       (if narrow?
-          (column (height 'fill) (gap 16)
-            (stack (height 'fill) (shelf))
-            (stack (height 398) (pack-panel #t)))
-          (row (height 'fill) (gap 24) (shelf) (pack-panel #f)))
-      (row (align 'center)
+          (column (@ (style (height 'fill) (gap 16)))
+            (stack (@ (style (height 'fill))) (shelf))
+            (stack (@ (style (height 398))) (pack-panel #t)))
+          (row (@ (style (height 'fill) (gap 24))) (shelf) (pack-panel #f)))
+      (row (@ (style (align 'center)))
         (label "1-6   Gear     Arrows   Focus     Space   Select     V   View     R   Clear     Enter   Depart" 14 quiet)
         (space)
         (label "F1   Layout     Esc   Exit" 14 quiet)))))

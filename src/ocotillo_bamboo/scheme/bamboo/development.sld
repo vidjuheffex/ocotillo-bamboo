@@ -12,7 +12,7 @@
           (only (scheme file) file-exists?)
           (only (bamboo ui) invalidate-ui! mount-ui-sync! close-ui! ui-point
                 ui-development-handler set-ui-development-handler!)
-          (only (bamboo layout) row column stack box text offset width height background radius
+          (only (bamboo layout) @ style row column stack box text offset width height background radius
                 border font-size font-weight color align justify padding gap space clip)
           (only (scheme cxr) caddr cadddr) (only (srfi 152) string-split)
           (only time monotonic) (only os.path relpath)

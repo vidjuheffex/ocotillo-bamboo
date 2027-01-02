@@ -35,7 +35,7 @@
 (test-equal 8 amount)
 (test-error (number-field-behavior 'bad "" (bind-value amount) (step 0)))
 (test-error (number-field-behavior 'bad "" (bind-value amount) (maximum -inf.0)))
-(define tree (layout (row (box (key '(n scrub)) (width 60))) 100 44))
+(define tree (layout (row (box (@ (key '(n scrub)) (style (width 60))))) 100 44))
 (define count-before (history-undo-count h))
 (control-pointer! g tree 'down 40 10)
 (control-pointer! g tree 'move 30 10)

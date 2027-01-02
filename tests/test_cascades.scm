@@ -9,8 +9,8 @@
 (define builds 0)
 (define (build w h)
   (set! builds (+ builds 1))
-  (stack (box (key 'project) (width 80) (height 30))
-         (apply row (offset 0 300) (make-list 216 (box (width 2) (height 30) (background "#444444"))))))
+  (stack (box (@ (key 'project) (style (width 80) (height 30))))
+         (apply row (@ (style (offset 0 300))) (make-list 216 (box (@ (style (width 2) (height 30) (background "#444444"))))))))
 (define selected 0)
 (define (choose!) (set! selected (+ selected 1)))
 (define menu (mount-menu! app 160 28))
@@ -111,7 +111,7 @@
 (define directions '())
 (define (observe states rect content face)
   (set! hints (cons (list states rect content) hints))
-  (text content face))
+  (text content (@ (style face))))
 (define skin
   (theme night-theme
     (widget-defaults 'menu
@@ -125,10 +125,10 @@
       (part 'focus (border 2 "#ff0000"))
       (part-view 'label (lambda (states rect value face)
                           (when (string=? value "Recent") (set! recent-width (caddr rect)))
-                          (text value face)))
+                          (text value (@ (style face)))))
       (part-view 'shortcut observe)
       (part-view 'branch (lambda (states rect content face)
-                           (set! directions (cons content directions)) (text content face))))))
+                           (set! directions (cons content directions)) (text content (@ (style face))))))))
 (set-menu-theme! themed skin)
 (define options (list (menu-header "Group") (menu-separator)
   (menu-item "Disabled" choose! '((disabled . #t)))
@@ -195,15 +195,15 @@
 (test-equal "warm open uses current action" 77 selected)
 (define extra-states '())
 (define secondary-left 0)
-(define (mark states rect value style)
+(define (mark states rect value face)
   (set! extra-states (cons states extra-states))
-  (text value style))
+  (text value (@ (style face))))
 (set-menu-theme! themed
   (theme night-theme (widget-defaults 'menu
     (part 'row-inset (padding 2 3))
     (part 'row (background "#ff0000") (when-state 'pressed (background "#00ff00")))
     (part-view 'secondary (lambda (states rect value face)
-                            (set! secondary-left (max secondary-left (car rect))) (text value face)))
+                            (set! secondary-left (max secondary-left (car rect))) (text value (@ (style face)))))
     (part-view 'leading mark))))
 (define marked (menu-item "Marked" choose!
   '((id . sample) (checked . #t) (leading . "X") (secondary . "Info") (shortcut . "S"))))

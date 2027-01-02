@@ -128,9 +128,9 @@
           (list (panel-rect w h size a (sides s)))))
       (define (fill-panel children w h measure) (list (list 0 0 w h)))
       (unless (flow-object? content) (error "expected overlay flow" (id s)))
-      (list (and (eq? (kind s) 'dialog) (box (background "#060d18") (opacity .72)))
+      (list (and (eq? (kind s) 'dialog) (box (@ (style (background "#060d18") (opacity .72)))))
             (custom-layout arrange
-              (custom-layout fill-panel (key (id s)) (clip #t) content))))
+              (custom-layout fill-panel (@ (key (id s)) (style (clip #t))) content))))
     (define (build r w h)
       (let ((tree (ui-layout (overlay-source r))))
         (if (or (not tree) (null? (entries r))) (stack)

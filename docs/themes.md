@@ -68,7 +68,7 @@ blue and red illustrate how to change the two colors independently.
 (define (actions save! cancel!)
   (with-theme studio
     (with-widget-style 'button ((padding 3))
-      (row (gap 8)
+      (row (@ (style (gap 8)))
         (button (@ (key 'save) (label "Save") (on-click save!) (variant 'primary)))
         (button (@ (key 'cancel) (label "Cancel") (on-click cancel!) (size 'compact)))))))
 ```
@@ -208,9 +208,9 @@ ordinary layout node. Keep slider thumb widths numeric.
 
 ```scheme
 (define (save-content group item)
-  (row (@ (align 'center) (justify 'center) (gap 8))
-    (box (@ (width 8) (height 8)
-            (style (background (if (widget-state? group item 'hover)
+  (row (@ (style (align 'center) (justify 'center) (gap 8)))
+    (box (@ (style (width 8) (height 8)
+            (background (if (widget-state? group item 'hover)
                                    "#ffe095" "#77ccaa")))))
     (text (widget-label item) (@ (style (color "#ffffff"))))))
 

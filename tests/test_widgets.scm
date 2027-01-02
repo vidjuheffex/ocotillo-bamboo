@@ -24,7 +24,7 @@
 (define (build w h)
   (set! builds (+ builds 1))
   (let ((n factor))
-    (column (gap 6)
+    (column (@ (style (gap 6)))
       (map (lambda (id)
              (case id
                ((save)
@@ -85,8 +85,8 @@
 (define writer #f)
 (define revision 0)
 (define (paint-button group item)
-  (box (key (widget-id item)) (width 100) (height 40)
-       (background (if (widget-state? group item 'focused) "#ffaa33" "#334455"))))
+  (box (@ (key (widget-id item)) (style (width 100) (height 40)
+       (background (if (widget-state? group item 'focused) "#ffaa33" "#334455"))))))
 (set! pointer #f)
 (set! view
   (mount-widgets! app inputs
@@ -188,11 +188,13 @@
 (test-equal "one shared track" '(25 75) span-value)
 (close-ui! view)
 (define search "")
+(test-error (data-view (@ (key (quote old)) (items (quote ())) (selection (quote ()))
+                          (on-select values) (render values) (height 90) (row-height 30))))
 (test-assert "search uses standard autofocus property"
   (flow-object? (search-field (@ (key 'query) (value (bind-value search)) (autofocus #t)))))
 (test-assert "per-view version property"
   (flow-object? (data-view (@ (key 'local) (items '(1 2)) (selection '()) (on-select values)
-                             (render values) (height 90) (row-height 30) (item-version values)))))
+                             (render values) (style (height 90) (item-height 30)) (item-version values)))))
 (set! view (mount-widgets! app inputs
   (lambda (w h)
     (column (button (@ (key 'ignore) (label "First") (on-click (lambda () #f))))
@@ -231,14 +233,14 @@
 (define selected-row (part 'row (when-state 'selected (radius 3))))
 (define (paint-row i selected hover)
   (set! painted (+ painted 1))
-  (box (background (if selected "#eeeeee" "#123456"))))
+  (box (@ (style (background (if selected "#eeeeee" "#123456"))))))
 (set! view (mount-widgets! app inputs
   (lambda (w h)
     (column
       (parameterize ((data-item-version values))
         (data-view (@ (key 'rows) (style selected-row) (items row-source) (selection (list chosen))
                        (on-select (lambda (i) (set! chosen i))) (render paint-row)
-                       (height 96) (row-height 28) (tile (and columns? 120)))))
+                       (style (height 96) (item-height 28) (if columns? (auto-tracks 120) (style))))))
       (button (@ (key 'last) (label "Last") (on-click (lambda () (set! chosen -1)))))))
   (lambda () #f) (lambda () pointer)))
 (refresh!)

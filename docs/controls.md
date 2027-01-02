@@ -44,7 +44,7 @@ The following procedure installs a slider on an open Bamboo application.
                      (list control-context pointer-context)))
   (set! view (mount-ui! app
     (lambda (w h)
-      (column (padding 24) (control-view group volume night-theme)))))
+      (column (@ (style (padding 24))) (control-view group volume night-theme)))))
   (set-active-contexts! inputs '(ui pointer))
   (attach-action-input! app inputs)
   (attach-controls! app view group inputs (lambda () (request-stop! app))))
@@ -348,8 +348,8 @@ the second argument to the **one** `attach-controls!` call.
       (dialog 'confirm (dismiss-on 'escape 'outside)
         (focus-scope cancel reset)
         (lambda (g)
-          (column (width 300) (padding 16) (gap 10) (background "#182b3e")
-            (text "Reset volume to 60?" (color "#fff2d7"))
+          (column (@ (style (width 300) (padding 16) (gap 10) (background "#182b3e")))
+            (text "Reset volume to 60?" (@ (style (color "#fff2d7"))))
             (control-view g cancel night-theme)
             (control-view g reset night-theme)))))))
 
@@ -360,7 +360,7 @@ the second argument to the **one** `attach-controls!` call.
         (placement 'right) (fallback '(left bottom top))
         (focus-scope defaults)
         (lambda (g)
-          (column (width 216) (padding 8) (background "#182b3e")
+          (column (@ (style (width 216) (padding 8) (background "#182b3e")))
             (control-view g defaults night-theme)))))))
 
 (attach-controls! app panels group inputs (lambda () (request-stop! app)))
@@ -434,12 +434,12 @@ ID and option index for a choice. Later matching state styles win.
 
 ```scheme
 (define (custom-button group c)
-  (row (key (control-id c)) (padding 12 18) (radius 8)
+  (row (@ (key (control-id c)) (style (padding 12 18) (radius 8)
     (transition-color .12)
     (state-style group c (background "#204440")
       (list 'hover (background "#35645c"))
       (list 'pressed (background "#123333"))
-      (list 'disabled (opacity .45)))
+      (list 'disabled (opacity .45)))))
     (text (control-label c))))
 ```
 

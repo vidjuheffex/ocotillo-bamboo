@@ -29,9 +29,9 @@
 (fixture choose! (define (choose! item) (set! selection (list item))))
 (set! fixtures (cons '(tone define (tone role) (theme-color night-theme role)) fixtures))
 (fixture card (define (card item selected? over?)
-  (row (padding 6) (align 'center)
-    (background (tone (cond (selected? 'accent) (over? 'hover) (else 'well))))
-    (text item (color (tone (if selected? 'on-accent 'ink)))))))
+  (row (@ (style (padding 6) (align 'center)
+    (background (tone (cond (selected? 'accent) (over? 'hover) (else 'well))))))
+    (text item (@ (style (color (tone (if selected? 'on-accent 'ink)))))))))
 (define (reset-samples!)
   (batch (set! clicks 0) (set! flag #t) (set! state 'mixed) (set! index 1)
     (set! tags '("Ink")) (set! amount 60) (set! interval '(20 75))
@@ -155,10 +155,10 @@
         (scroll-list (@ (key 'list) (label "Finishes") (value (bind-value index)) (choices choices) (rows 3))))
       (story "Data view" "Choose a virtual row with the mouse or keyboard." selection
         (data-view (@ (key 'list) (items choices) (selection selection) (on-select choose!)
-                      (render card) (height 156) (row-height 36))))
+                      (render card) (style (height 156) (item-height 36)))))
       (story "Data table" "Scroll records beneath a fixed header." selection
         (data-table (@ (key 'table) (header (text "Finish")) (items choices)
-                       (selection selection) (on-select choose!) (render card) (height 156) (row-height 36))))
+                       (selection selection) (on-select choose!) (render card) (style (part 'body (height 156) (item-height 36))))))
       (story "Tree view" "Expand the branch or select a leaf." picked
         (tree-view (@ (key 'tree) (nodes '((root "Library" (leaf "Finishes") (set "Textures"))))
                       (expanded (bind-value groups)) (selection picked)
@@ -181,9 +181,9 @@
         (section (@ (key 'block) (label "Options") (value (bind-value flag)))
           (text-field (@ (key 'title) (label "Title") (value (bind-value name))))))
       (story "Divider" "Separate two groups of content." 'static
-        (column (gap 12) (text "Basics") (divider) (text "Details")))
+        (column (@ (style (gap 12))) (text "Basics") (divider) (text "Details")))
       (story "Splitter" "A hit target for an application-owned resize gesture." 'static
-        (row (height 70) (column (width 'fill) (text "Left")) (splitter (@ (key 'split))) (text "Right"))))
+        (row (@ (style (height 70))) (column (@ (style (width 'fill))) (text "Left")) (splitter (@ (key 'split))) (text "Right"))))
     (list "Feedback"
       (story "Progress bar" "Display the value from the slider story." amount
         (progress-bar (@ (key 'progress) (label "Progress") (value (lambda () (/ amount 100.))))))
@@ -196,4 +196,4 @@
       (story "Custom widget" "Draw a focusable surface using the widget API." clicks
         (custom-widget (@ (key 'pad)
           (on-event (lambda (phase x y) (when (memq phase '(down accept)) (preview!)) #t))
-          (render (lambda (g c) (box (height 72) (background (tone (if (widget-state? g c 'focused) 'accent 'well))))))))))))
+          (render (lambda (g c) (box (@ (style (height 72) (background (tone (if (widget-state? g c 'focused) 'accent 'well))))))))))))))

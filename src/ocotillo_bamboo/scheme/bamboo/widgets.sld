@@ -108,10 +108,9 @@
         (flow-slot
           (widget (c:interaction id receive)
             (lambda (group c)
-              (stack (key id)
-                (apply widget-resolved-style palette 'custom 'root
+              (stack (@ (key id) (style (apply widget-resolved-style palette 'custom 'root
                   (filter (lambda (state) (widget-state? group c state))
-                          '(focused focus-visible pressed hover disabled dragging)) rules)
+                          '(focused focus-visible pressed hover disabled dragging)) rules)))
                 (render group c)))
             (widget-enabled?) #f))))
     (define (slot-widget node)

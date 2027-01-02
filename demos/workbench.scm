@@ -113,11 +113,11 @@
       (theme paper-theme (theme-token 'base "#e3e6e6") (theme-token 'panel "#fafbfa")
              (theme-token 'well "#e4eae9") (theme-token 'muted "#405654"))))
 (define (tone k) (theme-color palette k))
-(define (txt s n role) (text s (font-size n) (color (tone role))))
+(define (txt s n role) (text s (@ (style (font-size n) (color (tone role))))))
 (define (tag s) (txt s 13 'muted))
-(define (head s) (text s (font-size 15) (font-weight 600) (color (tone 'accent))))
-(define (wide item) (column (width 'fill) item))
-(define (fixed w item) (column (width w) item))
+(define (head s) (text s (@ (style (font-size 15) (font-weight 600) (color (tone 'accent))))))
+(define (wide item) (column (@ (style (width 'fill))) item))
+(define (fixed w item) (column (@ (style (width w))) item))
 (define (open! k) (set! palette-query "") (set! popup k))
 (define (dismiss!) (set! popup #f))
 (define (rename! id)
@@ -209,7 +209,7 @@
         (set! selected (select-items rows selected id
           (if (action-down? inputs 'multiple) 'toggle 'single))))))
 (define (sidebar h)
-  (column (height (max 652 h)) (gap 10) (padding 12) (background (tone 'panel)) (radius 10)
+  (column (@ (style (height (max 652 h)) (gap 10) (padding 12) (background (tone 'panel)) (radius 10)))
     (head "LIBRARY")
     (tree-view
       (@ (key 'folders)
@@ -220,7 +220,7 @@
     (divider)
     (head "FILTERS")
     (if (< pane 210)
-        (column (gap 2)
+        (column (@ (style (gap 2)))
           (map (lambda (kind)
                  (action-button
                    (@ (key (string->symbol kind)) (label kind)
@@ -238,10 +238,11 @@
          (on-click (lambda () (set! compact? (not compact?))))))
     (action-button (@ (key 'save) (label "Save layout") (on-click (lambda () (run 3)))))))
 (define (inspector . placement)
-  (column placement (width (if (eq? dock 'window) 'fill 274)) (gap 8) (padding 12) (background (tone 'panel)) (radius 10)
-    (row (align 'center) (gap 6)
-      (row (key 'grip) (align 'center) (height 30) (width 'fill)
-        (gap 6) (icon (@ (name 'ellipsis) (size 18) (style (color (tone 'muted)))))
+  (column (@ (key (and (pair? placement) 'floating))
+             (style (apply style placement) (width (if (eq? dock 'window) 'fill 274)) (gap 8) (padding 12) (background (tone 'panel)) (radius 10)))
+    (row (@ (style (align 'center) (gap 6)))
+      (row (@ (key 'grip) (style (align 'center) (height 30) (width 'fill)
+        (gap 6))) (icon (@ (name 'ellipsis) (size 18) (style (color (tone 'muted)))))
         (head "MATERIAL"))
       (icon-button
         (@ (key 'undock) (icon (if (eq? dock 'float) 'dock 'undock))
@@ -255,11 +256,11 @@
     (cond
       ((null? selected) (notice (@ (label "Select a material"))))
       ((eq? panel-tab 'Notes)
-       (column (gap 8) (tag "Notes for selection")
+       (column (@ (style (gap 8))) (tag "Notes for selection")
                (text-area (@ (key 'material-notes) (label "Add notes") (value (binding 5)) (rows 6)))))
       (else
-      (scroll-view (key 'properties) (height 'fill)
-        (column (gap 7)
+      (scroll-view (@ (key 'properties) (style (height 'fill)))
+        (column (@ (style (gap 7)))
           (tag (string-append (num (length selected)) " selected   /   Edit together"))
           (section
             (@ (key 'details) (label "Properties") (value (bind-value details?)))
@@ -283,7 +284,7 @@
             (color-picker
               (@ (key 'rgb) (value (binding 2)) (gesture (edit-history history "Change pigment")))))))))))
 (define (tab-chip k)
-  (row (width 'fill) (gap 2)
+  (row (@ (style (width 'fill) (gap 2)))
     (wide (action-button
             (@ (key k) (label (symbol->string k)) (on-click (lambda () (show-page! k)))
                (selected (eq? page k)))))
@@ -323,19 +324,19 @@
   (define title (string-append (if (field i 4) "* " "") (field i 0)))
   (define mark (and (equal? drop-target i) (border 2 (tone 'ink))))
   (if (eq? page 'Cards)
-    (column (padding 8) (gap 6) (background fill-color) (radius 8) mark
-      (stack (height 85) (background hex) (radius 6)
-        (box (offset 15 14) (width 56) (height 56) (radius 28) (background "#ffffff") (opacity .22))
-        (box (offset 29 24) (width 36) (height 36) (radius 18) (background hex)))
+    (column (@ (style (padding 8) (gap 6) (background fill-color) (radius 8))) mark
+      (stack (@ (style (height 85) (background hex) (radius 6)))
+        (box (@ (style (offset 15 14) (width 56) (height 56) (radius 28) (background "#ffffff") (opacity .22))))
+        (box (@ (style (offset 29 24) (width 36) (height 36) (radius 18) (background hex)))))
       (txt (fit-label title 16 136) 16 ink) (txt (fit-label (string-append (field i 1) "   " hex) 13 136) 13 ink))
-    (row (align 'center) (radius 5) (background fill-color) mark
-      (row (width col) (padding 0 8) (gap 9) (align 'center)
-        (box (width 20) (height 20) (radius 5) (background hex))
+    (row (@ (style (align 'center) (radius 5) (background fill-color))) mark
+      (row (@ (style (width col) (padding 0 8) (gap 9) (align 'center)))
+        (box (@ (style (width 20) (height 20) (radius 5) (background hex))))
         (txt (fit-label title 15 (- col 45)) 15 ink))
-      (column (width 'fill) (padding 0 12) (txt (fit-label (field i 1) 14 type-width) 14 ink))
-      (row (width 108) (align 'center) (gap 7)
-        (stack (width 54) (height 5) (background (if night? (tone 'base) "#b1bfbe"))
-          (box (width (percent (field i 3))) (background hex)))
+      (column (@ (style (width 'fill) (padding 0 12))) (txt (fit-label (field i 1) 14 type-width) 14 ink))
+      (row (@ (style (width 108) (align 'center) (gap 7)))
+        (stack (@ (style (width 54) (height 5) (background (if night? (tone 'base) "#b1bfbe"))))
+          (box (@ (style (width (percent (field i 3))) (background hex)))))
         (txt (num (field i 3)) 14 ink)))))
 ;; A new renderer invalidates the grid. Reuse it until column geometry changes.
 (define material-renderer
@@ -347,10 +348,10 @@
       draw)))
 (define (browser h w)
   (define draw (material-renderer (- w col 170)))
-  (column (width 'fill) (padding 12) (gap 9) (background (tone 'panel)) (radius 10)
-    (row (gap 5) (map tab-chip pages) (icon-button
+  (column (@ (style (width 'fill) (padding 12) (gap 9) (background (tone 'panel)) (radius 10)))
+    (row (@ (style (gap 5))) (map tab-chip pages) (icon-button
                                 (@ (key 'add-tab) (icon 'plus) (on-click (lambda () (open! 'views))))))
-    (row (gap 7) (align 'center)
+    (row (@ (style (gap 7) (align 'center)))
       (wide (search-field (@ (key 'search) (value (bind-value query)))))
       (fixed 112 (action-button
                    (@ (key 'manual) (label "Manual order")
@@ -358,19 +359,19 @@
     (if (eq? page 'Cards)
         (data-view
           (@ (key 'assets) (items row-vector) (item-version material-version) (selection selected) (on-select choose!) (render draw)
-             (height (max 110 (- h (if compact? 126 134)))) (row-height 150) (tile 155)))
+             (style (height (max 110 (- h (if compact? 126 134)))) (item-height 150) (auto-tracks 155))))
         (data-table
           (@ (key 'assets)
-             (header (row (gap 6) (align 'center)
+             (header (row (@ (style (gap 6) (align 'center)))
             (fixed col (sort-by 'name "Material"))
-            (column (width 10) (height 30) (splitter (@ (key 'col-resize))))
+            (column (@ (style (width 10) (height 30))) (splitter (@ (key 'col-resize))))
             (wide (sort-by 'type "Type"))
             (fixed 124 (sort-by 'finish "Finish"))))
              (items row-vector) (item-version material-version) (selection selected) (on-select choose!) (render draw)
-             (height (max 110 (- h (if compact? 165 181)))) (row-height (if compact? 34 44)))))))
+             (style (part 'body (height (max 110 (- h (if compact? 165 181)))) (item-height (if compact? 34 44)))))))))
 (define (topbar)
-  (row (gap 7) (align 'center)
-    (box (width 9) (height 25) (radius 4) (background (tone 'accent)))
+  (row (@ (style (gap 7) (align 'center)))
+    (box (@ (style (width 9) (height 25) (radius 4) (background (tone 'accent)))))
     (txt "ATLAS" 22 'ink)
     (fixed 75 (action-button (@ (key 'file) (label "File") (on-click (lambda () (open! 'file))))))
     (fixed 75 (action-button (@ (key 'edit) (label "Edit") (on-click (lambda () (open! 'edit))))))
@@ -402,34 +403,34 @@
   (define (file-menu)
     (dialog-panel
       (@ (key 'file-menu) (label "Workspace") (on-close dismiss!))
-      (column (gap 4) (subset 3 4)
+      (column (@ (style (gap 4))) (subset 3 4)
         (action-button
           (@ (key 'more) (label "Views") (icon 'chevron-right) (on-click (lambda () (open! 'nested-views))))))))
   (stack
-    (box (key 'backdrop) (background "#000000") (opacity .38))
+    (box (@ (key 'backdrop) (style (background "#000000") (opacity .38))))
     (and (eq? popup 'nested-views)
-         (column (offset 105 58) (width 275) (height 'fit) (file-menu)))
-    (column (offset x y) (width (min w (if centered 370 275))) (height 'fit)
+         (column (@ (style (offset 105 58) (width 275) (height 'fit))) (file-menu)))
+    (column (@ (style (offset x y) (width (min w (if centered 370 275))) (height 'fit)))
       (case popup
         ((palette) (panel "COMMANDS    /    Ctrl or Meta + letter"
                       (command-palette
                         (@ (key 'commands) (value (bind-value palette-query)) (commands commands)))))
         ((file) (file-menu))
         ((edit context) (panel "Edit materials"
-          (column (gap 4)
+          (column (@ (style (gap 4)))
             (and (pair? selected)
               (action-button
                 (@ (key 'rename) (label "Edit name...")
                    (on-click (lambda () (rename! (if (eq? popup 'context) context-id (car selected))))))))
             (subset 1 2 6 7))))
         ((cell) (panel "Material name"
-          (column (gap 8) (editable-cell (@ (key 'cell-name) (value (bind-value cell-text))))
+          (column (@ (style (gap 8))) (editable-cell (@ (key 'cell-name) (value (bind-value cell-text))))
             (parameterize ((widget-enabled? (positive? (string-length cell-text))))
               (action-button
                 (@ (key 'save-name) (label "Apply")
                    (on-click (lambda () (edit-field! (list cell-id) 0 cell-text) (dismiss!)))))))))
         ((views nested-views) (panel "Open view"
-                   (column (gap 4)
+                   (column (@ (style (gap 4)))
                      (map (lambda (k)
                             (action-button
                               (@ (key (string->symbol (string-append "open-" (symbol->string k))))
@@ -439,17 +440,17 @@
                      (divider) (subset 8 5))))
         ((hex)
          (panel "Pigment    /    Hex color"
-           (column (gap 10)
+           (column (@ (style (gap 10)))
              (autofocus (text-field (@ (key 'hex-code) (label "#rrggbb") (value (bind-value hex-input)))))
              (if (hex-rgb hex-input)
-                 (box (height 40) (radius 6) (background hex-input))
+                 (box (@ (style (height 40) (radius 6) (background hex-input))))
                  (notice (@ (label "Enter # and six hex digits."))))
              (parameterize ((widget-enabled? (and (hex-rgb hex-input) #t)))
                (action-button
                  (@ (key 'apply-color) (label "Apply to selection")
                     (on-click (lambda () (edit-field! selected 2 (hex-rgb hex-input)) (dismiss!)))))))))
         ((confirm) (panel "Remove selected materials?"
-                    (column (gap 10) (tag "Undo restores removed materials.")
+                    (column (@ (style (gap 10))) (tag "Undo restores removed materials.")
                       (button-group
                         (@ (key 'confirm-actions))
                         (action-button (@ (key 'cancel) (label "Cancel") (on-click dismiss!)))
@@ -460,34 +461,34 @@
   (define float-h (min 655 body-h (max 120 (- h 20))))
   (define floating? (eq? dock 'float))
   (define (left?) (eq? dock 'left))
-  (stack (background (tone 'base))
+  (stack (@ (style (background (tone 'base))))
     (parameterize ((widget-enabled? (not popup)))
       (stack
-        (column (padding 14) (gap 11)
+        (column (@ (style (padding 14) (gap 11)))
           (topbar)
-          (row (height 'fill)
-            (scroll-view (key 'sidebar) (width pane) (sidebar body-h))
+          (row (@ (style (height 'fill)))
+            (scroll-view (@ (key 'sidebar) (style (width pane))) (sidebar body-h))
             (splitter (@ (key 'split)))
             (and (left?) (inspector))
             (browser body-h (- w 38 pane (if (memq dock '(float window)) 0 274)))
             (and (eq? dock 'right) (inspector)))
-          (row (align 'center) (gap 12)
+          (row (@ (style (align 'center) (gap 12)))
             (head (string-append (cond ((null? folders) "All") ((null? (cdr folders)) (symbol->string (car folders))) (else "Multiple")) "    /    " (num (vector-length row-vector)) " materials"))
             (tag (string-append (num (length selected)) " selected"))
             (space) (tag "Shift   Range       Ctrl   Toggle       Right click   Menu       Drag rows or tabs")))
         (and floating?
-          (inspector (key 'floating) (height float-h) (border 1 (tone 'hover))
+          (inspector (height float-h) (border 1 (tone 'hover))
                      (offset (max 0 (min float-x (- w 274)))
                              (max 0 (min float-y (- h float-h))))))))
     (and dock-preview
-         (column (offset (case dock-preview ((left) 20) ((right) (- w 200)) (else (- (/ w 2) 90))) 64)
-           (width 180) (height 'fit)
+         (column (@ (style (offset (case dock-preview ((left) 20) ((right) (- w 200)) (else (- (/ w 2) 90))) 64)
+           (width 180) (height 'fit)))
            (notice (@ (label (string-append "Drop   /   " (symbol->string dock-preview)))))))
     (and hint (not popup) (not drag)
          (tooltip-label
            (@ (label hint) (x (max 0 (min (- w 300) (+ menu-x 12))))
               (y (max 0 (min (- h 44) (+ menu-y 24)))))))
-    (and toast (column (offset 20 (- h 97)) (width 340) (height 'fit) (notice (@ (label toast)))))
+    (and toast (column (@ (style (offset 20 (- h 97)) (width 340) (height 'fit))) (notice (@ (label toast)))))
     (and popup (not (and (eq? popup 'hex) (eq? dock 'window))) (overlay w h))))
 (define (screen w h)
   (parameterize ((widget-theme palette) (widget-density (if compact? 'compact 'normal)))
@@ -603,7 +604,7 @@
 (define tool-pointer #f)
 (define (tool-screen w h)
   (parameterize ((widget-theme palette) (widget-density (if compact? 'compact 'normal)))
-    (stack (background (tone 'base))
+    (stack (@ (style (background (tone 'base))))
       (parameterize ((widget-enabled? (not popup)))
         (inspector))
       (and (eq? popup 'hex) (overlay w h)))))

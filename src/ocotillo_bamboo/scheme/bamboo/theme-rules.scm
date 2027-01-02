@@ -123,7 +123,7 @@
         (let ((change (car rest)))
           (cond
             ((style? change)
-             (let* ((obj (box change)) (line (property obj 'line-height))
+             (let* ((obj (box (@ (style change)))) (line (property obj 'line-height))
                     (grid (property obj 'baseline-grid)))
                (unless (or grid line) (error "expected line-height or baseline-grid"))
                (loop (append (if line (list (cons 'line-height line)) '())

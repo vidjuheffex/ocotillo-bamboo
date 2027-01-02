@@ -15,7 +15,7 @@
 (define target (attach-node! (scene-root (application-scene app)) "chest"))
 (define anchor (world-anchor target 0 0 1.5))
 (define view (mount-ui-sync! app
-  (lambda (w h) (stack (box (key 'hint) (width 80) (height 20) (background "#ffff00")))) 640 480))
+  (lambda (w h) (stack (box (@ (key 'hint) (style (width 80) (height 20) (background "#ffff00")))))) 640 480))
 (advance! app .01)
 (define hint (ui-node view 'hint))
 (define (place!) (place-world-anchor! app view 'hint anchor))

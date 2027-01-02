@@ -69,7 +69,7 @@
 
 (define (item id) (button-behavior id "Item" (lambda () #t)))
 (define items (map item '(a c b off missing)))
-(define (cell id) (box (key id) (width 40) (height 40)))
+(define (cell id) (box (@ (key id) (style (width 40) (height 40)))))
 (define tree (layout (column (row (cell 'a) (cell 'off) (cell 'label) (cell 'b))
                              (row (cell 'c))) 160 80))
 (define g (make-controls items (lambda () #t) (navigation 'spatial) (wrap-focus 'horizontal)))

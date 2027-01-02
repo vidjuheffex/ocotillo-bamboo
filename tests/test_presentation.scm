@@ -5,7 +5,7 @@
 (define (rects obj w h) (map placement-rect (children obj w h)))
 (define-style base (color "#aaaaaa") (font-size 20) (background "#000000"))
 (define shared (text "test"))
-(define inherited (children (column base shared (row (font-size 10) shared)) 160 100))
+(define inherited (children (column (@ (style base)) shared (row (@ (style (font-size 10))) shared)) 160 100))
 (test-equal "font size participates in measurement" '(0 0 160 24) (placement-rect (car inherited)))
 (define inner (placement-object (car (placement-children (cadr inherited)))))
 (test-equal "color cascades" "#aaaaaa" (property inner 'color))
@@ -13,43 +13,43 @@
 (test-assert "no background inheritance" (not (property inner 'background)))
 (test-assert "shared text remains reusable" (not (property shared 'color)))
 (test-equal "explicit run style wins" "#00ff00"
-  (property (placement-object (car (children (row base (text "x" (color "#00ff00"))) 80 30))) 'color))
+  (property (placement-object (car (children (row (@ (style base)) (text "x" (@ (style (color "#00ff00"))))) 80 30))) 'color))
 (define adaptive
   (responsive (available)
-    ((< available 160) (box (key 'small)))
-    (else (box (key 'large)))))
+    ((< available 160) (box (@ (key 'small))))
+    (else (box (@ (key 'large))))))
 (test-equal "breakpoints use allocated cell width" '(small large)
-  (layout-keys (layout (grid (tracks 120 'fill) adaptive adaptive) 400 90)))
+  (layout-keys (layout (grid (@ (style (tracks 120 'fill))) adaptive adaptive) 400 90)))
 (test-equal "breakpoint changes across relayout" '(large)
   (layout-keys (relayout adaptive 160 80 #f (layout adaptive 120 80) (lambda (n) #f))))
 (test-equal "ratio follows inner width" '((10 10 200 100))
-  (rects (column (padding 10) (box (aspect-ratio 2))) 220 200))
+  (rects (column (@ (style (padding 10))) (box (@ (style (aspect-ratio 2))))) 220 200))
 (test-equal "derive width from height" '((0 0 60 40))
-  (rects (row (box (height 40) (aspect-ratio 3/2))) 300 100))
+  (rects (row (box (@ (style (height 40) (aspect-ratio 3/2))))) 300 100))
 (test-equal "explicit dimensions override ratio" '((0 0 60 40))
-  (rects (row (box (width 60) (height 40) (aspect-ratio 1))) 200 200))
+  (rects (row (box (@ (style (width 60) (height 40) (aspect-ratio 1))))) 200 200))
 (test-error "reject zero ratio" #t (aspect-ratio 0))
 (test-equal "grid reserves bounded tracks and redistributes" '((0 0 80 30) (90 0 210 30) (0 40 80 60))
-  (rects (grid (gap 10) (tracks (minmax 40 80) 'fill) (row-tracks 30 'fill)
+  (rects (grid (@ (style (gap 10) (tracks (minmax 40 80) 'fill) (row-tracks 30 'fill)))
                (box) (box) (box)) 300 100))
 (test-equal "minimum track binds" '((0 0 100 30) (100 0 20 30))
-  (rects (grid (tracks (minmax 100 (fill 2)) 'fill) (box) (box)) 120 30))
+  (rects (grid (@ (style (tracks (minmax 100 (fill 2)) 'fill))) (box) (box)) 120 30))
 (test-error "invalid range" #t (minmax 60 30))
 (test-equal "fit row reflows the remaining width"
   '(100 24)
-  (preferred-size (row (box (width 60)) (paragraph (width 'fill) (font-size 10) "one four")) 100))
+  (preferred-size (row (box (@ (style (width 60)))) (paragraph (@ (style (width 'fill) (font-size 10))) "one four")) 100))
 (test-equal "stack ratio with a fixed width"
-  '((0 0 80 40)) (rects (stack (box (width 80) (aspect-ratio 2))) 160 120))
+  '((0 0 80 40)) (rects (stack (box (@ (style (width 80) (aspect-ratio 2))))) 160 120))
 (test-equal "stack ratio with a fixed height"
-  '((0 0 60 30)) (rects (stack (box (height 30) (aspect-ratio 2))) 160 120))
+  '((0 0 60 30)) (rects (stack (box (@ (style (height 30) (aspect-ratio 2))))) 160 120))
 (test-equal "single ratio box in a row uses available height"
-  '((0 0 90 60)) (rects (row (box (aspect-ratio 3/2))) 300 60))
+  '((0 0 90 60)) (rects (row (box (@ (style (aspect-ratio 3/2))))) 300 60))
 (test-equal "bounded fit height"
   '(120 60)
-  (preferred-size (grid (row-tracks (minmax 24 60)) (box (height 120))) 120))
+  (preferred-size (grid (@ (style (row-tracks (minmax 24 60)))) (box (@ (style (height 120))))) 120))
 (test-equal "grid measures text at cell width" 40
   (cadddr (placement-rect (car (placement-children
-    (layout (column (grid (tracks 60 'fill) (text "hello") (box))) 200 80
+    (layout (column (grid (@ (style (tracks 60 'fill))) (text "hello") (box))) 200 80
             (lambda (s size w) (list 60 (if (= w 60) 40 20)))))))))
 (test-end "presentation")
 (exit (zero? (test-runner-fail-count results)))

@@ -21,7 +21,7 @@ widget bindings and contexts into its map and reuse that attachment.
 (define (install! app save!)
   (define inputs (make-action-map widget-bindings widget-contexts))
   (define (build w h)
-    (column (padding 24) (gap 8)
+    (column (@ (style (padding 24) (gap 8)))
       (text "Sound")
       (slider (@ (key 'volume) (label "Volume") (value (bind-value volume)) (minimum 0) (maximum 100)
                  (step 1)))
@@ -106,15 +106,10 @@ accumulate in order. Use `(label "Save")` for the default label or pass
 noninteractive layout children for richer content. A button keeps one
 hit region and focus stop. Separate interactive siblings belong in a
 toolbar or button group. Standalone labels use `(text "Hello")`.
-For layouts use `(row (@ (gap 8) (style (radius 4))) ...)`. Put the
-block first after any required positional arguments. Low-level layout
-constructors also accept ordinary style objects directly.
-
-Named layout properties include size limits, `aspect-ratio`, `align-self`,
-`radius`, `start-angle`, grid tracks and [viewport options](layout.md).
-Use a list for multiple track sizes, as in `(tracks (list 120 'fill))`,
-or a pair of coordinates as in `(scroll-offset '(0 24))`. Keep visual
-declarations such as `color` and `font-weight` in a `style` clause.
+Layouts use the same convention. In
+`(row (@ (key 'tools) (style (gap 8) (radius 4))) ...)` the key identifies
+the row and the style controls its spacing and appearance. See the
+[layout migration guide](layout.md#migrating-from-015).
 
 | Widget | Named properties alongside key and optional label |
 | --- | --- |
@@ -138,9 +133,9 @@ control whether a panel paints a separate decorative layer.
 
 ```scheme
 (define (header props . content)
-  (stack (apply style (property-styles props))
+  (stack (@ (style (apply style (property-styles props))))
     (and (property-ref props 'background #f)
-         (box (gradient "#233347" "#335588")))
+         (box (@ (style (gradient "#233347" "#335588")))))
     (row content)))
 
 (header (@ (background #t) (style (background "#112244")))
@@ -173,7 +168,7 @@ numbers.
   (theme night-theme (spacing-unit 4) (base-font-size 14) (density-scale 0.85)))
 
 (with-theme studio
-  (column (padding (spacing 4)) (gap (spacing 2))
+  (column (@ (style (padding (spacing 4)) (gap (spacing 2))))
     (button (@ (key 'save) (label "Save") (on-click save!)))))
 ```
 
@@ -196,9 +191,9 @@ The mount applies display scaling separately.
     (typography 'label (font-weight 500))))
 
 (with-theme edit-theme
-  (column (gap (vertical-spacing 'related))
-          (padding (vertical-spacing 'panel) (horizontal-spacing 'panel))
-    (text "Camera" (type-style 'heading))
+  (column (@ (style (gap (vertical-spacing 'related))
+          (padding (vertical-spacing 'panel) (horizontal-spacing 'panel))))
+    (text "Camera" (@ (style (type-style 'heading))))
     (button (@ (key 'save) (label "Save") (on-click save!)))))
 ```
 
@@ -227,7 +222,7 @@ in the density scope at construction time.
 
 ```scheme
 (parameterize ((widget-density 'compact))
-  (row (gap (spacing 2)) (align 'center)
+  (row (@ (style (gap (spacing 2)) (align 'center)))
     (button (@ (key 'back) (label "Back") (on-click back!)))
     (button (@ (key 'save) (size 'normal) (label "Save") (on-click save!)))))
 ```
@@ -262,10 +257,10 @@ region. Painting and pointer input share that rectangle.
 
 ```scheme
 (define (save-face group item)
-  (box (key (widget-id item)) (padding 12)
+  (box (@ (key (widget-id item)) (style (padding 12)
        (background (if (widget-state? group item 'focus-visible)
-                       "#126650" "#243443"))
-       (text (widget-label item) (color "#ffffff"))))
+                       "#126650" "#243443"))))
+       (text (widget-label item) (@ (style (color "#ffffff"))))))
 
 (define (save-widget action)
   (widget-view (button (@ (key 'save) (label "Save") (on-click action))) save-face))
@@ -290,7 +285,7 @@ use **Copy code** to copy the current example.
 (icon (@ (source "assets/badge.png") (size 24)))
 
 (button (@ (key 'save) (label "Save") (on-click save!))
-  (row (align 'center) (gap 8)
+  (row (@ (style (align 'center) (gap 8)))
     (icon (@ (name 'save)))
     (text "Save")))
 
@@ -560,7 +555,12 @@ for composition and input routing.
 - `select-items` and `move-item` operate on stable IDs. `data-view`
   virtualizes a list or thumbnail grid. Its renderer receives an item,
   selection membership and hover state and returns ordinary layout nodes.
-  `data-table` adds a fixed header. Both accept lists or vectors in
+  Set viewport dimensions with `(style (height 156) (item-height 36))`.
+  Add `(auto-tracks 120)` inside the style for tiles. These replace
+  the old `height`, `row-height` and `tile` properties.
+  `data-table` adds a fixed header. Size its scrolling body with
+  `(style (part 'body (height 156) (item-height 36)))`.
+  Both accept lists or vectors in
   `(items ...)`. For large collections, supply a stable vector and replace
   it when the ordering changes. This avoids copying every item on repaint.
   Keyboard navigation can still scan for the selected item. For either widget, put
@@ -595,7 +595,7 @@ valid day. Times use local 24-hour values without a timezone.
 (define-reactive date '(2028 1 31))
 (define-reactive start '(9 30))
 (define (appointment)
-  (column (gap 12)
+  (column (@ (style (gap 12)))
     (date-picker (@ (key 'day) (value (bind-value date))))
     (time-picker (@ (key 'start) (value (bind-value start))))))
 ```
@@ -675,7 +675,7 @@ rectangle, discard it on cancel and commit it once on release.
 
 Import `(bamboo menus)` alongside widgets, layout and application. Mount
 one menu per workspace. Give its trigger a layout key such as
-`(box (key 'project) (width 80) (height 30) (text "Project"))`.
+`(box (@ (key 'project) (style (width 80) (height 30))) (text "Project"))`.
 The trigger can be part of a large static toolbar.
 
 ```scheme

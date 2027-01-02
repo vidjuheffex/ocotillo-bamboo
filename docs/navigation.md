@@ -29,9 +29,9 @@ height, just like `mount-ui-sync!`.
 
 (define (caption id label)
   (lambda (w h)
-    (stack (align 'center)
-      (row (key id) (padding 20) (background "#183047")
-           (text label (color "#ffffff"))))))
+    (stack (@ (style (align 'center)))
+      (row (@ (key id) (style (padding 20) (background "#183047")))
+           (text label (@ (style (color "#ffffff"))))))))
 
 (define nav
   (make-navigator
@@ -143,8 +143,8 @@ the keeper enters or leaves interaction range.
   (mount-ui-sync! app
     (lambda (w h)
       (stack
-        (row (key 'hint) (width 160) (height 40) (background "#14283e")
-             (justify 'center) (align 'center) (text "Open chest"))))))
+        (row (@ (key 'hint) (style (width 160) (height 40) (background "#14283e")
+             (justify 'center) (align 'center))) (text "Open chest"))))))
 
 (define (place-hint!) (place-world-anchor! app hud 'hint target))
 (on-ui-paint! hud place-hint!)

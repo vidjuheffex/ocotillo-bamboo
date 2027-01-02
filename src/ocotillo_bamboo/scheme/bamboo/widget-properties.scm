@@ -37,7 +37,7 @@
          (if (null? children) rules
              (cons (part-view 'content
                      (lambda (group item)
-                       (row (align 'center) (justify 'center) children))) rules))))
+                       (row (@ (style (align 'center) (justify 'center))) children))) rules))))
       ((toggle) (apply raw-toggle id label (read 'value) rules))
       ((checkbox) (apply raw-checkbox id label (read 'value) rules))
       ((progress-bar) (apply raw-progress-bar id label (read 'value) rules))

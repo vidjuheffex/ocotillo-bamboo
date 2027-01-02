@@ -67,7 +67,7 @@ screens using `(bamboo ui)` and `(bamboo layout)`.
 (define cover
   (mount-ui-sync! app
     (lambda (w h)
-      (box (background "#081222") (opacity (transition-opacity director))))
+      (box (@ (style (background "#081222") (opacity (transition-opacity director))))))
     1080 720 52))
 
 (transition-to! director shore .36)

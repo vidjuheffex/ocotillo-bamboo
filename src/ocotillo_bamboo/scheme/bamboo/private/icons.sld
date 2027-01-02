@@ -38,6 +38,5 @@
         (error "choose one icon name or source"))
       (unless (and (real? n) (> n 0)) (error "invalid icon size" n))
       (let ((source (validate (or file (cdr (or (lookup palette) (assq name roles) (cons #f name)))))))
-        (apply box (width n) (height n) (and id (key id))
-               (texture (cons 'bamboo-icon source))
-               (and (symbol? source) (color (cdr (assq 'ink palette)))) (property-styles props))))))
+        (box (@ (key id) (style (width n) (height n) (texture (cons 'bamboo-icon source))
+               (and (symbol? source) (color (cdr (assq 'ink palette)))) (apply style (property-styles props)))))))))

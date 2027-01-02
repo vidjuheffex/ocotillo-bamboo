@@ -9,8 +9,8 @@
 (define x 11.25)
 (define view (mount-ui! app
   (lambda (w h)
-    (stack (text "Moss Lake" (key 'label) (offset x 17.25)
-                 (font-size 17) (width 180) (height 30)))) 480 360))
+    (stack (text "Moss Lake" (@ (key 'label) (style (offset x 17.25)
+                 (font-size 17) (width 180) (height 30)))))) 480 360))
 (advance! app 0.)
 (define (path) (call-method (ui-node view 'label) 'get-child 0))
 (define (integer-pixel? n) (< (abs (- n (round n))) .0001))
@@ -27,8 +27,8 @@
 (test-equal "software renderer uses normal glyph textures" 'bitmap (ui-text-method view))
 (define labels
   (mount-ui! app (lambda (w h)
-    (stack (text "Frostline Pass" (key 'fit) (font-size 24) (width 'fit))
-           (text "Frostline Pass" (key 'narrow) (font-size 24) (width 110))))))
+    (stack (text "Frostline Pass" (@ (key 'fit) (style (font-size 24) (width 'fit))))
+           (text "Frostline Pass" (@ (key 'narrow) (style (font-size 24) (width 110))))))))
 (advance! app 0.)
 (define (rows key)
   (call-method (call-method (call-method (ui-node labels key) 'get-child 0) 'node) 'get-num-rows))
@@ -38,7 +38,7 @@
 (define sizes
   (mount-ui-sync! app
     (lambda (w h)
-      (stack (text "Oak" (key 'oak) (font-size em) (width 'fit) (height 'fit))))))
+      (stack (text "Oak" (@ (key 'oak) (style (font-size em) (width 'fit) (height 'fit))))))))
 (advance! app 0.)
 (define (oak-width) (list-ref (placement-rect (find-placement (ui-layout sizes) 'oak)) 2))
 (define small (oak-width))
@@ -52,16 +52,16 @@
 (test-error "invalid text rendering choice" #t (ui-text-mode 'unknown))
 (define classic
   (parameterize ((ui-text-mode 'classic))
-    (mount-ui! app (lambda (w h) (stack (text "Test" (key 'raw) (offset 10.25 0)))))))
+    (mount-ui! app (lambda (w h) (stack (text "Test" (@ (key 'raw) (style (offset 10.25 0)))))))))
 (advance! app 0.)
 (test-approximate "classic mode preserves fractional origins" 10.25
   (call-method (call-method (ui-node classic 'raw) 'get-child 0) 'get-x) .001)
 (define weight 'bold)
 (define weights (mount-ui-sync! app
   (lambda (w h)
-    (column (font-size 22)
-      (text "Bamboo" (key 'title) (font-weight weight) (width 'fit))
-      (text "Bamboo" (key 'body) (width 'fit))))))
+    (column (@ (style (font-size 22)))
+      (text "Bamboo" (@ (key 'title) (style (font-weight weight) (width 'fit))))
+      (text "Bamboo" (@ (key 'body) (style (width 'fit))))))))
 (advance! app 0.)
 (define (title-width) (list-ref (placement-rect (find-placement (ui-layout weights) 'title)) 2))
 (define (title-node) (call-method (call-method (ui-node weights 'title) 'get-child 0) 'node))
@@ -116,7 +116,7 @@
 (define tiles (mount-ui! app (lambda (w h)
   (virtual-grid '#(a b) values
     (lambda (id) (stack (icon (@ (source png) (size 16)))))
-    (key 'tiles) (item-version values) (item-height 32)))))
+    (@ (key 'tiles) (item-version values) (style (item-height 32)))))))
 (advance! app 0.)
 (test-assert "icons in virtual cards" (find-placement (ui-layout tiles) 'a))
 (call-method scratch 'cleanup)

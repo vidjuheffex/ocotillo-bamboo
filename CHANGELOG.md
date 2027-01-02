@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **Breaking** — Layout constructors now accept one optional leading `@`
+  block after required arguments. Put identity and behavior in the block,
+  layout and paint in `style`, and children after it. Direct declarations
+  and top-level geometry properties are rejected.
+- **Breaking** — `key`, `scroll-position`, `scroll-direction`, `scrollbar`,
+  `overscan` and `item-version` are property names only. Use `renderer-id`
+  for a stable renderer identity. Move data-view dimensions into `style`
+  and data-table viewport dimensions into its `body` part. Replace
+  `row-height` and `tile` with `item-height` and `auto-tracks`.
+
 ## 0.15.2 - 2027-01-02
 
 - Accept a leading `@` block in `scroll-view`, `virtual-grid` and `strong`.

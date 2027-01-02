@@ -105,20 +105,20 @@ draws just those items in the player's pack. Both use the same XPath.
 (define packed (sxpath "item[@packed='yes']"))
 
 (define (card n ink)
-  (text (sxml:text n) (key (sxml:attr n 'id)) (color ink)))
+  (text (sxml:text n) (@ (key (sxml:attr n 'id)) (style (color ink)))))
 
 (define slots
   (stylesheet
     (template 'item (n)
-      (text (sxml:text n) (key (list 'slot (sxml:attr n 'id))) (width 'fill)))))
+      (text (sxml:text n) (@ (key (list 'slot (sxml:attr n 'id))) (style (width 'fill)))))))
 
 (define guide
   (stylesheet
     (template 'locker (n)
-      (column (gap 8)
-        (grid (auto-tracks 120) (height 'fill)
+      (column (@ (style (gap 8)))
+        (grid (@ (style (auto-tracks 120) (height 'fill)))
           (apply-templates (items n)))
-        (row (height 32)
+        (row (@ (style (height 32)))
           (apply-templates (packed n) slots))))
     ;; STX takes the first matching rule. Put the specific rule first.
     (template packed (n) (card n "#89e3bd"))
@@ -155,10 +155,34 @@ and defaults to `#f`. Nested selections preserve it and the document root.
 
 ## Layout contract
 
-`(bamboo layout)` operates on plain Scheme values. A flow object takes
-styles, children, lists of either, and optional branches that can return
-`#f`. Later properties override earlier ones. Use `style` to group properties
-and `define-style` to name a group. Text color, font size and emphasis
+`(bamboo layout)` operates on plain Scheme values. Place one optional
+`@` block after the required arguments. Put identity and behavior in
+`@` and all geometry, typography and paint inside its `style` clause.
+The remaining arguments are content. Children can be nested lists or
+conditional expressions returning `#f`. Omit the block for plain content.
+
+```scheme
+(define-style panel (padding 12) (gap 8) (background "#152638"))
+(column (@ (key 'details) (style panel (width 240)))
+  (text "Details" (@ (style (font-weight 'bold))))
+  (row (text "Ready")))
+```
+
+### Migrating from 0.15
+
+Move direct declarations and top-level sizing or spacing properties into
+`style`. Use normal Scheme calls there, including `(padding 4 8)`,
+`(tracks 120 'fill)` and `(offset 0 12)`. Pass a shared style as in
+`(style panel)`. Combine a computed list with `(apply style declarations)`.
+The builder rejects style objects in content, including inside child lists.
+
+Keep `key`, `scroll-direction`, `scroll-position`, `scrollbar`, `overscan`
+and `item-version` directly in `@`. These names no longer export standalone
+declaration procedures. A wrapper that previously supplied two arguments
+to `item-version` now uses `(item-version version)` and `(renderer-id render)`.
+See [data widgets](widgets.md) for the corresponding table and grid changes.
+
+Later properties override earlier ones. Text color, font size and emphasis
 inherit from the nearest ancestor that sets them. An explicit value on
 the child wins. Backgrounds, dimensions and padding stay local. Reusing
 a flow under two themes leaves the original flow unchanged.
@@ -208,9 +232,9 @@ its maximum of 500 and the last gets 300 after two gaps.
 
 ```scheme
 (layout
-  (row (gap 16)
-    (box (width 240))
-    (box (width (fill 3)) (max-width 500))
+  (row (@ (style (gap 16)))
+    (box (@ (style (width 240))))
+    (box (@ (style (width (fill 3)) (max-width 500))))
     (space))
   1072 100)
 ```
@@ -271,16 +295,16 @@ viewport. A scroll view fills its assigned rectangle by default and
 measures the child at the available width.
 
 ```scheme
-(scroll-view (@ (key 'journal) (height 150) (padding 8) (scrollbar 'auto))
-  (column (gap 12)
+(scroll-view (@ (key 'journal) (scrollbar 'auto) (style (height 150) (padding 8)))
+  (column (@ (style (gap 12)))
     (text "Day one")
     (paragraph "We found the old ford beneath the glacier.")
-    (box (height 120) (key 'map) (background "#344558"))))
+    (box (@ (key 'map) (style (height 120) (background "#344558"))))))
 ```
 
 Place one `@` block first, after any required positional arguments.
 For example, `scroll-view` takes it before its child and `virtual-grid`
-takes it after the renderer. Direct declarations still work. Both viewports
+takes it after the renderer. Both viewports
 default to filling the available space and always clip their contents.
 
 Use `(scroll-direction 'horizontal)` for a wide child. The default
@@ -303,8 +327,8 @@ Use this form when the data already has an indexed accessor.
 (define gear '#("Ash Blade" "Reed Bow" "Sun Cowl" "Mist Jade"))
 (define (gear-grid)
   (virtual-grid gear values
-    (lambda (name) (column (padding 12) (text name)))
-    (@ (key 'gear) (auto-tracks 172) (item-height 130) (gap 10) (overscan 1))))
+    (lambda (name) (column (@ (style (padding 12))) (text name)))
+    (@ (key 'gear) (overscan 1) (style (auto-tracks 172) (item-height 130) (gap 10)))))
 ```
 
 Virtual grids scroll vertically. Each row has the same positive
@@ -342,11 +366,10 @@ Its version can be a boolean.
 (define-reactive selected 0)
 (define (selected-item? id) (= id selected))
 (define (card id)
-  (column (padding 8) (background (if (selected-item? id) "#403538" "#1b2a3b"))
+  (column (@ (style (padding 8) (background (if (selected-item? id) "#403538" "#1b2a3b"))))
     (text (number->string id))))
 (define (catalog rows)
-  (virtual-grid rows values card (key 'catalog)
-    (item-version selected-item?) (auto-tracks 172) (item-height 130)))
+  (virtual-grid rows values card (@ (key 'catalog) (item-version selected-item?) (style (auto-tracks 172) (item-height 130)))))
 ```
 
 Read **every changing input** that affects the card in the version
@@ -392,9 +415,9 @@ even when the next row contains items it has never seen.
 (define-style caption (font-size 16) (color "#fff2d4") (offset 0 28))
 
 (define (relic-card item)
-  (stack (align 'center) (background "#1b2a3b") (radius 8)
-    (box portrait (texture (relic-icon item)))
-    (text (relic-name item) caption)))
+  (stack (@ (style (align 'center) (background "#1b2a3b") (radius 8)))
+    (box (@ (style portrait (texture (relic-icon item)))))
+    (text (relic-name item) (@ (style caption)))))
 ```
 
 This optimization applies to versioned stacks of plain text and
@@ -456,9 +479,9 @@ at a given available width and accepts the same optional text measurer as
   (responsive (w)
     ((< w 200) (text "Frostline"))
     (else
-      (paragraph prose (gap 4)
+      (paragraph (@ (style prose (gap 4)))
         "Reach " (strong "Frostline Pass") " with "
-        (span (color "#89e3bd") "9 agility") "."))))
+        (span (@ (style (color "#89e3bd"))) "9 agility") "."))))
 (preferred-size caption 320)
 ```
 
@@ -520,8 +543,8 @@ Use `(text-baseline 'document)` to restore grid alignment.
   (define view
     (mount-ui! app
       (lambda (w h)
-        (column (padding 16)
-          (text (number->string count) (font-size 24) (color "#89e3bd"))))
+        (column (@ (style (padding 16)))
+          (text (number->string count) (@ (style (font-size 24) (color "#89e3bd"))))))
       640 360))
   view)
 ```
@@ -597,9 +620,9 @@ move this square by changing `x` and invalidating the view.
 ```scheme
 (define (marker x)
   (stack
-    (box (key 'marker) (transition-layout .28)
+    (box (@ (key 'marker) (style (transition-layout .28)
          (offset x 24) (width 48) (height 48)
-         (background "#89e3bd"))))
+         (background "#89e3bd"))))))
 ```
 
 `transition-layout` takes seconds and defaults to zero. A keyed object
@@ -639,10 +662,10 @@ changes. Use `tween` to choose a curve or `spring` to carry velocity
 through a change of direction.
 
 ```scheme
-(box (key 'power) (width power-width) (height 8)
+(box (@ (key 'power) (style (width power-width) (height 8)
      (background power-color)
      (transition-layout (spring .36 .86))
-     (transition-color (tween .12 'ease-out)))
+     (transition-color (tween .12 'ease-out)))))
 ```
 
 - `(tween seconds [curve])` accepts `'linear`, `'smooth` (default),
@@ -655,9 +678,9 @@ through a change of direction.
 
 ```scheme
 (and inspecting?
-     (column (key 'folio) (background "#152638") (padding 20)
+     (column (@ (key 'folio) (style (background "#152638") (padding 20)
        (transition-enter (tween .22 'ease-out) 0 18 .97)
-       (transition-exit (tween .16 'ease-in) 0 12 .98)
+       (transition-exit (tween .16 'ease-in) 0 12 .98)))
        (text "Inspection")))
 ```
 
@@ -678,9 +701,9 @@ already has a key in the grid. In the higher overlay, give the enlarged
 icon its own key and point it at the grid's mounted view and source key.
 
 ```scheme
-(box (key (list 'enlarged id)) (texture (icon id))
+(box (@ (key (list 'enlarged id)) (style (texture (icon id))
      (offset 397 74) (width 224) (height 224)
-     (shared-element view (list 'art id) (spring .48 .8)))
+     (shared-element view (list 'art id) (spring .48 .8)))))
 ```
 
 ![The bow moves from the selected card into the opening panel](assets/compendium-flight.png)

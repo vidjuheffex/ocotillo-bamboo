@@ -18,7 +18,7 @@
         (lambda (w h)
           (when initial? (test-approximate "logical width" 640 w .01))
           (test-approximate "logical height" 360 h .01)
-          (stack (text "Retina" (key 'word) (offset 120 70) (width 80) (height 36))))))
+          (stack (text "Retina" (@ (key 'word) (style (offset 120 70) (width 80) (height 36))))))))
       (define picked 0)
       (define popup (mount-menu! app 140 24))
       (define (pick!) (set! picked (+ picked 1)))

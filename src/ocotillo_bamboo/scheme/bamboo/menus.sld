@@ -110,7 +110,7 @@
                             (widget-resolved-part (skin m) 'menu name states '()))))
               (set-cache! m (cons (cons id pair) (cache m)))
               pair))))
-    (define (props m name states) (box (car (resolve m name states))))
+    (define (props m name states) (box (@ (style (car (resolve m name states))))))
     (define (insets obj fallback)
       (let ((pad (property obj 'padding (list 0 fallback 0 fallback)))
             (b (car (property obj 'border '(0)))))
