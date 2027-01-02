@@ -2,7 +2,7 @@
 ;; application libraries independent of the development library at import.
 (define-library (bamboo private live)
   (export schedule-development! claim-development! track-view! forget-view! live-views
-          set-view-refresh! component-refreshes)
+          set-view-refresh! component-refreshes track-refresh!)
   (import (scheme base) (only (scheme eval) environment) (scheme process-context)
           (only operator getitem) (only ocotillo.names munge)
           (only (srfi 1) filter filter-map find) (bamboo scene) (ocotillo python)
@@ -17,6 +17,14 @@
       (filter-map (lambda (entry) (and (eq? app (owner entry)) (mounted-view entry))) views))
     (define (track-view! app view)
       (set! views (cons (mount app view #f) views)))
+    ;; Nonvisual subscriptions participate in the same committed batch.
+    ;; A detached subscription may still be in the batch snapshot.
+    (define (track-refresh! app run!)
+      (let ((entry (mount app #f (lambda () (when run! (run!))))))
+        (set! views (cons entry views))
+        (lambda ()
+          (set! run! #f)
+          (set! views (filter (lambda (item) (not (eq? entry item))) views)))))
     ;; A mount may cache data outside its builder. Replace its refresh
     ;; callback on reassignment and release it with the owning view.
     (define (set-view-refresh! view callback)

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Rebuild shared resources when named preparation or creation procedures
+  change under `bamboo dev`. Add `bind-derived!` for reactive values such
+  as display transforms that also follow saved producer edits.
+
 - Refresh named menu themes, widget builders, overlay content and command
   handlers under `bamboo dev`. Preserve open menu levels, pending presses
   and overlay focus across compatible changes.

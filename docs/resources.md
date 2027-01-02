@@ -6,6 +6,44 @@ by 21 leaves. Each leaf keeps its own orientation and scale. Edit the
 palette while the window is open and press **R** again. A bad palette
 leaves the previous mesh visible. Press **F8** for resource counters.
 
+## Keep a display transform current
+
+Use `(bamboo resources)` to compute a value from reactive settings and
+apply it to an existing native object. For example, a viewer can build
+a lookup table once per settings change and reuse it during playback.
+
+```scheme
+(define stop-display!
+  (bind-derived! app (display-transform exposure gamma channel)
+    (lambda (next)
+      (frame-texture shot frame check? next)
+      (set! transform next))))
+```
+
+The viewer supplies both procedures. The producer runs immediately and
+tracks reactive reads in the expression. The publisher receives the
+initial result and subsequent changes. Reading the current frame in the
+publisher keeps playback outside the computation. Call `(stop-display!)`
+to detach early. Closing the application stops the binding automatically.
+
+Under `bamboo dev`, a new definition of the named producer also triggers
+the computation. If initialization fails, the previous subscription stays
+active. Bamboo cannot undo a publisher's partial native writes, so validate
+the result before changing the display.
+
+## Refresh resource code
+
+When you call `(resource key prepare build size release)` directly with
+named preparation or build procedures, Bamboo checks their bindings after
+a successful development reload. Changed procedures queue a rebuild for
+each cached entry. Late worker results are ignored. Live bindings follow
+successful replacements and acquired versions stay pinned. Size and release
+procedures retain their original lifetime contract.
+
+Factories and anonymous closures keep their original values. For changes
+to external data files, use `reload-resource!` or a
+[file watch](repl.md#watch-shaders-and-other-files).
+
 ## Share a texture
 
 Import `(bamboo resources)` and `(bamboo texture)` alongside

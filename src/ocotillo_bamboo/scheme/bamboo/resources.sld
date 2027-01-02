@@ -1,9 +1,12 @@
 ;;> Application-local assets with explicit scene ownership.
 (define-library (bamboo resources)
-  (export make-resource-library resource make-resource-slot acquire! bind-resource! prefetch!
+  (export make-resource-library (rename live-resource resource) bind-derived!
+          make-resource-slot acquire! bind-resource! prefetch!
           reload-resource! evict-resource! resource-state resource-error
           resource-stats add-resource-diagnostics!)
   (import (scheme base) (scheme case-lambda)
+          (srfi 211 syntax-case) (only (scheme process-context) get-environment-variable)
+          (only (reactive) watch) (only (bamboo private live) track-refresh!)
           (only (srfi 1) filter fold any)
           (only (srfi 69) make-hash-table hash-table-ref/default hash-table-set!
                 hash-table-delete! hash-table-values)
@@ -16,13 +19,46 @@
   (begin
     ;; The key identifies all inputs, including format and sampling.
     (define-record-type <recipe>
-      (recipe key prepare build size release) recipe?
+      (recipe key prepare build size release sources) recipe?
+      (sources sources)
       (key key) (prepare prepare) (build build) (size measure) (release release))
     (define (resource id read-data create estimate destroy)
+      (describe id read-data create estimate destroy #f #f))
+    (define (describe id read-data create estimate destroy reader builder)
       (unless (and (procedure? read-data) (procedure? create)
                    (procedure? estimate) (procedure? destroy))
         (error "expected resource preparation, creation, byte size and release procedures"))
-      (recipe id read-data create estimate destroy))
+      (recipe id read-data create estimate destroy (and (or reader builder) (cons reader builder))))
+    (define (resolve spec)
+      (let ((refs (sources spec)))
+        (if (not refs) spec
+            (let ((read (if (car refs) ((car refs)) (prepare spec)))
+                  (create (if (cdr refs) ((cdr refs)) (build spec))))
+              (if (and (eq? read (prepare spec)) (eq? create (build spec))) spec
+                  (describe (key spec) read create (measure spec) (release spec)
+                            (car refs) (cdr refs)))))))
+
+    (define (bind-derived-procedure! app producer derive publish source)
+      (define owner (application-scene app))
+      (define (observe fn) (watch (derive fn) publish))
+      (define cancel #f)
+      (define detach #f)
+      (define (refresh!)
+        (let ((next (source)))
+          (unless (eq? next producer)
+            ;; Initialize before retiring the last working subscription.
+            (let ((replacement (observe next)))
+              (if cancel
+                  (begin (cancel) (set! cancel replacement) (set! producer next))
+                  (replacement))))))
+      (define (stop!)
+        (when detach (detach) (set! detach #f))
+        (when cancel (cancel) (set! cancel #f)))
+      (when (scene-disposed? owner) (error "derived resource owner disposed"))
+      (set! cancel (observe producer))
+      (when source (set! detach (track-refresh! app refresh!)))
+      (on-dispose! owner stop!)
+      stop!)
 
     ;; An acquired value stays valid across reloads. A live binding can
     ;; move to a new version as soon as its setter succeeds.
@@ -32,7 +68,7 @@
     (define-record-type <entry>
       (entry spec versions listeners age pending job failure transient) entry?
       (transient transient? set-transient!)
-      (spec spec) (versions versions set-versions!) (listeners listeners set-listeners!)
+      (spec spec set-spec!) (versions versions set-versions!) (listeners listeners set-listeners!)
       (age age set-age!) (pending pending? set-pending!) (job job set-job!)
       (failure failure set-failure!))
     (define-record-type <library>
@@ -54,7 +90,7 @@
       (hash-table-ref/default (entries lib) (key recipe) #f))
     (define (request lib recipe)
       (let ((e (or (lookup lib recipe)
-                   (let ((new (entry recipe '() '() 0 #f #f #f #f)))
+                   (let ((new (entry (resolve recipe) '() '() 0 #f #f #f #f)))
                      (hash-table-set! (entries lib) (key recipe) new)
                      new))))
         (set-clock! lib (+ 1 (clock lib)))
@@ -182,6 +218,16 @@
       (let ((e (request lib recipe))) (unless (current e) (enqueue! lib e #f))))
     (define (reload-resource! lib recipe)
       (enqueue! lib (request lib recipe) #f))
+    (define (refresh-library! lib)
+      (for-each
+        (lambda (e)
+          (let ((next (resolve (spec e))))
+            (unless (eq? next (spec e))
+              ;; Retain queue position but discard any obsolete worker result.
+              (set-job! e #f)
+              (set-spec! e next)
+              (enqueue! lib e (transient? e)))))
+        (hash-table-values (entries lib))))
 
     ;;> Return a native value. Cold loads are synchronous. Acquire the
     ;;> same version repeatedly in one scene for one cleanup registration.
@@ -296,4 +342,28 @@
                 (lib (library-state app (get-ident) (make-bounded-executor 1 0)
                                     limit (make-hash-table equal?) 0 0 '() #f 0)))
            (on-dispose! owner (lambda () (close! lib)))
-           lib))))))
+           (when (equal? (get-environment-variable "BAMBOO_DEV") "1")
+             (on-dispose! owner (track-refresh! app (lambda () (refresh-library! lib)))))
+           lib))))
+
+    ;; Resolve identifiers only. Never repeat a factory's startup effects.
+    (define-syntax source-of
+      (lambda (form)
+        (syntax-case form ()
+          ((_ fn) (identifier? #'fn)
+           #'(and (equal? (get-environment-variable "BAMBOO_DEV") "1") (lambda () fn)))
+          ((_ expr) #'#f))))
+    ;;> (bind-derived! app (producer input ...) publish) observes reactive
+    ;;> inputs and returns a procedure to stop before application shutdown.
+    (define-syntax bind-derived!
+      (syntax-rules ()
+        ((_ app (fn arg ...) publish)
+         (bind-derived-procedure! app fn (lambda (make) (make arg ...)) publish (source-of fn)))))
+    ;;> (resource key prepare build size release) describes a shared asset.
+    (define-syntax live-resource
+      (lambda (form)
+        (syntax-case form ()
+          ((_ id read create size destroy)
+           #'(describe id read create size destroy (source-of read) (source-of create)))
+          ((_ args ...) #'(resource args ...))
+          (_ #'resource))))))

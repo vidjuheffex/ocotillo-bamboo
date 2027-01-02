@@ -10,8 +10,22 @@ cp -R "$cairn/src" "$cairn/tests" "$cairn/sample" "$temp/"
 cd "$temp"
 mkdir dist
 grep -q '^    (start-development!)$' src/app/window.scm
-sed '/^    (start-development!)$/d' src/app/window.scm >window.scm
+cat >binding <<'SCM'
+  (bind-derived! app (display-transform exposure gamma channel)
+    (lambda (next)
+      (frame-texture shot frame check? next)
+      (set! transform next)))
+SCM
+sed '/^    (start-development!)$/d
+/^  (start-documents!)$/r binding
+' src/app/window.scm >window.scm
 mv window.scm src/app/window.scm
+sed 's/^     (refresh-image!))$/     #t)/' src/app/presentation.scm >presentation.scm
+mv presentation.scm src/app/presentation.scm
+cp src/media/display.scm media-original.scm
+sed 's/(if table (LUT rgb table) rgb)/(LUT rgb (array (make-vector 256 0) uint8))/' \
+  media-original.scm >media-change.scm
+printf '(define (broken\n' >media-broken.scm
 sed 's/(advance-zoom! dt)/(set! left-width 233) (advance-zoom! dt)/' src/app/flow.scm >changed.scm
 cp src/app/flow.scm flow-original.scm
 cp src/ui/timeline.scm ui-original.scm
@@ -27,6 +41,23 @@ cat >probe <<'SCM'
                  (eq? original shot) (eq? edits history) (eq? before points)
                  (= frame 1) (= selected 1))
       (error "Cairn live update failed" left-width frame selected))
+    (let ((texture plate) (settings exposure))
+      (define (pixels)
+        (call-method (import-module "builtins") 'sum (call-method plate 'get-ram-image)))
+      (define (save! path)
+        (call-method (Path path) 'replace "src/media/display.scm")
+        (do ((i 0 (+ i 1))) ((= i 8)) (advance! app .3)))
+      (let ((baseline (pixels)))
+        (set! exposure (- settings 2))
+        (unless (< (pixels) baseline) (error "Exposure binding missed"))
+        (set! exposure settings)
+        (save! "media-change.scm")
+        (unless (zero? (pixels)) (error "Saved media transform missed"))
+        (save! "media-broken.scm")
+        (unless (zero? (pixels)) (error "Bad edit changed visible pixels"))
+        (save! "media-original.scm")
+        (unless (and (eq? texture plate) (= baseline (pixels)))
+          (error "Media recovery failed"))))
     ;; Check the actual popup pixels with no application reload hooks.
     (let ((popup project-popup) (image (PNMImage)))
       (define (red?)
