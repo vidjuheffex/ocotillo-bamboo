@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.18.0 - 2027-01-02
+
 - Versioned fixed-height grids can recycle incoming rows without repainting
   the surrounding view, including during reverse scrolling and direct jumps.
 - Direct reactive `text` expressions with fixed numeric bounds update their
