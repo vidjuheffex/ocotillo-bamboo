@@ -1,6 +1,6 @@
 ;;> Scene-owned screen presentation. Create native resources only on mount.
 (define-library (bamboo ui)
-  (export ui-development-handler set-ui-development-handler! mount-ui! mount-ui-sync! close-ui! invalidate-ui! on-ui-paint! on-ui-layout! ui-preview-offset! ui-layout ui-hit ui-point ui-outlines!
+  (export ui-development-handler set-ui-development-handler! mount-ui! mount-ui-sync! close-ui! invalidate-ui! refresh-ui-flow! on-ui-paint! on-ui-layout! ui-preview-offset! ui-layout ui-hit ui-point ui-outlines!
           ui-scroll! ui-scroll-by! ui-scroll-pointer! ui-reveal! set-ui-visible! ui-visible?
           make-ui-mounter prepare-ui! discard-ui-content!
           ui-stats ui-changes ui-node ui-text-mode ui-text-method ui-text-metrics ui-motion? set-ui-motion!)
@@ -663,6 +663,10 @@
         (set-outlines! ui (and enabled? (ui-layout ui)
                                (draw-outlines ui)))
         (set-debug! ui enabled?)))
+    ;; Preserve the application builder's reactive watch on local updates.
+    ;; A resize or full invalidation takes precedence over a pending patch.
+    (define (refresh-ui-flow! ui patch)
+      (unless (dirty? ui) (set-dirty! ui patch)))
     (define (invalidate-ui! ui) (set-dirty! ui #t))
     ;;> Observe successful paints, excluding translations and idle frames.
     ;;> Return an early disconnect. Closing the UI releases all observers.
@@ -890,7 +894,8 @@
               (set! font-change? #t))))
         (define (tracked-layout w h resolver rebuild-flow?)
           (when stop-layout (stop-layout) (set! stop-layout #f))
-          (when rebuild-flow?
+          (when (procedure? rebuild-flow?) (set! flow (rebuild-flow?)))
+          (when (eq? rebuild-flow? #t)
             (when stop-build (stop-build) (set! stop-build #f))
             (set! stop-build (track! (lambda () (rebuild! w h))
                                      (lambda () (invalidate-ui! ui)))))
@@ -905,7 +910,7 @@
         (define (refresh dt)
           (let* ((pw (call-method output 'get-x-size)) (ph (call-method output 'get-y-size))
                  (resize? (or (not (= pw last-w)) (not (= ph last-h))))
-                 (rebuild-flow? (or (dirty? ui) resize?))
+                 (rebuild-flow? (or resize? (dirty? ui)))
                  (layout? (or rebuild-flow? layout-dirty?))
                  (slide? (and (gliding? ui) (not layout?)
                               (slide-scroll! ui dt)))

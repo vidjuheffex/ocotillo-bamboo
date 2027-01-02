@@ -59,6 +59,39 @@ Build conditional children in the builder using its dimensions. Widgets
 must be present when the builder returns. A delayed `responsive` branch or
 virtual grid item cannot introduce new widgets during measurement.
 
+## Interaction feedback
+
+Mounted widgets update hover, press and focus locally. Bamboo retains the
+workspace and reuses unaffected widget faces. A press dims the widget unless the
+face supplies its own opacity. Lists and radio groups highlight the pressed
+option locally. Keyboard activation and a
+pointer click completed between draws both show a pressed button before
+`on-click` runs. Releasing outside the captured button cancels the click.
+If you simulate input, call `(step! app)` before inspecting the callback's
+effects. A later frame displays changes made by the callback.
+
+The selected option in a radio group, segmented control or tab strip paints
+before Bamboo calls its binding writer. Repeated choices in the same group
+before that draw commit only the last one. The tab bar builds the selected
+body on the following update. Keep reads of the selection inside the group
+when only the group needs to change. Reading the same reactive value in the
+workspace builder still subscribes that builder to changes.
+
+Use ordinary children for progress. Here `saving?` is reactive, `save!`
+starts the operation and `spinner` returns a noninteractive layout node.
+
+```scheme
+(button (@ (key 'save) (label "Save") (enabled (not saving?)) (on-click save!))
+  (if saving?
+      (row (@ (style (gap 6) (align 'center))) (spinner) (text "Saving…"))
+      (text "Save")))
+```
+
+A tab can likewise return a placeholder from its `render` procedure while
+its data loads. No widget-specific scheduling flag is needed. Low-level
+behavior groups created with `make-controls` have no presentation boundary
+and continue to invoke callbacks synchronously.
+
 ## Moving to 0.11
 
 Replace positional widget arguments with one `@` block. Keep the old ID as

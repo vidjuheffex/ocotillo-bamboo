@@ -17,6 +17,8 @@
     (set! pointer (list (+ (car r) (* fraction (caddr r))) (+ (cadr r) (/ (cadddr r) 2))))
     (send-input! inputs '(pointer-button mouse1) #t)
     (send-input! inputs '(pointer-button mouse1) #f)
+    ;; Paint the press, then apply any changes made by the action.
+    (advance! app 0.)
     (advance! app .2)))
 (define (capture! file)
   (step! app) (advance! app .2) (step! app)

@@ -6,6 +6,9 @@
 (define-record-type <tab>
   (tab id label build) tab?
   (id tab-id) (label tab-label) (build tab-build))
+(define-record-type <panel>
+  (panel id read) panel?
+  (id panel-id) (read panel-read))
 (define (tab-bar id src . tabs)
   (define ids (map tab-id tabs))
   (define (selected)
@@ -16,7 +19,14 @@
   (column (@ (style (gap (vertical-spacing 5/2))))
     (child-widget 'tab-bar 'strip segmented id (value-binding selected (lambda (i) (c:set-binding-value! src (list-ref ids i))))
                (map tab-label tabs))
-    ((tab-build (list-ref tabs (selected))))))
+    (let ((palette (widget-theme)) (density (widget-density))
+          (enabled (widget-enabled?)) (context (component-context)))
+      (flow-slot
+        (panel id
+          (lambda ()
+            (parameterize ((widget-theme palette) (widget-density density)
+                           (widget-enabled? enabled) (component-context context))
+              ((tab-build (list-ref tabs (selected)))))))))))
 (define (property-inspector id . children)
   (column (@ (key id) (style (gap (vertical-spacing 5/2)) (padding (vertical-spacing 3) (horizontal-spacing 3)) (radius 12)
           (background (theme-color (widget-theme) 'panel)))) children))

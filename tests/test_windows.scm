@@ -67,6 +67,7 @@
 (test-assert "separate layout" (find-placement (ui-layout ui) 'test))
 (send-input! inputs '(pointer-button mouse1) #t)
 (send-input! inputs '(pointer-button mouse1) #f)
+(step! app)
 (test-equal "window-local pointer" 1 clicks)
 (define image (PNMImage))
 (test-assert "read back tool" (call-method win 'get-screenshot image))

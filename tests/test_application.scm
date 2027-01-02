@@ -45,11 +45,16 @@
 (step! app)
 (test-assert "next native dt excludes inactive gap" (< (call-method clock 'get-dt) 1.0))
 (call-method host 'ignore "resetClock")
+(define presented? #f)
+(after-paint! child (lambda () (set! presented? #t)))
+(advance! child 0.)
+(test-assert "borrower leaves drawing to its host" (not presented?))
 (define cancel-reset
   (on-frame! app (lambda (dt)
     (test-error "cannot reset clock during a step" #t (reset-elapsed-time! app)))))
 (step! app)
 (cancel-reset)
+(test-assert "host draw releases borrowed callback" presented?)
 (test-error "borrower cannot step the host" #t (step! child))
 (test-error "negative time" #t (advance! child -0.1))
 (test-error "reject incompatible axes" #t

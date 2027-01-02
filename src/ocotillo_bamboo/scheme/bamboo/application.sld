@@ -2,7 +2,7 @@
   (export open-tool-window! tool-window? application-button-throwers application-key-prefix make-application title size output-mode coordinate-system borrow-host
           open-application! close-application! application-host application-scene
           application-output application-camera application-lens application-display-scale
-          on-update! on-frame! on-frame-sync! set-paused! advance! request-stop! step! run!
+          on-update! on-frame! on-frame-sync! after-paint! set-paused! advance! request-stop! step! run!
           before-stop! application-has-stop-checks? reset-elapsed-time!)
   (import (scheme base) (only (bamboo private live) schedule-development!) (scheme inexact) (srfi 211 syntax-case)
           (only (scheme process-context) get-environment-variable) (only (srfi 1) filter every)
@@ -38,8 +38,9 @@
       (option 'borrow host))
 
     (define-record-type <application>
-      (new-app options state host scene page scale task subscriptions paused stopped dispatching stepping failure children checks checking)
+      (new-app options state host scene page scale task subscriptions paused stopped dispatching stepping failure children checks checking pending)
       application?
+      (pending pending-paint set-pending-paint!)
       (checks stop-checks set-stop-checks!)
       (checking checking-stop? set-checking-stop!)
       (children children set-children!)
@@ -69,7 +70,7 @@
         (when (and (assq 'borrow config)
                    (or (assq 'size config) (assq 'title config) (assq 'mode config)))
           (error "borrowed host owns its window settings"))
-        (new-app config 'new #f #f #f 1. #f '() #f #f #f #f #f '() '() #f)))
+        (new-app config 'new #f #f #f 1. #f '() #f #f #f #f #f '() '() #f '())))
 
     (define (setting app name fallback)
       (let ((item (assq name (options app))))
@@ -190,6 +191,47 @@
     ;;> No scheduler is installed. Use on-frame! for code that can await.
     (define (on-frame-sync! app proc . name) (register! app #t proc name #t))
 
+    ;; A detached batch keeps callbacks registered during dispatch for the
+    ;; next draw. Tool windows share their owner's graphics engine.
+    (define (after-paint! app action)
+      (require-open app)
+      (unless (procedure? action) (error "expected after-paint callback"))
+      (set-pending-paint! app (cons action (pending-paint app))))
+    (define (waiting? app)
+      (or (pair? (pending-paint app))
+          (not (every (lambda (a) (null? (pending-paint a))) (children app)))))
+    (define (await-host-draw! app)
+      ;; Borrowers never render shared outputs. Register a one-shot task
+      ;; after ShowBase's igLoop and retire it on early close.
+      (when (and (waiting? app) (not (task-of app)))
+        (set-task! app
+          (call-method (attribute-ref (host-of app) 'taskMgr) 'add
+            (lambda (task)
+              (set-task! app #f)
+              (dynamic-wind
+                (lambda () (set-dispatching! app #t))
+                (lambda () (finish-paint! app #f))
+                (lambda () (set-dispatching! app #f)))
+              (attribute-ref task 'done))
+            "bamboo-after-paint" 55))))
+    (define (finish-paint! app manual?)
+      (when (and (not (stopped? app)) (waiting? app))
+        (let ((engine (attribute-ref (host-of app) 'graphicsEngine)))
+          ;; A standalone advance has no ShowBase draw task.
+          (when manual? (call-method engine 'render-frame))
+          (call-method engine 'sync-frame)
+          (call-method engine 'flip-frame))
+        (let ((batches (map (lambda (a)
+                              (let ((batch (reverse (pending-paint a))))
+                                (set-pending-paint! a '())
+                                (cons a batch))) (cons app (children app)))))
+          (for-each
+            (lambda (batch)
+              (for-each (lambda (run)
+                          (when (and (eq? 'open (state (car batch)))
+                                     (not (stopped? (car batch)))) (run)))
+                        (cdr batch)))
+            batches))))
     (define (advance! app seconds)
       (require-open app)
       (unless (and (real? seconds) (finite? seconds) (>= seconds 0))
@@ -205,7 +247,9 @@
                   (when (and proc (not (stopped? app))
                              (or (always? entry) (not (paused? app))))
                     (proc seconds))))
-              (subscriptions app))))
+              (subscriptions app)))
+          (unless (or (stepping? app) (tool-window? app))
+            (if (setting app 'borrow #f) (await-host-draw! app) (finish-paint! app #t))))
         (lambda () (set-dispatching! app #f))))
 
     (define (step! app)
@@ -220,7 +264,8 @@
             (let ((failure (failure-of app)))
               (when failure
                 (set-failure! app #f)
-                (raise (car failure)))))
+                (raise (car failure))))
+            (finish-paint! app #f))
           (lambda () (set-stepping! app #f)))))
     (define (run! app)
       (require-open app)
@@ -338,6 +383,7 @@
           (define (attempt proc)
             (guard (e (else (set! errors (cons e errors)))) (proc)))
           (set-state! app 'closing)
+          (set-pending-paint! app '())
           (set-stop-checks! app '())
           (for-each (lambda (entry) (attempt (lambda () (cancel-entry! entry))))
                     (subscriptions app))

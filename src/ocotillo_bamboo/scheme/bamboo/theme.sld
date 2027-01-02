@@ -61,7 +61,7 @@
       (define (t k) (theme-color theme k))
       (define id (control-id c))
       (define kind (control-kind c))
-      (define value (control-value c))
+      (define value (displayed-value g c))
       (define public-kind
         (case kind ((radio) 'radio-group) ((list) 'scroll-list)
                    ((progress) 'progress-bar) (else kind)))
@@ -91,7 +91,7 @@
                        (cond ((control-state? g c 'pressed) 'pressed)
                              ((control-state? g c 'hover) 'hover) (else #f)))
                      (t 'panel)))
-               (radius 7) (transition-color (if (control-motion?) .08 0)) (resolve 'face)))
+               (radius 7) (transition-color (if (and (control-motion?) (not (control-state? g c 'pressed))) .08 0)) (resolve 'face)))
       (define frame
         (state-style g c (style (padding 2) (radius 9) (background (t 'panel)))
           (list 'focus-visible (background accent))
@@ -99,7 +99,9 @@
       (define (option i)
         (let* ((k (list id i))
                (chosen (= i (if (control-state? g c 'open) (control-choice g) value)))
-               (tint (cond (chosen accent) ((equal? k (control-hover g)) (button-tone (t 'well) ink 'hover))
+               (tint (cond ((equal? k (control-pressed g))
+                            (button-tone (if chosen accent (t 'well)) ink 'pressed))
+                           (chosen accent) ((equal? k (control-hover g)) (button-tone (t 'well) ink 'hover))
                            (else (t 'well)))))
           (define (option-style name)
             (and styled?

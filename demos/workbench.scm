@@ -690,6 +690,7 @@
                              (* scale (+ (cadr r) (/ (cadddr r) 2)))))
     (send-input! tool-input '(pointer-button mouse1) #t)
     (send-input! tool-input '(pointer-button mouse1) #f)
+    (advance! app 0.)
     (advance! app .1)))
 (define (check-tool!)
   (click 'window)

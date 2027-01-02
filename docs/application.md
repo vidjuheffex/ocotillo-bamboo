@@ -175,6 +175,19 @@ destroying the host.
 
 ## Frames and input
 
+`(after-paint! app thunk)` queues a zero-argument procedure on the application
+thread. Bamboo runs the batch in registration order after Panda draws and
+synchronizes the frame and flips the buffers. A thunk queued by another
+thunk waits for the next draw. Closing the application discards pending work.
+Tool windows share the owner's draw. A borrowed application schedules a
+one-shot task after the host's normal draw task during `advance!`. When
+driving an owned application manually with `advance!` outside `step!`,
+Bamboo draws a frame itself if callbacks are waiting.
+
+This boundary lets a user see feedback before work begins. A blocking thunk
+still delays later input and animation. Use a worker for long-running work
+that must leave the interface responsive.
+
 - `(step! app)` steps the owned Panda task manager once. Bamboo schedules
   its callbacks after input events and before Panda's normal draw task.
   `(run! app)` repeats until the window closes or `(request-stop! app)`

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Mounted widgets now update interaction feedback locally. Button actions and
+  radio, segmented and tab selection writes run after the feedback frame.
+  Multiple selections in one group before a draw commit only the latest.
+  Code that simulates input must drive a frame before checking these effects.
+- Add `(after-paint! app thunk)` to `(bamboo application)`.
+
 ## 0.16.0 - 2027-01-02
 
 - **Breaking** — Layout constructors now accept one optional leading `@`

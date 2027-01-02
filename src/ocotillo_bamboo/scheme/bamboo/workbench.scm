@@ -66,7 +66,7 @@
         (define base (tone (cond (lit 'accent) ((state? 'disabled) 'panel) (else 'well))))
         (row (@ (key id) (style (height h) (radius 5) (gap (list-ref metrics 4))
              (and (not icon-only?) (padding 0 (cadr metrics))) (align 'center) (justify 'center)
-             (clip #t) (transition-color (if (control-motion?) .08 0))
+             (clip #t) (transition-color (if (and (control-motion?) (not (state? 'pressed))) .08 0))
              (background (button-tone base ink (cond ((state? 'disabled) #f)
                               ((state? 'pressed) 'pressed) ((state? 'hover) 'hover) (else #f))))
              (and (state? 'focus-visible) (border 1 (tone 'ink)))
@@ -252,7 +252,8 @@
               (lambda (i)
                 (let* ((item (vector-ref v i)) (selected (member item selection)))
                   (style-flow (render item selected (eqv? hovered i))
-                    (row-style (row-states i selected)))))
+                    (style (and (eqv? pressed i) (opacity .85))
+                           (row-style (row-states i selected))))))
               (@ (key id)
                  ;; Bound the number of prefetched cards on wide grids.
                  (overscan (cond ((not version) 1)

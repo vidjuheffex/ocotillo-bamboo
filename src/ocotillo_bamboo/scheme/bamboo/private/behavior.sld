@@ -1,6 +1,6 @@
 ;;> Semantic controls and input handling independent of presentation and Panda.
 (define-library (bamboo private behavior)
-  (export indexed-list interaction number-field minimum maximum step scrub precision integer-mode suffix select-all-on-focus parse-number format-number rounding on-delta
+  (export hover-change stage-activations! staged-activations commit-activation! displayed-value indexed-list interaction number-field minimum maximum step scrub precision integer-mode suffix select-all-on-focus parse-number format-number rounding on-delta
           control-display-text control-suffix control-scrub binding-value set-binding-value!
           button toggle checkbox slider slider-gesture radio-group dropdown scroll-list progress-bar
           text-field text-area placeholder max-length validate-text control-placeholder control-limit
@@ -89,7 +89,8 @@
     ;; A group is a focus scope. Applications can switch to a different
     ;; group for a dialog and resume the previous group at its saved focus.
     (define-record-type <group>
-      (group controls notify focus hover pressed gesture disabled popup choice drop mode wrap edit keyboard clipboard ring) controls?
+      (group controls notify focus hover pressed gesture disabled popup choice drop mode wrap edit keyboard clipboard ring staged) controls?
+      (staged staged-activations set-staged!)
       (ring ring? set-ring!)
       (edit editing set-editing!) (keyboard keyboard set-keyboard!) (clipboard clipboard set-clipboard!)
       (mode mode) (wrap wrapping)
@@ -117,7 +118,7 @@
         (error "invalid or duplicate focus options" options))
       (let* ((mode (cdr (or (assq 'navigation options) (navigation 'linear))))
              (wrap (cdr (or (assq 'wrap options) (wrap-focus 'none))))
-             (g (group controls changed! #f #f #f #f '() #f #f #f mode wrap #f #f #f #f)) (ids (targets g)))
+             (g (group controls changed! #f #f #f #f '() #f #f #f mode wrap #f #f #f #f #f)) (ids (targets g)))
         (when (and (eq? mode 'linear) (assq 'wrap options))
           (error "wrap-focus requires spatial navigation"))
         (when (pair? ids) (set-focus! g (car ids))) g))
@@ -135,7 +136,8 @@
           ((hover) (eq? id (owner (control-hover g))))
           ((focus-visible) (and (ring? g) (eq? id (control-focus g))))
           ((focused) (eq? id (control-focus g)))
-          ((pressed) (eq? id (owner (pressed g))))
+          ((pressed) (or (eq? id (owner (pressed g)))
+                         (and (eq? (control-kind c) 'button) (staged g id) #t)))
           ((open) (eq? id (control-popup g)))
           (else (error "unknown control state" state)))))
     (define (policy c)
@@ -170,6 +172,8 @@
       (unless (eq? enabled? (not (memq id (disabled g))))
         (set-disabled! g (if enabled? (filter (lambda (k) (not (eq? id k))) (disabled g))
                              (cons id (disabled g))))
+        (when (pair? (staged-activations g))
+          (set-staged! g (filter (lambda (e) (not (eq? (car e) id))) (staged-activations g))))
         (when (eq? id (owner (pressed g))) (drop-press! g))
         (when (eq? id (control-editing g)) (end-edit! g))
         (when (eq? id (owner (control-hover g))) (set-hover! g #f))
@@ -196,6 +200,8 @@
       (unless (and (list? controls) (every control? controls)
                    (= (length controls) (length (delete-duplicates (map control-id controls)))))
         (error "expected unique controls"))
+      (when (pair? (staged-activations g))
+        (set-staged! g (filter (lambda (e) (keep? (car e))) (staged-activations g))))
       (unless (keep? (pressed g)) (drop-press! g))
       (unless (keep? (control-hover g)) (set-hover! g #f))
       (unless (keep? (control-popup g)) (set-popup! g #f) (set-choice! g #f))
@@ -210,16 +216,39 @@
     (define (commit! g c value)
       (set-popup! g #f) (set-choice! g #f)
       (put! c value))
+    ;; Direct behavior groups have no renderer and stay synchronous.
+    (define (stage-activations! g) (set-staged! g '()))
+    (define (staged g id) (and (staged-activations g) (assq id (staged-activations g))))
+    (define (displayed-value g c)
+      (let ((entry (staged g (control-id c))))
+        (if (and entry (eq? (control-kind c) 'radio)) (caddr entry) (control-value c))))
+    (define (request! g c value)
+      (let ((queue (staged-activations g)) (id (control-id c)) (kind (control-kind c)))
+        (if (and queue (memq kind '(radio button)))
+            (set-staged! g
+              (cons (list id kind value)
+                    (if (eq? kind 'radio)
+                        (filter (lambda (e) (not (eq? id (car e)))) queue)
+                        queue)))
+            (put! c value))))
+    (define (commit-activation! g entry)
+      (let* ((queue (staged-activations g)) (id (car entry)) (c (lookup g id)))
+        (when (memq entry queue)
+          (set-staged! g (filter (lambda (e) (not (eq? e entry))) queue))
+          ((notify g))
+          (when (and (active? g id) (eq? (control-kind c) (cadr entry))
+                     (or (eq? (cadr entry) 'button) (option-index? c (caddr entry))))
+            (put! c (caddr entry))))))
     (define (activate! g c target)
       (case (control-kind c)
         ((number-field text-field text-area) (open-editor! g c (keyboard g)))
-        ((button) (put! c #t))
+        ((button) (request! g c #t))
         ((checkbox toggle) (put! c (not (control-value c))))
         ((dropdown)
          (cond ((pair? target) (commit! g c (cadr target)))
                ((control-popup g) (commit! g c (control-choice g)))
                (else (set-popup! g (control-id c)) (set-choice! g (control-value c)))))
-        ((radio list) (when (pair? target) (put! c (cadr target))))))
+        ((radio list) (when (pair? target) (request! g c (cadr target))))))
     (define (adjust! g c delta)
       (let ((r (control-range c)) (opts (control-options c)))
         (cond ((control-popup g)
@@ -235,7 +264,7 @@
                                               (handler 'commit #f)))
                        (else (write!)))))
               ((memq (control-kind c) '(dropdown radio list))
-               (put! c (clamp (+ delta (control-value c)) 0 (- (option-count opts) 1))))
+               (request! g c (clamp (+ delta (displayed-value g c)) 0 (- (option-count opts) 1))))
               ((memq (control-kind c) '(checkbox toggle)) (put! c (> delta 0))))))
     (define (cycle! g delta)
       (let* ((ids (targets g)) (i (list-index (lambda (id) (eq? id (control-focus g))) ids)))
@@ -313,6 +342,7 @@
 
     ;;> Coordinates are logical. Sliders and scrub labels keep receiving
     ;;> movement outside their bounds. A release elsewhere cancels a button.
+    (define hover-change (make-parameter #f))
     (define (control-pointer! g tree event x y . metrics)
       (define (place! extend?) (place-cursor! g tree x y extend? (and (pair? metrics) (car metrics))))
       (let* ((hit (and tree (hit-test tree x y)))
@@ -342,7 +372,10 @@
            (when drag? (preview-slider! g captured tree x))
            (when (or scrubbing? drag? (custom? captured) (and (symbol? held) captured (field? captured) (place! #t))
                      (not (equal? over (control-hover g))))
-             (set-hover! g over) ((notify g))))
+             (let ((prior (control-hover g)))
+               (set-hover! g over)
+               (parameterize ((hover-change (and (not held) (list (owner prior) (owner over)))))
+                 ((notify g))))))
           ((down)
            (set-ring! g #f)
            (when held (drop-press! g))
