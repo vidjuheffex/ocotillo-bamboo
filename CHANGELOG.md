@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Refresh named menu themes, widget builders, overlay content and command
+  handlers under `bamboo dev`. Preserve open menu levels, pending presses
+  and overlay focus across compatible changes.
+
 - Start the authenticated local REPL automatically under `bamboo dev`.
   Set `BAMBOO_DEV_REPL=0` to disable it. Use `before-stop!` for shared
   checkpoint and veto handling on quit and development restart.

@@ -727,6 +727,12 @@ only the selected text, use a single rule. Other parts keep their defaults.
 
 Replace a theme on a live popup with `(set-menu-theme! popup new-theme)`.
 This recomputes geometry for open levels without invalidating the workspace.
+Under `bamboo dev`, using a named theme here also tracks its binding across
+successful library reloads. No application reload hook is needed. Passing
+a computed expression instead applies its result once and replaces any
+previous binding. Closing the menu releases the binding. See
+[mounted components](repl.md#mounted-components).
+
 A menu-item or submenu can take an optional association list. Keep it
 immutable. Use strings for shortcut and secondary text. The application
 owns key bindings, translations and the action.

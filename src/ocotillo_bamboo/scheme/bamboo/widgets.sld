@@ -9,7 +9,7 @@
           (rename component-editable-cell editable-cell)
           autofocus data-item-version
           (rename component-data-table data-table)
-          (rename component-tooltip-label tooltip-label) command standard-command command-shortcut-label command-id command-title command-bindings connect-commands! invoke-command!
+          (rename component-tooltip-label tooltip-label) (rename live-command command) (rename live-standard standard-command) command-shortcut-label command-id command-title command-bindings connect-commands! invoke-command!
           (rename component-command-menu command-menu)
           (rename component-command-palette command-palette)
           (rename component-icon-button icon-button)
@@ -41,8 +41,9 @@
           (rename component-xyz-field xyz-field)
           button toggle checkbox slider radio-group dropdown scroll-list progress-bar
           text-field text-area bind-value value-binding
-          widget-bindings widget-contexts widget-view mount-widgets!)
+          widget-bindings widget-contexts widget-view (rename live-widgets! mount-widgets!))
   (import (only sys platform) (bamboo icons) (bamboo private icons) (scheme base) (scheme char) (scheme cxr)
+          (srfi 211 syntax-case) (bamboo private callbacks)
           (only (bamboo actions) on-action!)
           (only (srfi 152) string-contains) (bamboo layout) (bamboo ui)
           (prefix (bamboo interaction) c:)
@@ -146,8 +147,6 @@
     (define widget-bindings (append c:control-bindings grid-keys pointer-bindings))
     (define widget-contexts (list (append c:control-context (map car grid-keys)) pointer-context))
 
-    ;;> Build receives logical width and height. Supply a back action and
-    ;;> optionally an output-pixel pointer reader. Close with close-ui!.
     (define (mount-widgets! app inputs build back . reader)
       (define view #f)
       (define reconciling? #f)
@@ -192,4 +191,30 @@
         (let ((channel (apply attach-controls! app view group inputs back reader)))
           (on-ui-layout! view
             (lambda (event) (when (eq? event 'close) (detach-controls! channel)))))
-        view))))
+        view))
+
+    ;;> (mount-widgets! app inputs build back [reader]) calls build with
+    ;;> logical width and height. Supply a back action and optionally an
+    ;;> output-pixel pointer reader. Close with close-ui!.
+    (define-syntax live-widgets!
+      (lambda (form)
+        (syntax-case form ()
+          ((_ app inputs build back reader ...)
+           #'(mount-widgets! app inputs (live-callback build (w h))
+                             (live-callback back ()) (live-callback reader ()) ...))
+          ((_ args ...) #'(mount-widgets! args ...))
+          (_ #'mount-widgets!))))
+    ;;> (command id title key run) binds a shortcut to a zero-argument action.
+    (define-syntax live-command
+      (lambda (form)
+        (syntax-case form ()
+          ((_ id title key run) #'(command id title key (live-callback run ())))
+          ((_ args ...) #'(command args ...))
+          (_ #'command))))
+    ;;> (standard-command id run) supplies the standard title and shortcut.
+    (define-syntax live-standard
+      (lambda (form)
+        (syntax-case form ()
+          ((_ id run) #'(standard-command id (live-callback run ())))
+          ((_ args ...) #'(standard-command args ...))
+          (_ #'standard-command))))))

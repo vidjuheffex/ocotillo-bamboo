@@ -1,9 +1,12 @@
 ;;> Independently mounted cascading command menus.
 (define-library (bamboo menus)
-  (export menu-item submenu menu-header menu-separator menu-item-id menu-item-label
-          mount-menu! set-menu-theme! menu-trigger menu-pointer! menu-command!
+  (export (rename live-item menu-item) submenu menu-header menu-separator menu-item-id menu-item-label
+          mount-menu! (rename live-theme! set-menu-theme!) menu-trigger menu-pointer! menu-command!
           menu-depth open-menu! dismiss-menu! close-menu!)
   (import (scheme base) (scheme cxr) (only (srfi 1) every iota find filter-map)
+          (srfi 211 syntax-case) (bamboo private callbacks)
+          (only (scheme process-context) get-environment-variable)
+          (only (bamboo private live) set-view-refresh!)
           (only (bamboo theme) widget-theme night-theme widget-resolved-part)
           (bamboo layout) (bamboo ui) (bamboo application) (bamboo scene))
   (begin
@@ -165,7 +168,7 @@
         (unless (equal? id (signature m))
           (set-signature! m id)
           (invalidate-ui! (view m)))))
-    (define (set-menu-theme! m ts)
+    (define (apply-theme! m ts)
       (cancel-switch! m)
       (set-signature! m #f) (set-last-frame! m #f)
       (set-skin! m ts)
@@ -304,4 +307,35 @@
                    (and p (apply (lambda (a b w h)
                                    (and (<= a x) (< x (+ a w)) (<= b y) (< y (+ b h))
                                         (begin (open-menu! m entries (placement-rect p)) #t)))
-                                 (placement-rect p))))))))))
+                                 (placement-rect p))))))))
+    (define (bind-theme! m ts read)
+      (apply-theme! m ts)
+      (set-view-refresh! (view m)
+        (and read
+             (lambda ()
+               (let ((next (read)) (held (press m)))
+                 (unless (eq? next (skin m))
+                   (apply-theme! m next)
+                   ;; Refitting reuses the same command objects.
+                   (set-press! m held)))))))
+    (define (set-menu-theme! m ts) (bind-theme! m ts #f))
+    ;;> (set-menu-theme! popup palette) refits open levels. In development
+    ;;> a named palette follows its binding until reassigned or closed.
+    (define-syntax live-theme!
+      (lambda (form)
+        (syntax-case form ()
+          ((_ m ts)
+           (identifier? #'ts)
+           #'(bind-theme! m ts
+               (and (equal? (get-environment-variable "BAMBOO_DEV") "1")
+                    (lambda () ts))))
+          ((_ args ...) #'(set-menu-theme! args ...))
+          (_ #'set-menu-theme!))))
+    ;;> (menu-item label run! [options]) creates a row with a zero-argument
+    ;;> action and an optional association list of presentation options.
+    (define-syntax live-item
+      (lambda (form)
+        (syntax-case form ()
+          ((_ label run args ...) #'(menu-item label (live-callback run ()) args ...))
+          ((_ args ...) #'(menu-item args ...))
+          (_ #'menu-item))))))

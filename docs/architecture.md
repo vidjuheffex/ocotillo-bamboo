@@ -145,6 +145,10 @@ revisions. A one-shot frame callback lets startup finish before
 [automatic discovery](repl.md#automatic-refresh). An explicit session
 claims the application first. The scene owns polling and teardown.
 Mounted views register on creation and leave the refresh list on close.
+After a successful library batch, views with cached component data refresh
+before application reload hooks run. A menu checks its named theme by
+identity at this point, so idle frames do no theme lookup. Reassigning
+the theme replaces the callback owned by the menu's base view.
 The application library resolves the development library lazily to avoid
 an import cycle through the UI.
 
@@ -178,8 +182,9 @@ To exercise this path in a desktop application, run
 `sh tools/check-cairn-live.sh` with Cairn checked out at `../cairn` and
 its virtual environment using this editable Bamboo checkout. Set `CAIRN`
 to select another checkout. The test copies the offscreen fixture, removes
-its explicit development setup and changes a frame handler and timeline
-control. It checks the native host, open shot, observations, undo history,
+its explicit development setup and changes a frame handler, open menu theme
+and timeline control. It samples the rendered popup before and after the
+edit and after restoring the theme. It checks the native host, open shot, observations, undo history,
 selection and playhead before the viewer completes its normal checks.
 
 ### Future work

@@ -1,21 +1,32 @@
 ;; A desktop launch owns one pending setup per application. Keep the UI and
 ;; application libraries independent of the development library at import.
 (define-library (bamboo private live)
-  (export schedule-development! claim-development! track-view! forget-view! live-views)
+  (export schedule-development! claim-development! track-view! forget-view! live-views
+          set-view-refresh! component-refreshes)
   (import (scheme base) (only (scheme eval) environment) (scheme process-context)
           (only operator getitem) (only ocotillo.names munge)
-          (only (srfi 1) filter) (bamboo scene) (ocotillo python)
+          (only (srfi 1) filter filter-map find) (bamboo scene) (ocotillo python)
           (only importlib import-module) (only builtins vars))
   (begin
     (define pending '())
+    (define-record-type <mount>
+      (mount owner view refresh) mount?
+      (owner owner) (view mounted-view) (refresh refresh set-refresh!))
     (define views '())
     (define (live-views app)
-      (map cdr (filter (lambda (pair) (eq? app (car pair))) views)))
+      (filter-map (lambda (entry) (and (eq? app (owner entry)) (mounted-view entry))) views))
     (define (track-view! app view)
-      (set! views (cons (cons app view) views)))
+      (set! views (cons (mount app view #f) views)))
+    ;; A mount may cache data outside its builder. Replace its refresh
+    ;; callback on reassignment and release it with the owning view.
+    (define (set-view-refresh! view callback)
+      (let ((entry (find (lambda (item) (eq? view (mounted-view item))) views)))
+        (when entry (set-refresh! entry callback))))
+    (define (component-refreshes app)
+      (filter-map (lambda (entry) (and (eq? app (owner entry)) (refresh entry))) views))
     (define (forget-view! view)
       (unless (null? views)
-        (set! views (filter (lambda (pair) (not (eq? view (cdr pair)))) views))))
+        (set! views (filter (lambda (entry) (not (eq? view (mounted-view entry)))) views))))
     (define (claim-development! app ready!)
       (let ((entry (assq app pending)))
         (when entry (set-cdr! entry ready!))))

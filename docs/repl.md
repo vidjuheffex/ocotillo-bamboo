@@ -63,6 +63,34 @@ automatic revision owns the Reactive cleanup procedures it registers.
 Rejected revisions release theirs on rollback, replaced ones on commit,
 and the final ones on session close.
 
+### Mounted components
+
+Direct registrations in development follow named bindings. For example,
+these calls can run once during startup.
+
+```scheme
+(define popup (mount-menu! app 208 28))
+(set-menu-theme! popup project-style)
+(define save-command (standard-command 'save save-project!))
+(define view (mount-widgets! app inputs workspace go-back!))
+```
+
+Saving the library that defines `project-style` updates the existing popup.
+The menu keeps its open levels, keyboard selection and pending press. Named
+widget builders see the current style definitions on the next rebuild.
+Named content procedures passed to `dialog`, `popover` and `tooltip` rebuild
+inside the existing overlay. Its controls and focus scope stay mounted.
+
+Named actions passed to `menu-item`, `command` and `standard-command` follow
+their current implementation when invoked. So do the back action and
+optional pointer reader passed to `mount-widgets!`. Existing command titles,
+shortcuts and item lists are values captured at construction.
+
+The binding must be visible at the call site. A factory expression runs
+once. Calling a constructor through `apply` or a procedure alias passes
+ordinary values. Inline lambdas keep their original bodies and can still
+call updated library procedures. Normal runs keep the original values.
+
 ### Explicit watch lists
 
 An existing development session created before the first frame takes

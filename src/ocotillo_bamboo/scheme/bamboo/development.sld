@@ -5,7 +5,7 @@
           watch-shader! watch-files! on-reload! reload-changed! development-error
           development-indicator development-status development-files development-restarts
           development-duration before-restart! watch-restart! watch-restart-source! watch-restart-library!)
-  (import (only (bamboo private live) claim-development! live-views)
+  (import (only (bamboo private live) claim-development! live-views component-refreshes)
           (bamboo private revisions) (scheme base) (scheme case-lambda) (scheme write) (ocotillo python)
           (only (scheme process-context) get-environment-variable command-line)
           (only (scheme file) file-exists?)
@@ -301,6 +301,12 @@
               (set-deferred-libraries! dev libraries))
             (begin
               (clear-batch! dev)
+              (when (pair? libraries)
+                (for-each
+                  (lambda (refresh!)
+                    (guard (e (else (set-hook-error! dev (report! '() '(components) e))))
+                      (refresh!)))
+                  (component-refreshes (app dev))))
               (for-each
                 (lambda (entry)
                   (guard (e (else (set-hook-error! dev (report! '() '(on-reload!) e))))

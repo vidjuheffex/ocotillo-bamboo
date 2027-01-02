@@ -3,9 +3,10 @@
 (define-library (bamboo overlays)
   (export overlay-root overlay-root? overlay-source set-overlay-source! overlay-view overlay-top overlay-focus close-overlay-root!
           on-overlay-open! on-overlay-scope! overlay-controls
-          tooltip popover dialog anchor placement fallback dismiss-on focus-scope
+          (rename live-tooltip tooltip) (rename live-popover popover) (rename live-dialog dialog) anchor placement fallback dismiss-on focus-scope
           push-overlay! pop-overlay! overlay-command! overlay-pointer!)
   (import (scheme base) (scheme cxr) (only (srfi 1) every delete-duplicates filter last break)
+          (srfi 211 syntax-case) (bamboo private callbacks)
           (bamboo layout) (bamboo ui) (bamboo private behavior) (bamboo application) (bamboo scene))
   (begin
     (define-record-type <panel>
@@ -248,4 +249,27 @@
                        (panel (control-pointer! (group e) panel event (car xy) (cadr xy)
                                                 (ui-text-metrics view)))
                        ((eq? event 'cancel) (cancel! e)))
-                 #t)))))))
+                 #t)))))
+
+    ;;> (tooltip id options ... body) anchors passive content to a target.
+    (define-syntax live-tooltip
+      (lambda (form)
+        (syntax-case form ()
+          ((_ id opt ... body) #'(tooltip id opt ... (live-callback body (group))))
+          ((_ args ...) #'(tooltip args ...))
+          (_ #'tooltip))))
+    ;;> (popover id options ... body) anchors an interactive focus scope.
+    (define-syntax live-popover
+      (lambda (form)
+        (syntax-case form ()
+          ((_ id opt ... body) #'(popover id opt ... (live-callback body (group))))
+          ((_ args ...) #'(popover args ...))
+          (_ #'popover))))
+    ;;> (dialog id options ... body) describes a modal panel. A named body
+    ;;> procedure receives the existing controls on each rebuild.
+    (define-syntax live-dialog
+      (lambda (form)
+        (syntax-case form ()
+          ((_ id opt ... body) #'(dialog id opt ... (live-callback body (group))))
+          ((_ args ...) #'(dialog args ...))
+          (_ #'dialog))))))
