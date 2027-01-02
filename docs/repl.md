@@ -93,7 +93,9 @@ With Ocotillo's selective procedure support, `bamboo dev` automatically
 prepares eligible libraries under the entry directory. Edit the body of
 `(define (name arg ...) body ...)` in the library or a literal include.
 Keep the signature and all text outside the body identical, including
-whitespace. Bamboo updates the binding and its direct imports without
+whitespace. Edited bodies can use existing `syntax-rules` forms such as
+`when`, `unless` and `and`. Procedural macros remain unsupported.
+Bamboo updates the binding and its direct imports without
 rerunning initializers. Existing records, native handles and Reactive
 state retain their identity. Previously captured procedures and cached
 values stay unchanged. Computed expressions are not reevaluated.

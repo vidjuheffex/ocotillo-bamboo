@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Pin Ocotillo Scheme 0.17.5 so edits to mixed-library procedures can use
+  existing `syntax-rules` forms such as `when`, `unless` and `and`. Rebuild
+  browser runtime directories with the matching Ocotillo archive.
+
 ## 0.15.0 - 2027-01-02
 
 - Pin Ocotillo Scheme 0.17.4 and use selective procedure replacement to refresh

@@ -41,7 +41,7 @@
     (frames))
   (frames)
   (define dev (application-development app))
-  (save \"(define (score) (+ frame 2))\")
+  (save \"(define (score) (when (and frame (> frame 0)) (+ frame 2)))\")
   (if (get-environment-variable \"TEST_SELECTIVE\")
       (begin
         (unless (and (= 44 (score)) (= 44 (read-score)) (eq? 'reloaded (development-status dev)))
