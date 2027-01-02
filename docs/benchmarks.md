@@ -8,15 +8,19 @@ UI frames. These targets run from a Bamboo checkout.
 ## Atlas scrolling
 
 Run `make benchmark-workbench ARGS=--trace` for 60 wheel scroll updates,
-30 floating panel drag updates, 30 splitter resize updates and 12 row
-hovers. Each paint prints its zero-based frame index, milliseconds and
+30 floating panel drag updates, 30 splitter resize updates, 12 mixed
+hovers and 30 row hovers. Each paint prints its zero-based frame index, milliseconds and
 UI statistics. Timing includes input and application updates. GPU drawing
-and vsync are excluded. The hover sequence moves between six visible
-rows with one pending move primed before measurement.
+and vsync are excluded. The original six pointer positions cross the
+toolbar, header and list after scrolling. The second sequence stays
+within three visible rows. Each sequence starts with a pending move.
 
 `make check` runs this sequence with work budgets independent of machine speed.
-Scroll permits six paints with up to 90 arrangements and 20 measurements each.
-Drag and resize each permit two paints. Hover requires all 12 paints.
+Scroll permits one paint with up to 90 arrangements and 20 measurements.
+Drag and resize each permit two paints. Both hover sequences require a
+paint per frame. Row hover permits two arrangements and no replay of
+unrelated draw batches. Linux CI also compares the two hover medians
+with `make benchmark-workbench ARGS=--check-budget`.
 Each non-scroll paint permits 12 arrangements, two native updates, no new
 nodes and no measurements. Inspect the reported frame and counters if a
 budget fails.

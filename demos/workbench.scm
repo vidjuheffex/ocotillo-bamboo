@@ -890,6 +890,7 @@
 ;; Measure application updates without rendering or vsync. Use structural
 ;; assertions so machines with different CPU speeds run the same workload.
 (define (benchmark!)
+  (define mixed-median #f)
   (define profiling? (member "--profile-frames" (command-line)))
   (define (sample? name i)
     (and profiling?
@@ -922,6 +923,9 @@
           (when (> paints count)
             (let ((stats (ui-stats view)))
               (define (stat key) (cdr (assq key stats)))
+              (when (eq? name 'row-hover)
+                (verify (and (<= (stat 'arranged) 2) (zero? (stat 'skipped-draws)))
+                        (list 'row-hover-work i stats)))
               (verify (if (eq? name 'scroll)
                           (and (<= (stat 'arranged) 90) (<= (stat 'measured) 20))
                           (and (<= (stat 'arranged) 12) (zero? (stat 'measured))
@@ -933,12 +937,19 @@
     (disconnect)
     (when trace?
       (for-each (lambda (sample) (write sample) (newline)) (reverse paint-times)))
-    (let ((sorted (list-sort < samples)))
+    (let* ((sorted (list-sort < samples))
+           (median (list-ref sorted (quotient frames 2))))
       (write (list name 'frames frames 'paints paints 'slides slides
+                   'median-ms median
                    'mean-ms (/ (apply + samples) frames)
                    'p95-ms (list-ref sorted (- (exact (ceiling (* .95 frames))) 1))
                    'worst-ms (apply max samples)))
-      (newline))
+      (newline)
+      ;; Compare on the same runner. Keep single-frame stalls visible
+      ;; without making an OS scheduling pause fail the entire job.
+      (when (eq? name 'hover) (set! mixed-median median))
+      (when (and (eq? name 'row-hover) (member "--check-budget" (command-line)))
+        (verify (< median (* .75 mixed-median)) 'row-hover-latency)))
     paints)
   (aim '(assets 3))
   (let ((count (measure 'scroll 60
@@ -946,7 +957,7 @@
                   (when (zero? (modulo i 4)) (send-input! inputs '(wheel down) #t))))))
     (verify (> (property (placement-object (find-placement (ui-layout view) 'assets))
                          'scroll-position) 800) 'wheel-distance)
-    (verify (<= count 6) 'buffered-rows))
+    (verify (<= count 1) 'buffered-rows))
   (advance! app 1.)
   (click 'float)
   (aim 'grip)
@@ -978,7 +989,19 @@
     (aim '(assets 30))
     (verify (= 12 (measure 'hover 12
                     (lambda (i) (set! pointer (vector-ref points (modulo i 6))))))
-            'hover-paints)))
+            'hover-paints))
+  ;; The mixed path above crosses the toolbar and table header. Isolate
+  ;; adjacent visible rows as a second workload with identical frame input.
+  (let ((points (list->vector
+                  (map (lambda (i)
+                         (let ((r (bounds (list 'assets i))))
+                           (list (+ (car r) 20) (+ (cadr r) 12))))
+                       '(28 29 30)))))
+    (aim '(assets 30))
+    (aim '(assets 28))
+    (verify (= 30 (measure 'row-hover 30
+                    (lambda (i) (set! pointer (vector-ref points (modulo (+ i 1) 3))))))
+            'row-hover-paints)))
 (unless checking? (load!))
 (parameterize ((widget-pointer-filter point!))
   (demo! "Bamboo   /   Atlas material library" 1280 820 screen

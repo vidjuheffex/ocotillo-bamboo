@@ -142,20 +142,21 @@
 
 ;; Stage all translations before moving anything. If one view ran out of
 ;; buffered rows, the frame falls back to the normal tracked layout.
-(define (slide-scroll! ui dt metrics watch-window! apply-window! cache)
+(define (slide-scroll! ui dt metrics watch-window! apply-window! cache face)
   (define baseline-next #f)
   (define changes '())
-  (define fallback? #f)
+  (define fallback? face)
   ;; Only lend a buffer whose unique keyed parent is still mounted.
   (define (prepare obj replenish)
     (let ((result (watch-window! (property obj 'key) replenish)))
       (when result
+        (when face (set! fallback? #f))
         (for-each
           (lambda (old new)
             (let* ((slot (find (lambda (c) (eq? (card-object c) (placement-object old))) (cards ui)))
                    (entry (and slot (lookup (nodes ui) (card-address slot)))))
               (if (and entry (eq? (path-of entry) (card-parent slot))
-                       (not (ui-node ui (property (placement-object new) 'key))))
+                       (or face (not (ui-node ui (property (placement-object new) 'key)))))
                   (set! changes (cons (cons slot new) changes))
                   (set! fallback? #t))))
           (cadr result) (caddr result)))
@@ -178,13 +179,12 @@
     (queue 'thumb delta))
   (let ((tree (scroll-within-layout (baseline ui)
                 (scroll-resolver ui next dt (lambda () (set! moving? #t))) move
-                metrics prepare cache (lambda (base) (set! baseline-next base)) call-native)))
+                metrics prepare cache (lambda (base) (set! baseline-next base)) call-native face)))
     (if (or fallback? (not tree))
         (begin (hash-table-clear! next) #f)
         (begin
-          (when (pair? changes)
-            (apply-window! changes)
-            (set-cdr! cache baseline-next))
+          (when (pair? changes) (apply-window! changes))
+          (when (or face (pair? changes)) (set-cdr! cache baseline-next))
           (for-each (lambda (edit!) (edit!)) edits)
           (set-tree! ui tree)
           (hash-table-clear! (scrolls ui))

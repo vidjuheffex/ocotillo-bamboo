@@ -34,6 +34,9 @@ jobs:
           python-version: ${{ matrix.python }}
       - if: matrix.os == 'ubuntu-latest'
         run: make test
+      - name: Check workbench interaction budgets
+        if: matrix.os == 'ubuntu-latest' && matrix.python == '3.14'
+        run: make benchmark-workbench ARGS=--check-budget
       - if: matrix.os != 'ubuntu-latest'
         shell: bash
         run: uv run --locked --group native sh tools/test-native.sh

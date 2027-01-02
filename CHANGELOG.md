@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Moving between rows in a versioned data view can now repaint just the
+  changed cards. Key lookup and pointer targeting skip anonymous card content.
+
 ## 0.18.0 - 2027-01-02
 
 - Versioned fixed-height grids can recycle incoming rows without repainting

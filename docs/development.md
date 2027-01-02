@@ -16,7 +16,8 @@ The bare import check needs no graphics libraries.
 | `make check-density` | Exercise the density presets, custom settings and reset. Capture default and expanded layouts in `dist/`. |
 | `make check-windows` | Open temporary native windows to check input isolation, frame dispatch, close requests and resource cleanup. |
 | `make check-themes` | Switch between four themes, interact with a custom balance control and capture each presentation offscreen. |
-| `make benchmark-workbench` | Measure Atlas scroll, hover, panel drag and resize updates offscreen. Reports paint counts, mean, p95 and worst update times. Add `ARGS=--trace` to see each repaint’s frame index, time in milliseconds and node counts. Excludes GPU rendering and vsync. |
+| `make benchmark-workbench` | Measure Atlas scroll, mixed hover, row hover, panel drag and resize updates offscreen. Reports paint counts, median, mean, p95 and worst update times. Add `ARGS=--trace` for frame indices, timings and node counts. Excludes GPU rendering and vsync. |
+| `make benchmark-workbench ARGS=--check-budget` | Run the Linux CI budget locally. The 60 scroll frames allow one paint. Each adjacent-row hover can arrange at most two cards with no unrelated draw batches replayed. Median row hover must take less than 75% of mixed hover time on the same runner. |
 | `make profile-workbench` | Print seven [Atlas frame profiles](benchmarks.md#ocotillo-runtime-report) to stderr using Ocotillo 0.17.5. |
 | `make check-workbench` | Exercise [Atlas](widgets.md#atlas-workbench-prototype) offscreen, including selection, drags, commands, color validation and layout persistence. |
 | `make check-workbench-window` | Run the same scripted interactions in a visible desktop window at the native display scale. |

@@ -93,6 +93,19 @@
 (test-assert "return to origin resets the native translation" (> (row-red) .9))
 (close-ui! view)
 
+;; A larger buffer must not turn a one-row step into a batch refill.
+(set! view (mount-ui! app
+  (lambda (w h)
+    (virtual-grid 8779 values render
+      (@ (key 'tracks) (overscan 9) (item-version values) (style (item-height 32)))))))
+(frame)
+(on-ui-paint! view (lambda () (set! paints (+ paints 1))))
+(do ((i 1 (+ i 1))) ((> i 30))
+  (seek i)
+  (test-assert "overscan 9 renders at most one incoming row" (<= (length rendered) 1)))
+(test-equal "overscan 9 avoids workspace paints" 0 paints)
+(close-ui! view)
+
 (define data (make-vector 1000))
 (do ((i 0 (+ i 1))) ((= i 1000)) (vector-set! data i i))
 (set! view (mount-ui! app

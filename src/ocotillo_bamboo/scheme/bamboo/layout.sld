@@ -740,9 +740,12 @@
         (reverse keys)))
     (define (find-placement tree k)
       (let loop ((p tree))
-        (if (equal? k (property (placement-object p) 'key)) p
-            (let next ((xs (placement-children p)))
-              (and (pair? xs) (or (loop (car xs)) (next (cdr xs))))))))
+        (let ((obj (placement-object p)))
+          (cond ((equal? k (property obj 'key)) p)
+                ((and k (property obj 'card-version)) #f)
+                (else
+                 (let next ((xs (placement-children p)))
+                   (and (pair? xs) (or (loop (car xs)) (next (cdr xs))))))))))
     ;;> Cycle distinct semantic keys in document order.
     (define (next-key tree current delta)
       (let* ((keys (delete-duplicates (layout-keys tree)))
@@ -799,11 +802,15 @@
       (let* ((obj (placement-object tree)) (r (placement-rect tree))
              (inside (and (<= (car r) x) (< x (+ (car r) (caddr r)))
                           (<= (cadr r) y) (< y (+ (cadr r) (cadddr r))))))
-        (and (or inside (not (property obj 'clip)))
-             (let next ((xs (reverse (placement-children tree))))
-               (if (null? xs) (and inside (property obj 'key) (list tree))
-                   (let ((path (hit-path (car xs) x y)))
-                     (if path (append path (list tree)) (next (cdr xs)))))))))
+        ;; Recyclable cards have no keyed descendants. A pointer query
+        ;; must not materialize all their translated text and decorations.
+        (if (property obj 'card-version)
+            (and inside (list tree))
+            (and (or inside (not (property obj 'clip)))
+                 (let next ((xs (reverse (placement-children tree))))
+                   (if (null? xs) (and inside (property obj 'key) (list tree))
+                       (let ((path (hit-path (car xs) x y)))
+                         (if path (append path (list tree)) (next (cdr xs))))))))))
     ;; Define the transformer after the layout procedures so importing
     ;; text does not force their compilation through the continuation path.
     (define-syntax reactive-text

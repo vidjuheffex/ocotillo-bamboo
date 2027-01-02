@@ -576,6 +576,14 @@ scheduler overhead. Use it when every builder, renderer, layout procedure
 and observer completes synchronously. Keep `mount-ui!` if any of them
 can call `await`.
 
+### Row hover
+
+Moving between rows in the same versioned data view checks the mounted
+item versions and repaints changed cards in place. The keyed parent stays
+mounted. A local repaint emits a paint notification without a workspace
+build. Changes to focus, pressed state, geometry or the surrounding
+controls can still require a layout pass.
+
 ### Fixed-size reactive text
 
 Read the reactive value in the `text` expression itself and give the
