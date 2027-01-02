@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.15.2 - 2027-01-02
+
 - Accept a leading `@` block in `scroll-view`, `virtual-grid` and `strong`.
   Support named viewport, grid, sizing, alignment and radial layout
   properties alongside direct declarations.
