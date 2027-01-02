@@ -14,3 +14,18 @@ proposal with the owner before implementing the engine or changing Walk West.
   Unreleased notes with behavior changes. Run `make check` before handoff.
 - Only commit, tag, push or publish when requested. Release previews use
   `ARGS=--dry-run`.
+
+## API and architecture design
+
+- Treat feature requests as library design problems. Use consuming
+  applications as examples and integration tests. Identify which parts
+  of the request belong in the application and which generalize.
+- Trace existing public APIs and their implementations first. Check
+  whether composition, styling or an improvement to an existing API
+  can meet the need before adding a public name.
+- Prefer small, independently useful primitives that compose. When
+  generalizing a capability, explain how existing features could use
+  the same implementation and which responsibilities they would keep.
+- Question the proposed solution when the evidence points elsewhere.
+  Present alternatives, trade-offs and architectural implications
+  before settling on syntax.
