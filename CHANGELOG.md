@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.14.0 - 2027-01-02
+
 - Route the automatic development badge through the workspace's attached
   controls so passive cursor layers no longer hide builder errors or let
   badge clicks reach the application.
