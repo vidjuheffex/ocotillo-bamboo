@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.16.0 - 2027-01-02
+
 - **Breaking** — Layout constructors now accept one optional leading `@`
   block after required arguments. Put identity and behavior in the block,
   layout and paint in `style`, and children after it. Direct declarations
