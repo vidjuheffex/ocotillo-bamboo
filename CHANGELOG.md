@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.15.0 - 2027-01-02
+
 - Pin Ocotillo Scheme 0.17.4 and use selective procedure replacement to refresh
   compatible bodies in mixed application libraries under `bamboo dev`.
   Preserve records, native handles and state, and roll back failed batches.
