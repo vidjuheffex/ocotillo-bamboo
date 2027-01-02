@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.19.0 - 2027-01-02
+
 - Use `retain` with screen declarations, tab bars and keyed widget bodies.
   Returning to an unchanged widget body reuses its built content, native
   draws and scroll position. The `retain-screen` option was removed.
