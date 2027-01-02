@@ -33,8 +33,31 @@ setup failure prints a warning and leaves the application running.
 Run `uv run bamboo dev` and save an application library. No development
 imports or REPL commands are needed. On the first frame of an owned desktop
 application, Bamboo follows imports from the entry file and its includes
-to loaded `.sld` files under the entry directory. It follows local imports
-through state libraries too. Normal runs and borrowed hosts skip this setup.
+to loaded `.sld` files under the entry directory and local editable
+installations. Bamboo reads editable checkout locations from installed
+`direct_url.json` metadata. It follows imports through state libraries,
+skips `site-packages` sources and leaves ordinary wheel installations alone.
+Normal runs and borrowed hosts skip this setup.
+
+For example, with an editable Bamboo installation, saving a procedure
+in `(bamboo resize)` refreshes dependent code. The mounted control group
+in `(bamboo widgets)` owns state, so editing it requires a restart.
+If the app has ordinary stop checks, Bamboo can request that restart
+automatically. Set `BAMBOO_DEV_RESTART=0` to require confirmation.
+
+To inspect discovery from the REPL, import `(bamboo development)` there.
+The application itself needs no development registration.
+
+```scheme
+(define dev (application-development app))
+(development-libraries dev)
+(development-restart-files dev)
+(development-status dev)
+```
+
+`application-development` returns the most recently created open session
+for the application, or `#f`. The restart file list includes unchanged
+sources. `development-restarts` reports changed paths and their reasons.
 
 The window and scene stay open. After a successful batch, Bamboo invalidates
 the application's mounted views. Direct calls to `mount-ui!` and
@@ -112,9 +135,14 @@ socket to the development session before the first frame, Bamboo keeps it.
 
 ### Development indicator
 
-The most recently mounted view at automatic startup, or the view passed
-to `enable-ui-reload!`, gets a small status button in
-the lower right during `bamboo dev`. Click to inspect the last changed
+At automatic startup, Bamboo puts a small status button on the most
+recently mounted view with attached controls. That view reports builder
+failures and routes badge clicks before application input. Passive layers
+such as cursors can still paint above the workspace. If no view has
+controls, Bamboo uses the most recently mounted view. An explicit view
+passed to `enable-ui-reload!` takes precedence.
+
+Click the button in the lower right to inspect the last changed
 files, elapsed reload time, errors and watched libraries with their source
 files. On Windows, files on another drive appear with their full paths.
 Scroll or use Previous and Next for long lists. Click the badge again
@@ -125,14 +153,22 @@ Successful reloads and repeated reports of the same error keep it hidden.
 The panel uses the Bamboo widget pointer route. Views with custom input can forward raw
 output-pixel events to the procedure returned by `ui-development-handler`.
 
-After a startup edit, choose **Restart**, then **Confirm**. The development
+For an automatically discovered startup edit, Bamboo reads the changed
+source and its includes before requesting a restart. A read error or an
+outstanding reload failure keeps the current process open. Reading the
+source cannot guarantee the new program will compile or start successfully.
+
+In a launcher-created session with a registered `before-stop!` check, Bamboo requests the restart
+automatically unless `BAMBOO_DEV_RESTART=0`. Without a check, or for
+explicit sessions or manual watches, choose **Restart**, then **Confirm**. The development
 launcher requests a normal stop and waits for the process to exit successfully
 before reopening the same entry point with its original arguments. A restart
-creates a new session. Save your work first. Ordinary exits and crashes do
+creates a new session. Only state the app saves and restores survives it.
+Ordinary exits and crashes do
 not trigger a relaunch.
 
 Use [`before-stop!`](application.md#protect-unsaved-work) for checkpoints
-that also apply to ordinary quits. A confirmed restart runs any existing
+that also apply to ordinary quits. A restart runs any existing
 `before-restart!` check first, then the ordinary stop checks. Bamboo creates
 the launcher request only after approval. Register the same checkpoint once.
 

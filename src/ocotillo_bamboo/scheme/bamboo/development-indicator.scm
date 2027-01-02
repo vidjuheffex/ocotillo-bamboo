@@ -15,6 +15,12 @@
 (define (development-files dev) (last-files (monitor-of dev)))
 (define (development-duration dev) (duration (monitor-of dev)))
 (define (development-restarts dev) (restarts (monitor-of dev)))
+;;> Return the watched startup files, including unchanged includes.
+(define (development-restart-files dev)
+  (check-owner! dev)
+  (delete-duplicates
+    (append-map (lambda (item) (if (string? (refresh item)) (map car (stamps item)) '()))
+                (watches dev))))
 (define (development-status dev)
   (cond ((development-error dev) 'failed)
         ((pair? (development-restarts dev)) 'restart)
@@ -41,6 +47,28 @@
 (define (watch-restart-library! dev key reason)
   (watch-restart-source! dev (repl-library-path (development-repl dev) key) reason))
 
+;; Automatic watches retain a declaration reader. Validate includes before
+;; asking the running application to checkpoint and relinquish its host.
+(define (watch-startup! dev source paths reason)
+  (if (eq? (app dev) (automatic-application))
+      (register! dev (watch #f (lambda (observe!) (library-imports source observe!))
+                            (snapshot paths) '() #f reason))
+      (watch-restart! dev paths reason)))
+
+(define (restart-application! dev file)
+  (and ((prepare-restart (monitor-of dev)))
+       (request-stop! (app dev) (lambda () (.touch (Path file))))))
+
+(define (maybe-restart! dev dirty)
+  (let ((file (get-environment-variable "BAMBOO_RESTART_FILE")))
+    (when (and file
+               (any (lambda (item) (and (string? (refresh item)) (action item))) dirty)
+               (not (development-error dev))
+               (application-has-stop-checks? (app dev))
+               (not (equal? (get-environment-variable "BAMBOO_DEV_RESTART") "0")))
+      (guard (e (else (report! '() '(restart) e)))
+        (restart-application! dev file)))))
+
 (define (record-restarts! dev dirty paths)
   (define state (monitor-of dev))
   (for-each
@@ -54,7 +82,11 @@
                 (unless (assoc file (restarts state))
                   (set-restarts! state (cons (cons file (refresh item)) (restarts state)))))))
           (stamps item))
-        (resample! item)))
+        (if (action item)
+            (guard (e (else (report! (list item) '(startup) e)))
+              (discover! item)
+              (set-problem! item #f))
+            (resample! item))))
     dirty))
 
 (define development-indicator (make-parameter 'right))
@@ -122,8 +154,7 @@
           (else
            (set! confirming? #f)
            (guard (e (else (set! restart-message (string-append "Restart cancelled. " (str e)))))
-             (if (and ((prepare-restart state))
-                      (request-stop! (app dev) (lambda () (.touch (Path (restart-file))))))
+             (if (restart-application! dev (restart-file))
                  (set! restart-message "Restarting…")
                  (set! restart-message "Restart cancelled."))))))
   (define hidden? #f)

@@ -1,11 +1,12 @@
 ;;> Watch selected live libraries and assets on an application's scene thread.
 (define-library (bamboo development)
   (export enable-ui-reload! make-development-session close-development-session! development-repl
+          application-development development-restart-files
           watch-library! watch-library-tree! development-libraries
           watch-shader! watch-files! on-reload! reload-changed! development-error
           development-indicator development-status development-files development-restarts
           development-duration before-restart! watch-restart! watch-restart-source! watch-restart-library!)
-  (import (only (bamboo private live) claim-development! live-views component-refreshes)
+  (import (only (bamboo private live) claim-development! live-views component-refreshes automatic-application)
           (bamboo private revisions) (scheme base) (scheme case-lambda) (scheme write) (ocotillo python)
           (only (scheme process-context) get-environment-variable command-line)
           (only (scheme file) file-exists?)
@@ -15,12 +16,14 @@
                 border font-size font-weight color align justify padding gap space clip)
           (only (scheme cxr) caddr cadddr) (only (srfi 152) string-split)
           (only time monotonic) (only os.path relpath)
-          (only (srfi 1) any every filter filter-map delete-duplicates append-map take drop)
+          (only (srfi 1) any every find filter filter-map delete-duplicates append-map take drop)
           (only operator contains setitem delitem) (only gc collect)
           (only pathlib Path) (only os stat) (only threading get-ident) (only builtins tuple)
+          (only importlib.metadata distributions) (only json loads)
+          (only urllib.parse urlsplit) (only urllib.request url2pathname)
           (only ocotillo.lang.read read-source) (only ocotillo.lang.derived cond-expand-body)
           (only ocotillo.lang.expand import-spec)
-          (only (bamboo application) application-scene on-frame-sync! request-stop!)
+          (only (bamboo application) application-scene on-frame-sync! request-stop! application-has-stop-checks?)
           (only (bamboo scene) on-dispose!)
           (only (bamboo shader-source) with-shader-source-observer)
           (bamboo repl))
@@ -51,8 +54,12 @@
       (unless (app dev) (error "closed development session"))
       (when (busy? dev) (error "recursive development reload")))
     (define startup-cleanup? #t)
+    (define sessions '())
+    ;;> Return the application's current development session or #f.
+    (define (application-development application)
+      (and application (find (lambda (dev) (eq? application (app dev))) sessions)))
     ;;> Under bamboo dev, watch named libraries for one view or omit names
-    ;;> to discover local libraries and refresh all mounted views.
+    ;;> to discover local and editable libraries and refresh all mounted views.
     ;;> Return the scene-owned session or #f.
     (define (enable-ui-reload! application view namespace . libraries)
       (and (equal? (get-environment-variable "BAMBOO_DEV") "1")
@@ -67,7 +74,8 @@
              (when view
                (when (pair? libraries)
                  (on-reload! dev (lambda (paths names) (invalidate-ui! view))))
-               (mount-indicator! dev view)
+               (mount-indicator! dev view))
+             (when (and view (pair? libraries))
                (let ((entry (car (command-line))))
                  (when (and (file-exists? entry) (.endswith (str entry) ".scm"))
                    (watch-restart-source! dev entry "Startup code runs once per application."))))
@@ -97,6 +105,7 @@
                           '() #f #f (dict) '() '() 0.0 '() '() '() '() #f (make-monitor) library-imports #f)))
         (claim-development! application (lambda () (connect-repl! dev)))
         (on-dispose! (application-scene application) (lambda () (close-development-session! dev)))
+        (set! sessions (cons dev sessions))
         dev))
     (define (stop-poll! dev)
       (when (cancel dev) ((cancel dev)) (set-cancel! dev #f))
@@ -107,6 +116,7 @@
       (set-elapsed! dev 0.0))
     (define (close-development-session! dev)
       (check-owner! dev)
+      (set! sessions (filter (lambda (other) (not (eq? dev other))) sessions))
       (close-indicator! dev)
       (stop-poll! dev)
       (when (revision-owner dev) ((revision-owner dev)))
@@ -333,7 +343,8 @@
                 (notify-batch! dev files plan)
                 (set-files! (monitor-of dev) (tuple->list (tuple (.keys files))))
                 (set-duration! (monitor-of dev) (exact (round (* 1000 (- (monotonic) start))))))
-              (refresh-indicator! dev))
+              (refresh-indicator! dev)
+              (maybe-restart! dev dirty))
             plan))
         (lambda () (set-busy! dev #f)))))
   (include "development-sources.scm" "development-indicator.scm"))

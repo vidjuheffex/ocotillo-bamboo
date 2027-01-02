@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Route the automatic development badge through the workspace's attached
+  controls so passive cursor layers no longer hide builder errors or let
+  badge clicks reach the application.
+
+- Discover imported Scheme libraries in editable checkouts under `bamboo dev`.
+  Inspect the session with `application-development` and its startup sources
+  with `development-restart-files`. When ordinary stop checks are registered,
+  automatically request a restart after a readable startup edit. Set
+  `BAMBOO_DEV_RESTART=0` to keep manual confirmation.
+
 - Rebuild shared resources when named preparation or creation procedures
   change under `bamboo dev`. Add `bind-derived!` for reactive values such
   as display transforms that also follow saved producer edits.

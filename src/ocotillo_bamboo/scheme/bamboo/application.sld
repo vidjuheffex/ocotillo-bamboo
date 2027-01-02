@@ -3,7 +3,7 @@
           open-application! close-application! application-host application-scene
           application-output application-camera application-lens application-display-scale
           on-update! on-frame! on-frame-sync! set-paused! advance! request-stop! step! run!
-          before-stop! reset-elapsed-time!)
+          before-stop! application-has-stop-checks? reset-elapsed-time!)
   (import (scheme base) (only (bamboo private live) schedule-development!) (scheme inexact) (srfi 211 syntax-case)
           (only (scheme process-context) get-environment-variable) (only (srfi 1) filter every)
           (only (scheme write) display)
@@ -93,6 +93,8 @@
       (require-open app)
       (unless (boolean? value) (error "expected a pause flag"))
       (set-paused-state! app value))
+    ;;> Return whether any ordinary quit checks are currently registered.
+    (define (application-has-stop-checks? app) (pair? (stop-checks app)))
     ;;> Run a synchronous check before a requested stop. Return #f or raise
     ;;> to keep running. The result of registration cancels the check.
     (define (before-stop! app check)

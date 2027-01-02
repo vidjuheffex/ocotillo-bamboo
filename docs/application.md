@@ -54,7 +54,7 @@ before the host destroys the window. Borrowed hosts retain their own policy.
 
 After opening the application, use `before-stop!` to register a synchronous
 check for ordinary stop requests, native quit requests routed through Bamboo
-and confirmed development restarts. The application can save a draft while
+and development restarts. The application can save a draft while
 the scene and its resources are still open.
 
 ```scheme
@@ -68,6 +68,11 @@ Checks run in registration order on the scene thread. Return `#f` or raise
 to cancel the request and keep the application running. An exception is
 reported on the error port. A later attempt runs the checks again, so make
 checkpoint writes safe to repeat. Call `(cancel-check)` to unregister.
+
+`(application-has-stop-checks? app)` reports whether any checks remain.
+Under `bamboo dev`, a registered check lets Bamboo request a
+[restart on a startup edit](repl.md#automatic-refresh). Set
+`BAMBOO_DEV_RESTART=0` to keep manual confirmation.
 
 `(request-stop! app)` returns `#t` on acceptance and `#f` on veto.
 An optional zero-argument final action runs after approval and before

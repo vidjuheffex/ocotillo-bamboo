@@ -2,25 +2,41 @@
 ;; application libraries independent of the development library at import.
 (define-library (bamboo private live)
   (export schedule-development! claim-development! track-view! forget-view! live-views
-          set-view-refresh! component-refreshes track-refresh!)
+          set-view-refresh! component-refreshes track-refresh! automatic-application track-input-view!)
   (import (scheme base) (only (scheme eval) environment) (scheme process-context)
           (only operator getitem) (only ocotillo.names munge)
           (only (srfi 1) filter filter-map find) (bamboo scene) (ocotillo python)
           (only importlib import-module) (only builtins vars))
   (begin
     (define pending '())
+    (define automatic-application (make-parameter #f))
     (define-record-type <mount>
-      (mount owner view refresh) mount?
+      (mount owner view refresh inputs) mount?
+      (inputs inputs set-inputs!)
       (owner owner) (view mounted-view) (refresh refresh set-refresh!))
     (define views '())
     (define (live-views app)
       (filter-map (lambda (entry) (and (eq? app (owner entry)) (mounted-view entry))) views))
     (define (track-view! app view)
-      (set! views (cons (mount app view #f) views)))
+      (set! views (cons (mount app view #f 0) views)))
+    ;; Only control channels forward pointer events to the badge. A later
+    ;; cursor, menu or feedback layer may paint above the input surface.
+    (define (track-input-view! app view)
+      (let ((entry (find (lambda (item) (and (eq? app (owner item))
+                                             (eq? view (mounted-view item)))) views)))
+        (and entry
+             (begin
+               (set-inputs! entry (+ 1 (inputs entry)))
+               (lambda () (set-inputs! entry (- (inputs entry) 1)))))))
+    (define (indicator-view app)
+      (let ((active (find (lambda (item) (and (eq? app (owner item))
+                                              (positive? (inputs item)))) views)))
+        (if active (mounted-view active)
+            (let ((mounted (live-views app))) (and (pair? mounted) (car mounted))))))
     ;; Nonvisual subscriptions participate in the same committed batch.
     ;; A detached subscription may still be in the batch snapshot.
     (define (track-refresh! app run!)
-      (let ((entry (mount app #f (lambda () (when run! (run!))))))
+      (let ((entry (mount app #f (lambda () (when run! (run!))) 0)))
         (set! views (cons entry views))
         (lambda ()
           (set! run! #f)
@@ -44,9 +60,9 @@
     ;; startup path with continuation support even in normal runs.
     (define (start! app)
       (let* ((env (environment '(only (bamboo development) enable-ui-reload!)))
-             (start (getitem (attribute-ref env 'bindings) (munge "enable-ui-reload!")))
-             (mounted (live-views app)))
-        (start app (and (pair? mounted) (car mounted)) (vars (import-module "__main__")))))
+             (start (getitem (attribute-ref env 'bindings) (munge "enable-ui-reload!"))))
+        (parameterize ((automatic-application app))
+          (start app (indicator-view app) (vars (import-module "__main__"))))))
     (define (schedule-development! app scene subscribe)
       (when (and (equal? (get-environment-variable "BAMBOO_DEV") "1")
                  (get-environment-variable "BAMBOO_RESTART_FILE"))

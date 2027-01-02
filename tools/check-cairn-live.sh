@@ -9,19 +9,17 @@ trap 'rm -rf "$temp"' EXIT
 cp -R "$cairn/src" "$cairn/tests" "$cairn/sample" "$temp/"
 cd "$temp"
 mkdir dist
-grep -q '^    (start-development!)$' src/app/window.scm
-cat >binding <<'SCM'
-  (bind-derived! app (display-transform exposure gamma channel)
-    (lambda (next)
-      (frame-texture shot frame check? next)
-      (set! transform next)))
-SCM
-sed '/^    (start-development!)$/d
-/^  (start-documents!)$/r binding
-' src/app/window.scm >window.scm
+grep -q 'bind-derived!' src/app/session.scm
+sed '/^(define development #f)$/,/^(install-host!/ {
+  /^(install-host!/!d
+}
+/^    (start-development!)$/d' src/app/window.scm >window.scm
 mv window.scm src/app/window.scm
-sed 's/^     (refresh-image!))$/     #t)/' src/app/presentation.scm >presentation.scm
-mv presentation.scm src/app/presentation.scm
+sed 's/ (bamboo development)//' src/host.scm >host.scm
+mv host.scm src/host.scm
+# Only the test harness inspects the automatically created session.
+sed '1s/(scheme base)/(scheme base) (bamboo development)/' src/check.scm >check.scm
+mv check.scm src/check.scm
 cp src/media/display.scm media-original.scm
 sed 's/(if table (LUT rgb table) rgb)/(LUT rgb (array (make-vector 256 0) uint8))/' \
   media-original.scm >media-change.scm
@@ -34,6 +32,11 @@ sed 's/(background panel)/(background "#ff0000")/' src/ui/project-menu.scm >menu
 sed "s/'next /'forward /" src/ui/timeline.scm >ui-change.scm
 cat >probe <<'SCM'
   (let ((original shot) (edits history) (before points) (native (application-host app)) (width left-width))
+    (let ((dev (application-development app)))
+      (unless (and dev (member '(bamboo resize) (development-libraries dev))
+                   (find (lambda (path) (.endswith (str path) "/bamboo/widgets.sld"))
+                         (development-restart-files dev)))
+        (error "Automatic framework discovery failed")))
     (when (= width 233) (error "bad baseline"))
     (call-method (Path "changed.scm") 'replace "src/app/flow.scm")
     (do ((i 0 (+ i 1))) ((= i 8)) (advance! app .3))

@@ -17,7 +17,7 @@
   (import (scheme base) (ocotillo python) (only builtins hasattr)
           (only sys platform) (only importlib import-module) (srfi 177)
           (bamboo application) (bamboo scene) (bamboo private behavior) (bamboo ui) (bamboo actions)
-          (bamboo overlays) (bamboo keyboard))
+          (bamboo overlays) (bamboo keyboard) (only (bamboo private live) track-input-view!))
   (begin
     ;; Resolve clipboard tools only on explicit copy/paste. No shell sees
     ;; the contents. Hosts can override both procedures on a group.
@@ -166,5 +166,7 @@
                       (lambda (phase value) (when (eq? phase 'press) (deliver! direction (point)))))))
                   '(wheel-up wheel-down))
         (subscribe! (on-frame! app motion! "Control pointer"))
+        (let ((release (track-input-view! app view)))
+          (when release (subscribe! release)))
         (on-dispose! (application-scene app) (lambda () (detach-controls! channel)))
         channel))))

@@ -36,7 +36,8 @@
 ;; One root owns its import policy. Two roots may reach the same module
 ;; through different paths. Read it once, but apply both policies.
 (define-record-type <root>
-  (root key follow after) root?
+  (root key follow after automatic) root?
+  (automatic automatic?)
   (key root-key) (follow follow) (after after))
 (define (library-table items)
   (let ((table (dict)))
@@ -98,11 +99,13 @@
 
 (define (register-library! dev key follow? after!)
   (check-open! dev)
-  (when (any (lambda (entry) (equal? key (root-key entry))) (roots dev))
+  ;; Explicit registrations can add hooks to an automatically reached
+  ;; dependency. Removing the hook leaves the automatic watch intact.
+  (when (any (lambda (entry) (and (not (automatic? entry)) (equal? key (root-key entry)))) (roots dev))
     (error "library already watched" key))
   (unless (repl-library-loaded? (development-repl dev) key)
     (error "expected a loaded library with Scheme source" key))
-  (let ((registration (root key follow? after!)))
+  (let ((registration (root key follow? after! #f)))
     (define (change! next)
       (let ((libraries (library-graph dev next '() (lambda (item) #f))))
         (install-graph! dev next libraries)
@@ -217,16 +220,31 @@
       (boundary!))
     imports))
 
+;; PEP 610 records the checkout even when the import provider lives in
+;; site-packages. Only local editable directories are source roots.
+(define (editable-roots)
+  (define (checkout dist)
+    (guard (e (else #f))
+      (let ((text (call-method dist 'read-text "direct_url.json")))
+        (and (not (none? text))
+             (let* ((data (loads text)) (info (.get data "dir_info" (dict)))
+                    (url (urlsplit (.get data "url" ""))))
+               (and (eq? (.get info "editable" #f) #t)
+                    (equal? url.scheme "file") (equal? url.netloc "")
+                    (let ((dir (Path (url2pathname url.path))))
+                      (and (call-method dir 'is-absolute) (.resolve dir)))))))))
+  (filter-map checkout (tuple->list (tuple (distributions)))))
+
 (define (discover-application! dev entry)
   (define console (development-repl dev))
   (define source (.resolve (Path entry)))
-  (define directory (attribute-ref source 'parent))
+  (define directories (cons (attribute-ref source 'parent) (editable-roots)))
   (define seen '())
   (define selected '())
   (define (local? path)
-    (and (call-method path 'is-relative-to directory)
+    (and (.endswith (str path) ".sld")
          (not (contains (attribute-ref path 'parts) "site-packages"))
-         (.endswith (str path) ".sld")))
+         (any (lambda (dir) (call-method path 'is-relative-to dir)) directories)))
   (define (follow? key)
     (if (member key seen) (member key selected)
         (guard (e (else #f))
@@ -242,16 +260,18 @@
               (define imports
                 (inspect-application-source (str path) observe! (lambda () (set! safe? #f))))
               (if safe? (set! selected (cons key selected))
-                  (watch-restart! dev paths "Library owns state or runs startup forms."))
+                  (watch-startup! dev (str path) paths "Library owns state or runs startup forms."))
               (for-each visit imports)))))))
-  (for-each visit (library-imports (str source) (lambda (file) #f)))
+  (let ((paths '()))
+    (for-each visit (library-imports (str source) (lambda (file) (set! paths (cons file paths)))))
+    (watch-startup! dev (str source) paths "Startup code runs once per application."))
   ;; Recheck the candidate before the transaction. A newly added initializer
   ;; must not run just because the previous version contained only procedures.
   (set-read-library! dev
     (lambda (path observe!)
       (inspect-application-source path observe!
         (lambda () (error "New state or startup forms require a restart" path)))))
-  (let ((registrations (map (lambda (key) (root key follow? #f)) selected)))
+  (let ((registrations (map (lambda (key) (root key follow? #f #t)) selected)))
     (install-graph! dev registrations
       (library-graph dev registrations '() (lambda (item) #f)))
     (rebuild-checks! dev)
