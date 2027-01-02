@@ -1,10 +1,10 @@
 ;;> A scene-owned stack of named screens with a single input connection.
 (define-library (bamboo navigation)
-  (export screen pause-world retain-screen on-screen-close make-navigator mount-navigator!
+  (export retain screen pause-world on-screen-close make-navigator mount-navigator!
           current-screen navigator-controls navigator-view navigator-overlays screen-view
           screen-controls prepare-screen!
           push-screen! pop-screen! replace-screen! reset-screens! set-navigator-motion!)
-  (import (scheme base) (only (srfi 1) every delete-duplicates)
+  (import (bamboo private retention) (scheme base) (only (srfi 1) every delete-duplicates)
           (bamboo scene) (bamboo application)
           (bamboo interaction) (bamboo overlays) (bamboo ui))
   (begin
@@ -12,7 +12,6 @@
       (spec name create build pause keep cleanup) screen?
       (name name) (create create) (build build) (pause pause?) (keep keep?) (cleanup cleanup))
     (define (pause-world flag) (cons 'pause flag))
-    (define (retain-screen flag) (cons 'keep flag))
     (define (on-screen-close proc) (cons 'cleanup proc))
     ;;> Create receives a redraw callback and returns a fresh control group.
     ;;> Build has the same logical width and height arguments as mount-ui!.
@@ -22,12 +21,12 @@
                    (every (lambda (o)
                             (and (pair? o)
                                  (case (car o)
-                                   ((pause keep) (boolean? (cdr o)))
+                                   ((pause) (boolean? (cdr o)))
                                    ((cleanup) (procedure? (cdr o)))
                                    (else #f)))) options)
                    (= (length options) (length (delete-duplicates (map car options)))))
         (error "invalid screen" id))
-      (spec id create build (option 'pause #f) (option 'keep #f) (option 'cleanup #f)))
+      (spec id create build (option 'pause #f) (retaining?) (option 'cleanup #f)))
 
     ;; One slot per declared name bounds the number of native layers even
     ;; when a game replaces screens many times. Only the top layer refreshes.

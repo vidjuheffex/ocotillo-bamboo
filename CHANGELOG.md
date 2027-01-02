@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Use `retain` with screen declarations, tab bars and keyed widget bodies.
+  Returning to an unchanged widget body reuses its built content, native
+  draws and scroll position. The `retain-screen` option was removed.
+  Wrap the screen declaration in `(retain (screen ...))` to keep it between visits.
+
 ## 0.18.1 - 2027-01-02
 
 - Moving between rows in a versioned data view can now repaint just the

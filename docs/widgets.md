@@ -77,6 +77,49 @@ body on the following update. Keep reads of the selection inside the group
 when only the group needs to change. Reading the same reactive value in the
 workspace builder still subscribes that builder to changes.
 
+### Retaining widget content
+
+Use `retain` inside a `mount-widgets!` builder when switching among a
+bounded set of expensive views. Wrap a tab bar to use its existing choices.
+
+```scheme
+(define-reactive selected 'shots)
+
+(retain
+  (tab-bar (@ (key 'tools) (value (bind-value selected)))
+    (tab (@ (key 'shots) (label "Shots") (render shot-browser)))
+    (tab (@ (key 'tracks) (label "Tracks") (render track-browser)))))
+```
+
+With a separate selector, bind its current value to a local name.
+Here `page` is a snapshot of `selected`. Switching pages only invalidates
+the selector. Reading `selected` again inside the body would also invalidate
+the body. Reading it in the enclosing builder would rebuild the workspace.
+
+```scheme
+(retain (@ (key page selected))
+  (case page
+    ((shots) (shot-browser))
+    ((tracks) (track-browser))))
+```
+
+When the body needs no local name, use `(retain (@ (key expression)) body)`.
+Each occurrence owns its own set of keys. Use stable values that compare
+with `equal?`. A new key builds on first use. Returning to an unchanged
+key reuses its flow, compatible layout, native draws and scroll position.
+Only visible controls participate in input. The mount still reconciles
+controls and checks layout on a switch. Keep edits in application bindings
+if they must survive a focus change.
+
+Changing a reactive builder dependency while hidden defers reconstruction
+until the next visit. A full workspace rebuild, including resize or live
+reload, starts a fresh set of retained bodies. Closing the mount releases
+them. Avoid unbounded keys such as frame numbers because each visited
+key can hold resources until the next rebuild. For whole screens see
+[navigation](navigation.md).
+
+### Progress
+
 Use ordinary children for progress. Here `saving?` is reactive, `save!`
 starts the operation and `spinner` returns a noninteractive layout node.
 

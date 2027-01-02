@@ -6,6 +6,7 @@
           ui-stats ui-changes ui-node ui-text-mode ui-text-method ui-text-metrics ui-motion? set-ui-motion!)
   (import (rename (only operator call) (call call-native))
           (only (bamboo private callbacks) current-label-binding current-row-refresh)
+          (bamboo private retained-flow)
           (only (bamboo private live) track-view! forget-view!) (srfi 211 syntax-case)
           (only (scheme char) string-ci=?) (only (bamboo private icons) icon-source?) (scheme base) (scheme cxr) (scheme inexact)
           (only (scheme process-context) get-environment-variable) (only (scheme write) display)
@@ -19,7 +20,8 @@
     (define-record-type <ui>
       (view layer cancel root dirty tree scale debug outlines nodes motions counts changes fades
             scrolls gliding grab baseline cards observers followers method metrics enabled effects exits
-            visible entrances untrack prepare preview development builders) ui?
+            visible entrances untrack prepare preview development builders hidden) ui?
+      (hidden hidden-pages set-hidden-pages!)
       (builders builders set-builders!)
       (development ui-development-handler set-ui-development-handler!)
       (preview panel-preview set-panel-preview!)
@@ -91,12 +93,14 @@
               (/ (max 0 (- width (car (metrics value size width)))) (if (eq? how 'center) 2 1)))
             0)))
     (define-record-type <entry>
-      (make-entry path parent model paint generation batch) entry?
+      (make-entry path parent model paint generation batch scope boundary) entry?
+      (boundary boundary? set-boundary!)
+      (scope entry-scope set-entry-scope!)
       (batch entry-batch set-entry-batch!)
       (path path-of) (parent parent-of) (model model-of) (paint paint-of)
       (generation generation set-generation!))
     (define (entry path parent model paint generation)
-      (make-entry path parent model paint generation #f))
+      (make-entry path parent model paint generation #f #f #f))
     ;; A group with no nested keys owns a consecutive run of drawables.
     ;; The run never includes its owning group, avoiding a reference cycle.
     (define-record-type <draw-batch>
@@ -172,6 +176,15 @@
       (define layer (layer-of ui))
       (define root (root-of ui))
       (define old (if patch (table) (nodes ui)))
+      (define scope #f)
+      (define scope-parent #f)
+      (define shown '())
+      (define hidden (hidden-pages ui))
+      (define (prior-entry id)
+        (let ((item (lookup old id)))
+          (if (and item (eq? scope (entry-scope item))) item
+              (and scope (let ((saved (assq scope hidden)))
+                           (and saved (lookup (cdr saved) id)))))))
       (define next (table))
       ;; Mark reused entries during lookup. Retirement can then skip a second
       ;; structural hash of every address. A failed pass leaves only stale
@@ -198,7 +211,7 @@
       (define cues '())
       (define arrivals '())
       (define next-cards '())
-      (define buffers (card-buffers (if patch '() (cards ui)) tree))
+      (define buffers (card-buffers (if patch '() (cards ui)) tree old))
       (define take-slot! (make-slot-picker (cdr buffers)))
       ;; #f selects ordinary address lookup. Inside an eligible card even
       ;; the empty list means its remaining draws belong to the new buffer.
@@ -276,6 +289,9 @@
              (configure path #f)
              (stage! (lambda () (call-method path 'reparent-to parent)))))
           (let ((item (entry path parent model paint #f)))
+            (when scope
+              (set-entry-scope! item scope)
+              (set-boundary! item (eq? parent scope-parent)))
             (if available
                 (set! collected (cons (cons id item) collected))
                 (begin
@@ -387,14 +403,14 @@
               (unless (and before (equal? scissor (cadr before)))
                 (if scissor (apply call-method path 'set-scissor scissor)
                     (call-method path 'clear-scissor))))
-            (if available (and (pair? available) (cdar available)) (lookup old id)))))
+            (if available (and (pair? available) (cdar available)) (prior-entry id)))))
       ;; One translation moves a whole content pane or thumb. Reset to
       ;; freshly arranged coordinates only when paint commits.
       (define (scroll-parent kind id parent)
         (let* ((address (list kind id))
                (path (retain! address parent 'group #f
                       (lambda () (path-type "Scroll layer")) (lambda (path before) #f)
-                      (lookup old address))))
+                      (prior-entry address))))
           (stage! (lambda () (remember! path) (call-method path 'clear-transform)))
           path))
       (define (paint-card p bounds parent address animated? alpha)
@@ -404,9 +420,11 @@
                                    (inexact (- (cadr base) (cadr rect))))))
         (let* ((obj (placement-object p)) (k (property obj 'key))
                (ordinal (or (lookup seen k) 0)) (id (list 'key k ordinal))
-               (prior (lookup old id)) (group (group! id parent p #f prior)) (rect (placement-rect p))
-               (cached (hash-table-ref/default (car buffers) obj #f))
-               (slot (or slot-override cached (take-slot! index)))
+               (prior (prior-entry id)) (group (group! id parent p #f prior)) (rect (placement-rect p))
+               (saved (and scope prior (card-buffer? (entry-batch prior)) (entry-batch prior)))
+               (cached (or (and saved (eq? obj (card-object saved)) saved)
+                           (hash-table-ref/default (car buffers) obj #f)))
+               (slot (or slot-override cached saved (take-slot! index)))
                (start index))
           (hash-table-set! seen k (+ ordinal 1))
           (cond
@@ -456,6 +474,18 @@
              (set! next-cards
                (cons (card-buffer obj group rect rect bounds alpha start (reverse collected)) next-cards))))))
       (define (paint-one p bounds parent address animated? opacity-in)
+        (let ((s (property (placement-object p) 'retained-scope)))
+          (if s
+              (let ((outer scope) (container scope-parent))
+                (set! capturing #f)
+                (set! scope s)
+                (set! scope-parent parent)
+                (set! shown (cons (cons s p) shown))
+                (paint-content p bounds parent address animated? opacity-in)
+                (set! scope outer)
+                (set! scope-parent container))
+              (paint-content p bounds parent address animated? opacity-in))))
+      (define (paint-content p bounds parent address animated? opacity-in)
         (if (property (placement-object p) 'card-version)
             (let ((start index))
               (paint-card p bounds parent address animated? opacity-in)
@@ -541,7 +571,7 @@
                (scissor (and clip (list (/ (car clip) w) (/ (caddr clip) w)
                                         (- 1. (/ (cadddr clip) h)) (- 1. (/ (cadr clip) h)))))
                (timing (and k (not animated?) (if clip 0 (property obj 'transition-layout 0))))
-               (prior (and k (lookup old id)))
+               (prior (and k (prior-entry id)))
                (group (if k (group! id parent p timing prior) parent))
                (moving-parent? (or animated? shared
                                    (and timing (or (> (motion-duration timing) 0)
@@ -606,7 +636,7 @@
              (let ((batch (and prior (entry-batch prior))))
                (cond
                  ((or moving-parent? (property obj 'scroll-limit)) (contents!))
-                 ((and batch (not resized?) (eq? p (batch-placement batch))
+                 ((and (draw-batch? batch) (not resized?) (eq? p (batch-placement batch))
                        (= index (batch-order batch)) (= alpha (batch-alpha batch))
                        (eq? (ui-motion? ui) (batch-motion batch))
                        (equal? clip (batch-clip batch)))
@@ -627,6 +657,7 @@
             (for-each
               (lambda (change)
                 (let ((slot (car change)) (p (cdr change)))
+                  (set! scope (entry-scope (lookup (nodes ui) (card-address slot))))
                   (set! index (card-order slot))
                   (set! slot-override slot)
                   (when (equal? (property (card-object slot) 'key) (property (placement-object p) 'key))
@@ -644,14 +675,38 @@
         (for-each (lambda (edit!) (edit!)) (reverse edits))
         (when (and (not patch) (or (pair? cues) (pair? (effects ui)) (pair? (exits ui))))
           (commit-effects! ui next cues w resized?)))
+      ;; Only active nodes belong to the hit-test and paint indexes. Keep
+      ;; detached entries per page so identical keys on two pages are safe.
+      (unless patch
+        (for-each (lambda (pair) (remember-placement! (car pair) (cdr pair))) shown)
+        (set! hidden
+          (filter
+            (lambda (saved)
+              (or (and (scope-live? (car saved)) (not (assq (car saved) shown)))
+                  (begin
+                    (for-each
+                      (lambda (pair)
+                        (let* ((item (cdr pair)) (path (path-of item)))
+                          (cond ((not (eq? token (generation item))) (remove-node! path))
+                                ((and (boundary? item) (call-method (call-method path 'get-parent) 'is-empty))
+                                 (call-method path 'reparent-to (parent-of item))))))
+                      (hash-table->alist (cdr saved)))
+                    #f))) hidden)))
       (for-each
         (lambda (pair)
-          (let ((item (cdr pair)))
+          (let* ((item (cdr pair)) (s (entry-scope item)))
             (unless (eq? token (generation item))
-              (remove-node! (path-of item))
-              (record! 'removed (car pair))
-              (set! removed (+ removed 1)))))
+              (if (and (not patch) s (scope-live? s) (not (assq s shown)))
+                  (begin
+                    (unless (assq s hidden) (set! hidden (cons (cons s (table)) hidden)))
+                    (when (boundary? item) (call-method (path-of item) 'detach-node))
+                    (hash-table-set! (cdr (assq s hidden)) (car pair) item))
+                  (begin
+                    (remove-node! (path-of item))
+                    (record! 'removed (car pair))
+                    (set! removed (+ removed 1)))))))
         (hash-table->alist old))
+      (set-hidden-pages! ui hidden)
       (let drain ()
         (let ((slot (take-slot! index)))
           (when slot (set! discarded (append (draws slot) discarded)) (drain))))
@@ -810,6 +865,10 @@
         (set-grab! ui #f)
         (set-gliding! ui #f)
         (set-cards! ui '())
+        (for-each (lambda (saved)
+                    (for-each (lambda (pair) (remove-node! (path-of (cdr pair))))
+                              (hash-table->alist (cdr saved)))) (hidden-pages ui))
+        (set-hidden-pages! ui '())
         (set-counts! ui '())
         (for-each (lambda (item) (remove-node! (path-of (cdr item)))) (hash-table->alist (nodes ui)))
         (hash-table-clear! (nodes ui))
@@ -867,7 +926,7 @@
              (type (core 'TextNode)) (layer (make-screen-layer app order))
              (root (attach-node! (screen-anchor layer 'top-left) "Layout"))
              (ui (view layer #f root #t #f 1. #f #f (table) '() '() '() '() (table) #f #f #f '() '() '()
-                       (pool-method pool) #f #t '() '() #t '() #f #f #f #f '()))
+                       (pool-method pool) #f #t '() '() #t '() #f #f #f #f '() '()))
              (art (pool-art pool)) (make-surface (pool-surface pool))
              (stop-build #f) (stop-layout #f) (flow #f) (layout-dirty? #f)
              (probe (type "Measure")) (cache (pool-runs pool)) (fixed (pool-labels pool))
@@ -1123,6 +1182,12 @@
                       (retire-labels! tree)
                       (set-tree! ui tree)
                       (set-baseline! ui tree)
+                      (for-each
+                        (lambda (pair)
+                          (let ((s (scroll-scope (cdr pair))))
+                            (when (and s (scope-live? s))
+                              (remember-offset! s (car pair) (position (cdr pair))))))
+                        (hash-table->alist (scrolls ui)))
                       (hash-table-clear! (scrolls ui))
                       (set-scrolls! ui next)
                       (set-gliding! ui moving?)

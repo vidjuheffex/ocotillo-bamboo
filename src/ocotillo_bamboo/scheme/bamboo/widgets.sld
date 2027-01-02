@@ -1,6 +1,6 @@
 ;;> Compose keyed widgets directly inside ordinary layout containers.
 (define-library (bamboo widgets)
-  (export copy-text! @ widget-minimum-size with-theme with-widget-style
+  (export retain copy-text! @ widget-minimum-size with-theme with-widget-style
           (rename component-custom-widget custom-widget) widget-navigation widget-wrap-focus widget-state? widget-label widget-id widget-value widget-focus focus-widget! widget-hover
           month-days
           (rename component-date-picker date-picker)
@@ -42,7 +42,7 @@
           button toggle checkbox slider radio-group dropdown scroll-list progress-bar
           text-field text-area bind-value value-binding
           widget-bindings widget-contexts widget-view (rename live-widgets! mount-widgets!))
-  (import (only sys platform) (bamboo icons) (bamboo private icons) (scheme base) (scheme char) (scheme cxr)
+  (import (bamboo private retention) (bamboo private retained-flow) (only sys platform) (bamboo icons) (bamboo private icons) (scheme base) (scheme char) (scheme cxr)
           (srfi 211 syntax-case) (bamboo private callbacks)
           (only (bamboo actions) on-action!)
           (only (srfi 152) string-contains) (bamboo layout) (bamboo ui)
@@ -51,7 +51,7 @@
           (only (scheme hash-table) make-hash-table hash-table-set! hash-table-ref/default)
           (only (reactive) watch)
           (only (bamboo private behavior) indexed-list hover-change stage-activations! staged-activations commit-activation!)
-          (only (srfi 1) append-map list-index filter delete-duplicates every iota take drop)
+          (only (srfi 1) append-map list-index filter find delete-duplicates every iota take drop)
           (only (bamboo interaction) copy-text! minimum maximum step scrub precision integer-mode suffix select-all-on-focus parse-number format-number rounding on-delta
                 placeholder max-length validate-text bind-value value-binding)
           (only (bamboo interaction) control-command-filter control-pointer-filter pointer-bindings pointer-context attach-controls! detach-controls!) (bamboo theme))
@@ -149,6 +149,9 @@
     (define widget-bindings (append c:control-bindings grid-keys pointer-bindings))
     (define widget-contexts (list (append c:control-context (map car grid-keys)) pointer-context))
 
+    (define-record-type <page>
+      (page owner key scope parent) page? (scope page-scope) (parent page-parent)
+      (owner owner-of) (key page-key) (body page-body set-page-body!))
     (define (mount-widgets! app inputs build back . reader)
       (define view #f)
       (define reconciling? #f)
@@ -156,6 +159,14 @@
       (define template #f)
       (define tree #f)
       (define panels '())
+      (define pages '())
+      (define (expire-page! p)
+        (expire-scope! (page-scope p))
+        (set! pages (filter (lambda (other) (not (eq? p other))) pages))
+        (for-each (lambda (child) (when (eq? (page-parent child) p) (expire-page! child))) pages))
+      (define (forget-pages!)
+        (for-each (lambda (p) (expire-scope! (page-scope p))) pages)
+        (set! pages '()))
       (define faces (make-hash-table eq?))
       (define watches '())
       (define (retire! keep?)
@@ -196,9 +207,32 @@
           mark!
           (c:navigation (widget-navigation))
           (if (eq? (widget-wrap-focus) 'none) '() (list (c:wrap-focus (widget-wrap-focus))))))
+      ;; Track selection separately from the dependencies of each body.
+      ;; A hidden page can become stale without scheduling a layout.
+      (define (read-panel entry parent)
+        (define (refresh!)
+          (set! switches (cons (panel-id entry) switches))
+          (refresh-ui-flow! view update!))
+        (define (build key)
+          (parameterize ((retained-body keyed-body)) ((panel-read entry) key)))
+        (if (panel-select entry)
+            (let* ((key (tracked entry (panel-select entry) refresh!))
+                   (prior (find (lambda (p) (and (eq? entry (owner-of p))
+                                                 (equal? key (page-key p)))) pages)))
+              (if prior prior
+                  (let ((p (page entry key (make-scope) parent)))
+                    (set-page-body! p
+                      (tracked p (lambda () (parameterize ((current-label-binding #f)) (build key)))
+                        (lambda ()
+                          (expire-page! p)
+                          (let ((active (assq entry panels)))
+                            (when (and active (eq? (cdr active) p)) (refresh!))))))
+                    (set! pages (cons p pages))
+                    p)))
+            (tracked entry (lambda () (build #f)) refresh!)))
       ;; Expand only the selected tab body. Retain other groups, including
       ;; their controls and captures, across a selection in this group.
-      (define (expand node prior replace)
+      (define (expand node prior replace parent)
         (map-flow-slots node
           (lambda (entry)
             (if (panel? entry)
@@ -207,12 +241,11 @@
                        (body
                          (if (and old (not (memq id replace)))
                              (cdr old)
-                             (tracked entry (panel-read entry)
-                               (lambda ()
-                                 (set! switches (cons id switches))
-                                 (refresh-ui-flow! view update!))))))
+                             (read-panel entry parent))))
                   (set! panels (cons (cons entry body) panels))
-                  (expand body prior replace))
+                  (if (page? body)
+                      (retained-flow (page-scope body) (expand (page-body body) prior replace body))
+                      (expand body prior replace parent)))
                 (flow-slot entry)))))
       (define (update!)
         (let ((ids switches))
@@ -220,7 +253,8 @@
           (if (pair? ids) (install! ids) (repaint!))))
       (define (present w h)
         (set! switches '())
-        (set! template (build w h))
+        (set! template (parameterize ((retained-body keyed-body)) (build w h)))
+        (forget-pages!)
         (retire! (lambda (_) #f))
         (set! panels '())
         (install! '()))
@@ -228,7 +262,7 @@
         (let ((prior panels))
           (set! panels '())
           (retire! (lambda (e) (not (and (panel? e) (memq (panel-id e) replace)))))
-          (set! tree (expand template prior replace)))
+          (set! tree (expand template prior replace #f)))
         (let ((items '()))
           ;; Walk the finished tree, since constructor evaluation order
           ;; need not match visual focus order.
@@ -253,7 +287,9 @@
                     (c:begin-text! group id)))
                 (set! prior-focus-request id)))
             (lambda () (set! reconciling? #f)))
-          (retire! (lambda (e) (if (panel? e) (assq e panels) (memq e items))))
+          (retire! (lambda (e) (cond ((panel? e) (assq e panels))
+                                     ((page? e) (memq e pages))
+                                     (else (memq e items)))))
           (let ((prior faces))
             (set! faces (make-hash-table eq?))
             (when (pair? replace)
@@ -328,6 +364,7 @@
           (on-ui-layout! view
             (lambda (event) (when (eq? event 'close)
                               (retire! (lambda (_) #f))
+                              (forget-pages!)
                               (detach-controls! channel)))))
         view))
 

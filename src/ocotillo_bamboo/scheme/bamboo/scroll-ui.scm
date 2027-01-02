@@ -2,7 +2,8 @@
 ;; pulses received before the next frame, so nested views can pass on the
 ;; exact remainder even while the visible content is still catching up.
 (define-record-type <scroll-state>
-  (scroll-state position goal smooth index) scroll-state?
+  (scroll-state position goal smooth index scope) scroll-state?
+  (scope scroll-scope)
   (position position) (goal goal set-goal!) (smooth smooth? set-smooth!)
   (index reveal-index set-reveal-index!))
 
@@ -16,11 +17,14 @@
 ;; pending scroll or a previous viewport whose replacement didn't mount.
 (define (scroll-resolver ui next dt moving!)
   (lambda (obj)
-    (let* ((id (property obj 'key)) (prior (lookup (scrolls ui) id))
+    (let* ((id (property obj 'key)) (scope (property obj 'scroll-scope))
+           (last (lookup (scrolls ui) id))
+           (prior (and last (eq? scope (scroll-scope last)) last))
            (count (property obj 'scroll-count))
            (index (and prior count (reveal-index prior) (< (reveal-index prior) count)
                        (reveal-index prior)))
-           (old (bounded obj (if prior (position prior) (property obj 'scroll-position 0))))
+           (old (bounded obj (or (and prior (position prior)) (and scope (saved-offset scope id))
+                                 (property obj 'scroll-position 0))))
            (dest (bounded obj
                    (cond (index
                            (bring-into-view old
@@ -34,7 +38,7 @@
            (pos (if active? (+ dest diff) dest)))
       (when (lookup next id) (error "duplicate viewport key" id))
       (when active? (moving!))
-      (hash-table-set! next id (scroll-state pos dest active? index))
+      (hash-table-set! next id (scroll-state pos dest active? index scope))
       pos)))
 
 (define (request-scroll! ui state dest smooth index)

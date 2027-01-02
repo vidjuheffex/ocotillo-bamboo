@@ -38,11 +38,11 @@ height, just like `mount-ui-sync!`.
     (screen 'play
       (one-button 'open "Inventory" (lambda () (push-screen! nav 'inventory)))
       (caption 'open "Inventory"))
-    (screen 'inventory
-      (one-button 'close "Back" (lambda () (pop-screen! nav)))
-      (caption 'close "Back")
-      (pause-world #t)
-      (retain-screen #t))))
+    (retain
+      (screen 'inventory
+        (one-button 'close "Back" (lambda () (pop-screen! nav)))
+        (caption 'close "Back")
+        (pause-world #t)))))
 
 (mount-navigator! app nav commands (lambda () (pop-screen! nav)) 640 480 50)
 ```
@@ -82,8 +82,11 @@ in charge. Layout and painting happen on the next frame.
 Each screen has one display layer. The navigator shares font measurements,
 decorative textures and surface geometry between them. Covered screens
 keep their layout. Popping a screen normally releases its controls,
-reactive subscriptions and drawn content. Use `(retain-screen #t)` to
-keep those between visits. This trades memory for faster returns.
+reactive subscriptions and drawn content. Wrap the screen declaration in
+`(retain (screen ...))` to keep those between visits. The screen name
+identifies the retained content. This trades memory for faster returns.
+See [retaining widget content](widgets.md#retaining-widget-content) for
+the same choice inside a layout.
 
 A hidden screen tracks invalidations and defers building until visible.
 For ordinary Scheme data, mark a changed screen with
@@ -113,7 +116,7 @@ example above. After mounting the navigator and before starting play, call
 ```
 
 Preparation runs synchronously on the scene thread. The screen must
-have `(retain-screen #t)` and be outside the stack. The active screen
+be declared with `retain` and be outside the stack. The active screen
 keeps its input, focus, overlay layer and pause policy. The player sees
 the entrance animation on first opening. The call does not draw a frame
 or advance the simulation.

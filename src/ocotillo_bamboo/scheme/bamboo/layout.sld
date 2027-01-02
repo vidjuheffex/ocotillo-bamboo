@@ -16,6 +16,7 @@
           placement-object placement-rect placement-children hit-test
           layout-keys find-placement walk-layout next-key direction-key)
   (import (srfi 211 syntax-case) (only (bamboo private callbacks) current-label-binding)
+          (bamboo private retained-flow)
           (scheme base) (scheme cxr) (scheme inexact) (bamboo motion)
           (only (scheme hash-table) make-hash-table hash-table-set! hash-table-ref/default hash-table-clear!)
           (only (srfi 115) regexp-extract)
@@ -206,9 +207,12 @@
     (define (map-flow-slots tree render)
       (define (visit obj)
         (if (eq? (flow-kind obj) 'slot)
-            (let ((replacement (render (property obj 'value))))
+            (let* ((result (render (property obj 'value)))
+                   (scope (if (retained-flow? result) (retained-scope result)
+                              (property obj 'retained-scope)))
+                   (replacement (if (retained-flow? result) (retained-content result) result)))
               (unless (flow-object? replacement) (error "expected flow for slot"))
-              replacement)
+              (if scope (with-properties replacement (list (cons 'retained-scope scope))) replacement))
             (let ((kids (flow-children obj)))
               (if (null? kids) obj
                   (let ((next (map visit kids)))
@@ -223,15 +227,19 @@
           (if (null? names) out
               (let ((p (assq (car names) props)))
                 (loop (cdr names) (if p (cons p out) out)))))))
-    (define (cascade obj inherited)
-      (let* ((extra (if (null? inherited) '()
+    (define (cascade obj inherited) (cascade-in obj inherited #f))
+    (define (cascade-in obj inherited outer)
+      (let* ((scope (or (property obj 'retained-scope) outer))
+             (obj (if (and scope (memq (flow-kind obj) '(scroll-view virtual-grid)))
+                      (with-properties obj (list (cons 'scroll-scope scope))) obj))
+             (extra (if (null? inherited) '()
                         (filter (lambda (p) (not (assq (car p) (properties obj)))) inherited)))
              (styled (if (null? extra) obj
                          (make-flow (flow-kind obj) (append (properties obj) extra) (flow-children obj))))
              (kids (flow-children obj)))
         (if (null? kids) styled
             (let* ((defaults (type-style styled))
-                   (next (map (lambda (kid) (cascade kid defaults)) kids)))
+                   (next (map (lambda (kid) (cascade-in kid defaults scope)) kids)))
               (if (every eq? kids next) styled (make-flow (flow-kind obj) (properties styled) next))))))
     ;;> Choose a single child using the width assigned by the parent.
     (define-syntax responsive
@@ -676,7 +684,9 @@
                        (else (take prior (length kids))))))))
       (define (place-root styled)
         (let place ((obj styled) (x 0) (y 0) (w (distance width)) (h height) (old previous))
-          (let ((resolved (expand obj w)))
+          (let* ((resolved (expand obj w))
+                 (scope (property resolved 'retained-scope))
+                 (old (or (and scope (scope-placement scope)) old)))
             (or (and old (equal? (placement-rect old) (list x y w h))
                      (refresh-branch (reuse resolved old)
                        (lambda (viewport prior)

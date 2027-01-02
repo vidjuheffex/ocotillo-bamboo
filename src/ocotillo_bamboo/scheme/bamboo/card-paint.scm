@@ -10,19 +10,26 @@
 
 ;; The layout shares an immutable flow object for each retained card. Match
 ;; by identity before lending any of the other buffers to incoming cards.
-(define (card-buffers previous tree)
-  (let ((live (make-hash-table eq?)) (pool '()))
+(define (card-buffers previous tree nodes)
+  (let ((live (make-hash-table eq?)) (pool '()) (visible '()))
     (unless (null? previous)
       (let visit ((p tree))
         (let ((obj (placement-object p)))
+          (let ((s (property obj 'retained-scope)))
+            (when s (set! visible (cons s visible))))
           (if (property obj 'card-version)
               (hash-table-set! live obj #f)
               (for-each visit (placement-children p)))))
       (for-each (lambda (slot)
-                  (let ((obj (card-object slot)))
-                    (if (hash-table-contains? live obj)
-                        (hash-table-set! live obj slot)
-                        (set! pool (cons slot pool)))))
+                  (let* ((obj (card-object slot))
+                         (item (lookup nodes (card-address slot)))
+                         (s (and item (entry-scope item))))
+                    ;; A hidden grid keeps its own row buffers. Lending them
+                    ;; to another grid would move the draws out of the page.
+                    (cond ((and s (scope-live? s) (not (memq s visible)))
+                           (set-entry-batch! item slot))
+                          ((hash-table-contains? live obj) (hash-table-set! live obj slot))
+                          (else (set! pool (cons slot pool))))))
                 previous))
     (cons live (list->vector pool))))
 
