@@ -1,6 +1,6 @@
 ;;> Application-local assets with explicit scene ownership.
 (define-library (bamboo resources)
-  (export make-resource-library resource acquire! bind-resource! prefetch!
+  (export make-resource-library resource make-resource-slot acquire! bind-resource! prefetch!
           reload-resource! evict-resource! resource-state resource-error
           resource-stats add-resource-diagnostics!)
   (import (scheme base) (scheme case-lambda)
@@ -30,7 +30,8 @@
       (version value bytes pins) version?
       (value value set-value!) (bytes size) (pins pins set-pins!))
     (define-record-type <entry>
-      (entry spec versions listeners age pending job failure) entry?
+      (entry spec versions listeners age pending job failure transient) entry?
+      (transient transient? set-transient!)
       (spec spec) (versions versions set-versions!) (listeners listeners set-listeners!)
       (age age set-age!) (pending pending? set-pending!) (job job set-job!)
       (failure failure set-failure!))
@@ -53,7 +54,7 @@
       (hash-table-ref/default (entries lib) (key recipe) #f))
     (define (request lib recipe)
       (let ((e (or (lookup lib recipe)
-                   (let ((new (entry recipe '() '() 0 #f #f #f)))
+                   (let ((new (entry recipe '() '() 0 #f #f #f #f)))
                      (hash-table-set! (entries lib) (key recipe) new)
                      new))))
         (set-clock! lib (+ 1 (clock lib)))
@@ -122,7 +123,7 @@
     (define (deliver! e listener next)
       (when (memq listener (listeners e))
         ;; Setters can dispose their own scene or remove another listener.
-        (listener (value next))
+        (listener 'ready (value next))
         (when (memq listener (listeners e))
           (for-each (lambda (v) (unpin! v listener)) (versions e))
           (pin! next listener))))
@@ -152,24 +153,35 @@
           (set-pending! e #f)
           (set-queue! lib (without e (queue lib)))
           (when (null? (queue lib)) (stop-polling! lib)))
-        (guard (err (else (finish!) (set-failure! e err)))
+        (guard (err (else
+                      (finish!)
+                      (set-failure! e err)
+                      (for-each
+                        (lambda (listener)
+                          (when (memq listener (listeners e))
+                            (guard (cause (else (set-failure! e cause)))
+                              (listener 'failed err))))
+                        (listeners e))))
           (unless (job e)
             (set-job! e (executor-submit! (pool lib) (prepare (spec e)) 0)))
           (when (and (job e) (future-ready? (job e)))
             (publish! lib e (touch (job e)))
             (finish!)
             (trim! lib)))))
-    (define (enqueue! lib e)
+    (define (enqueue! lib e transient)
+      ;; A prefetch or ordinary binding keeps a shared preparation alive.
+      (unless transient (set-transient! e #f))
       (unless (pending? e)
+        (set-transient! e transient)
         (set-failure! e #f)
         (set-pending! e #t)
         (set-queue! lib (append (queue lib) (list e)))
         (unless (cancel lib)
           (set-cancel! lib (on-frame-sync! (app lib) (lambda (dt) (poll! lib)) "Resources")))))
     (define (prefetch! lib recipe)
-      (let ((e (request lib recipe))) (unless (current e) (enqueue! lib e))))
+      (let ((e (request lib recipe))) (unless (current e) (enqueue! lib e #f))))
     (define (reload-resource! lib recipe)
-      (enqueue! lib (request lib recipe)))
+      (enqueue! lib (request lib recipe) #f))
 
     ;;> Return a native value. Cold loads are synchronous. Acquire the
     ;;> same version repeatedly in one scene for one cleanup registration.
@@ -195,9 +207,39 @@
     ;;> Follow successful reloads. A missing resource loads in the
     ;;> background. The returned procedure detaches the binding early.
     (define (bind-resource! owner lib recipe setter)
+      (unless (procedure? setter) (error "expected a resource setter"))
+      (subscribe! owner lib recipe
+        (lambda (state data) (when (eq? state 'ready) (setter data))) #t))
+
+    ;;> Return a selector taking a resource or #f. Notify with state and data.
+    ;; A slot owns one subscription across all selections. Retire the
+    ;; previous listener even when a cached delivery reenters select!.
+    (define (make-resource-slot owner lib notify!)
+      (check! lib)
+      (unless (procedure? notify!) (error "expected a resource observer"))
+      (let ((detach #f) (ticket #f))
+        (define (clear!)
+          (set! ticket #f)
+          (when detach (let ((stop detach)) (set! detach #f) (stop))))
+        (on-dispose! owner clear!)
+        (lambda (recipe)
+          (check! lib)
+          (when (scene-disposed? owner) (error "resource owner disposed"))
+          (clear!)
+          (if recipe
+              (let ((id (list recipe)))
+                (set! ticket id)
+                (let ((e (lookup lib recipe)))
+                  (unless (and e (current e)) (notify! 'loading #f)))
+                (when (eq? ticket id)
+                  (let ((stop (subscribe! owner lib recipe notify! #f)))
+                    (if (eq? ticket id) (set! detach stop) (stop)))))
+              (notify! 'idle #f)))))
+
+    (define (subscribe! owner lib recipe setter register?)
       (when (or (scene-disposed? owner) (not (procedure? setter)))
         (error "expected a live owner and a resource setter"))
-      (let* ((e (request lib recipe)) (listener (lambda (v) (setter v))))
+      (let* ((e (request lib recipe)) (listener (lambda (state data) (setter state data))))
         (define (detach!)
           (check-thread! lib)
           (when listener
@@ -208,12 +250,15 @@
               (set! e #f)
               (set-listeners! entry (without old (listeners entry)))
               (for-each (lambda (v) (unpin! v old)) (versions entry))
+              (when (and (app lib) (transient? entry) (not (busy? entry))
+                         (not (current entry)) (eq? entry (lookup lib recipe)))
+                (drop! lib entry))
               (sweep! lib entry)
               (trim! lib))))
         (set-listeners! e (cons listener (listeners e)))
-        (on-dispose! owner detach!)
+        (when register? (on-dispose! owner detach!))
         (guard (err (else (detach!) (raise err)))
-          (if (current e) (deliver! e listener (current e)) (enqueue! lib e)))
+          (if (current e) (deliver! e listener (current e)) (enqueue! lib e (not register?))))
         detach!))
 
     (define (resource-stats lib)

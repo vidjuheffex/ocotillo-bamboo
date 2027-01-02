@@ -10,6 +10,13 @@
   release Reactive cleanup callbacks when a revision retires. Existing
   explicit development sessions take precedence.
 
+- Add cascading menus on an independent UI layer and a navigation command
+  filter for mounted widgets. Style menu parts and interaction states per
+  mount. Support shortcut columns, headers, separators, checked and disabled
+  entries, measured truncation and retained rendering on repeat opens.
+- Add scene-owned resource slots with immediate loading feedback, failure
+  delivery and cleanup of superseded requests.
+
 - In `bamboo dev`, direct `on-action!` and `on-frame!` registrations follow
   named handlers across library reloads without replacing subscriptions.
 

@@ -663,3 +663,140 @@ During drag, use `(resize-rect original handle dx dy min-w min-h centered?)`
 with total travel since press in the same units as the rectangle. True keeps
 the center fixed. False keeps the opposite edge fixed. Preview the returned
 rectangle, discard it on cancel and commit it once on release.
+
+## Cascading menus
+
+Import `(bamboo menus)` alongside widgets, layout and application. Mount
+one menu per workspace. Give its trigger a layout key such as
+`(box (key 'project) (width 80) (height 30) (text "Project"))`.
+The trigger can be part of a large static toolbar.
+
+```scheme
+(define commands
+  (list (submenu "Recent" (list (menu-item "Last project" open-last!)))
+        (menu-item "Save" save!)))
+(define popup (mount-menu! app 208 28))
+(define project-input (menu-trigger popup 'project commands))
+(define workspace
+  (parameterize ((widget-pointer-filter project-input)
+                 (widget-command-filter (lambda (id) (menu-command! popup id))))
+    (mount-widgets! app inputs build back!)))
+```
+
+The numbers specify panel width and row height in logical units. Use the
+same minimum canvas dimensions as the workspace. Optional trailing
+arguments are minimum width, minimum height and sort order (defaults
+0, 0, 90). Long labels are shortened to fit. Keep the number of rows within the
+available height. Menus do not scroll. Resizing dismisses an open menu.
+
+Filters are captured when mounting. If you already route pointer input,
+try `(project-input event tree x y)` first and forward unconsumed events.
+For custom triggers, call `(open-menu! popup commands rect)` after the
+first layout with a logical (x y width height) list and route
+`(menu-pointer! popup event x y)` before your other handlers. Hover opens
+children beside their parent, flipping left near the right edge. Press
+and release on a leaf to invoke its zero-argument action. An outside
+click dismisses the menu and consumes the release.
+
+Up and Down select rows, Right opens a branch, Left returns one level,
+Enter activates and Back dismisses. The command filter handles navigation
+commands. Route any independent application shortcuts separately.
+`menu-depth` returns zero when closed. Use `dismiss-menu!` to hide the
+menu and `close-menu!` when removing the workspace. The application
+also closes it on shutdown.
+
+The menu owns its UI layers. Keep its selection out of the workspace
+builder so hovering only invalidates the popup. Run
+`uv run --locked --group native ocotillo tests/test_cascades.scm`
+to check rendered placement, input and builder counts on a 216-bar
+workspace. Timing includes three offscreen steps and excludes readback.
+
+### Styling a menu
+
+Import `(bamboo theme)`. A mount captures `widget-theme`. To change
+only the selected text, use a single rule. Other parts keep their defaults.
+
+```scheme
+(define popup
+  (parameterize ((widget-theme
+                   (theme (widget-theme)
+                     (widget-defaults 'menu
+                       (part 'label (when-state 'selected (color "#ffd280")))))))
+    (mount-menu! app 208 28 0 0 90)))
+```
+
+Replace a theme on a live popup with `(set-menu-theme! popup new-theme)`.
+This recomputes geometry for open levels without invalidating the workspace.
+A menu-item or submenu can take an optional association list. Keep it
+immutable. Use strings for shortcut and secondary text. The application
+owns key bindings, translations and the action.
+
+```scheme
+(define commands
+  (list (menu-header "Documents")
+        (submenu "Open recent"
+          (list (menu-item "Very long project filename.cairn" open-last!)))
+        (submenu "Sample clips" (list (menu-item "Train" train!)))
+        (menu-separator)
+        (menu-item "Save" save! '((id . save) (shortcut . "Cmd+S")))
+        (menu-item "Save as" save-as!
+          '((id . save-as) (shortcut . "Shift+Cmd+S") (disabled . #t)))
+        (menu-item "Preview" preview!
+          '((checked . #t) (leading . "X") (secondary . "Local")))))
+```
+
+`menu-item-label` returns the plain title. `menu-item-id` returns the
+optional identifier or #f. A checked item without a leading string uses
+a check mark. Choose a font with the required glyphs or supply a part
+view. Headers, separators and disabled items cannot be activated.
+
+| Part | Rules and defaults |
+| --- | --- |
+| panel | Background, border, shadow, radius, clip, padding, min-width. Gap on the child panel separates levels. The default fill is #22272e. |
+| row | Height defaults to the mount argument. Horizontal padding defaults to 8 and gap to 6. Background, radius and border style the surface. Selected fill defaults to #35688a. |
+| row-inset | Padding insets the surface and hit area inside each row. |
+| indicator | Give it a width and background to show a selected accent. Use padding to inset it. |
+| leading, secondary, shortcut, branch | Shared column widths are measured per panel. Set width to reserve a fixed column or min-width to reserve a minimum. Unused columns otherwise collapse. Branch content is < or > according to the opening direction. |
+| label | Receives the remaining space. Defaults to size 14 and #f2f4f6. Long strings use measured ellipsis. |
+| header, separator | Set height, padding and color for group titles or rules. Default separator height is 9 with 4 units of vertical padding. |
+| focus | Border and padding control a separate keyboard ring, one unit thick by default. |
+
+Use font-file, font-size, font-weight, text-baseline, letter-spacing, color
+and justify on text parts. Shortcut text aligns at the end. Slots clip
+custom content at the allocated bounds. Keep geometry rules on the part
+or its `root` and `child` states. Use interaction states for appearance so
+columns and targets remain steady while navigating. A row has `normal` or
+`selected`. Selected rows have `hover`, `focus` or `expanded`. A parent
+retains `expanded` while a child is active. Additional flags include
+`pressed`, `checked` and `disabled`.
+
+For example, an application can combine a studio palette with a custom
+directional icon. Here `chevron` is a host function returning a layout flow.
+
+```scheme
+(define studio
+  (theme night-theme
+    (widget-defaults 'menu
+      (part 'panel (background "#222428") (border 1 "#191b1e")
+            (radius 4) (padding 3) (clip #t) (gap 3))
+      (part 'row (padding 0 7) (gap 5) (radius 3)
+            (when-state 'selected (background "#393b40")))
+      (part 'label (font-size 13) (color "#eef0f2")
+            (when-state 'selected (color "#ffbd54")))
+      (part 'shortcut (font-size 12) (color "#a5a9ae"))
+      (part 'branch (width 16) (font-size 16) (color "#a5a9ae"))
+      (part 'focus (border 1 "#ffbd54") (padding 1))
+      (part-view 'branch
+        (lambda (states rect value face)
+          (chevron (if (string=? value "<") 'left 'right) rect face))))))
+(set-menu-theme! popup studio)
+```
+
+A part view receives state symbols, local logical bounds (x y width height),
+content and resolved style. Return a flow in the slot. Text slots receive
+the full string, row surfaces receive the command ID, and decoration
+builders receive #f. The panel and row builders supply their surface
+behind the independently drawn contents. Use pure builders. Bamboo
+retains the neutral root between visits and reuses unchanged rows during
+navigation. Reopening installs the current actions even when presentation
+is unchanged. Use `set-menu-theme!` to refresh external appearance changes.

@@ -4,7 +4,7 @@
           spacing-function height-function type-scale typography type-style
           spacing spacing-unit density-scale base-font-size widget-density
           widget-theme button-tone theme theme-token corner-radius widget-defaults widget-scope widget-variant widget-size-defaults
-          widget-size widget-metrics variant part part-view when-state widget-resolved-style widget-child-rules widget-instance-rules style-rule?
+          widget-size widget-metrics variant part part-view when-state widget-resolved-style (rename resolve-part widget-resolved-part) widget-child-rules widget-instance-rules style-rule?
           control-theme night-theme paper-theme theme-color state-style control-view control-motion?
           editor-preview)
   (import (bamboo private icons) (scheme base) (scheme cxr) (only (scheme inexact) finite?) (only (srfi 1) iota drop take find every filter)

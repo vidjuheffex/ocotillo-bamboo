@@ -107,3 +107,35 @@ To include the counters in detailed diagnostics, import
 `(bamboo diagnostics)` and call
 `(add-resource-diagnostics! (enable-diagnostics! app) assets)`. The library
 removes its frame callback when the load queue drains.
+
+## Loading a component's current selection
+
+Use one slot per independently changing component. Create the slot once
+on its owning scene. The returned procedure selects a resource descriptor.
+Use immutable keys that identify both source and version.
+
+```scheme
+(define select-preview!
+  (make-resource-slot owner library
+    (lambda (state data)
+      (set! preview-state state)
+      (set! preview-data data)
+      (invalidate-ui! preview-view))))
+(select-preview! descriptor)
+```
+
+On a cold request the callback receives `loading` and `#f` during the
+input event. Clear the old image and paint a local placeholder. The
+library prepares data on its worker. The scene thread builds the native
+value and calls the observer with `ready` and that value, or `failed` and
+the error. Cached values can arrive immediately. Retry a failed cold
+load by selecting the descriptor again. Call `(select-preview! #f)` to
+detach and receive `idle` with `#f`. Disposal detaches silently.
+
+Selecting another resource detaches the previous listener and drops
+unshared cold requests owned only by slots. A running worker can finish
+but its abandoned result cannot install. A library has one worker, so
+a long running request can delay later preparation. Shared bindings and
+explicit prefetch requests continue. Keep file reads and decoding in
+the preparation procedure. Native creation, callbacks and cleanup still
+run on the scene thread and must stay short.

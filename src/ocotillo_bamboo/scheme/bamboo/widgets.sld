@@ -21,7 +21,7 @@
           (rename component-multi-select multi-select)
           (rename component-range-slider range-slider)
           (rename component-color-picker color-picker) rgb-hex hex-rgb
-          widget-enabled? widget-density widget-pointer-filter
+          widget-enabled? widget-density widget-command-filter widget-pointer-filter
           (rename component-action-button action-button) divider
           select-items move-item
           (rename component-data-view data-view)
@@ -50,7 +50,7 @@
           (only (srfi 1) append-map list-index filter delete-duplicates every iota take drop)
           (only (bamboo interaction) copy-text! minimum maximum step scrub precision integer-mode suffix select-all-on-focus parse-number format-number rounding on-delta
                 placeholder max-length validate-text bind-value value-binding)
-          (only (bamboo interaction) control-pointer-filter pointer-bindings pointer-context attach-controls! detach-controls!) (bamboo theme))
+          (only (bamboo interaction) control-command-filter control-pointer-filter pointer-bindings pointer-context attach-controls! detach-controls!) (bamboo theme))
   (begin
     (define-record-type <widget>
       (widget item render enabled focus) widget?
@@ -58,6 +58,7 @@
       (enabled enabled-of)
       (item item-of) (render renderer))
     (define widget-enabled? (make-parameter #t))
+    (define widget-command-filter control-command-filter)
     (define widget-pointer-filter control-pointer-filter)
     (define widget-minimum-size (make-parameter '()))
     (define-syntax with-theme

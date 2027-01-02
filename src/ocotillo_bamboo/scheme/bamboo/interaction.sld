@@ -12,7 +12,7 @@
           make-controls reconcile-controls! controls? control? navigation wrap-focus control-focus focus-control! control-popup control-hover control-pressed
           control-grid-move! control-command! control-pointer! set-control-enabled! cancel-controls!
           on-control-drop! control-bindings control-context connect-controls!
-          control-pointer-filter pointer-bindings pointer-context attach-controls! set-control-group! detach-controls!
+          control-command-filter control-pointer-filter pointer-bindings pointer-context attach-controls! set-control-group! detach-controls!
           desktop-text-event! copy-text! control-screen-keyboard)
   (import (scheme base) (ocotillo python) (only builtins hasattr)
           (only sys platform) (only importlib import-module) (srfi 177)
@@ -48,12 +48,14 @@
       (parameterize ((current-text-clipboard desktop-clipboard))
         (control-text-event! group event data)))
     ;; Captured once per mount. Return true to consume a logical pointer event.
+    (define control-command-filter (make-parameter #f))
     (define control-pointer-filter (make-parameter #f))
     (define pointer-bindings
       '((click (pointer-button mouse1)) (wheel-up (wheel up)) (wheel-down (wheel down))))
     (define pointer-context (cons 'pointer (map car pointer-bindings)))
     (define-record-type <input>
-      (input actions back current keys stops view root keyboard) input?
+      (input actions back current keys stops view root keyboard filter-command) input?
+      (filter-command command-filter)
       (keyboard control-screen-keyboard)
       (root input-root)
       (view input-view set-input-view!)
@@ -70,6 +72,8 @@
       (define root (input-root channel))
       (define (intercept id)
         (or (screen-keyboard-command! board id)
+            (and (not (and root (overlay-top root))) (command-filter channel)
+                 ((command-filter channel) id))
             (and (eq? id 'accept) (eq? (action-device (actions channel)) 'gamepad)
                  (open-screen-keyboard! board (or (and root (overlay-controls root)) group)))
             (and root (overlay-command! root id))
@@ -98,7 +102,7 @@
       (define root (and (overlay-root? target) target))
       (define view (if root (overlay-source root) target))
       (define board (make-screen-keyboard app map1))
-      (define channel (input map1 back group #f '() view root board))
+      (define channel (input map1 back group #f '() view root board (control-command-filter)))
       (define pointer-filter (control-pointer-filter))
       (define previous #f)
       (define (subscribe! cancel) (set-stops! channel (cons cancel (stops channel))))
