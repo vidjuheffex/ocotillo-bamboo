@@ -1,10 +1,11 @@
 ;; Only an identifier can be looked up again without replaying a factory.
 ;; Preserve the original value for validation, static flows and normal runs.
 (define-library (bamboo private callbacks)
-  (export live-callback)
+  (export live-callback current-label-binding)
   (import (scheme base) (srfi 211 syntax-case)
           (only (scheme process-context) get-environment-variable))
   (begin
+    (define current-label-binding (make-parameter #f))
     (define-syntax live-callback
       (lambda (form)
         (syntax-case form ()

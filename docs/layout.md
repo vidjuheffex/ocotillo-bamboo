@@ -379,9 +379,15 @@ Use the same renderer procedure between builds. A change to the key,
 version, renderer, inherited typography or card size rebuilds that card.
 Without a version, the renderer runs for every mounted card on each
 grid layout. Both modes can slide within the buffer without a layout.
-With a version and positive overscan, Bamboo starts replenishing the
-window when less than half a row remains ahead of the viewport. A large
-jump goes directly to the destination window.
+For versioned fixed-height grids with positive overscan and complete
+rows, Bamboo can keep a fixed pool of cards. It translates the common parent and
+arranges and paints just the rows entering the window. Moving back
+reuses the same pool. A large jump binds at most one window. Use
+unique item keys and keep the card contents inside their row. The
+viewport supplies the clip. Nested clips or keys, an insufficient
+buffer and changes to geometry can require a regular layout pass.
+Other versioned grids with positive overscan start replenishing when
+less than half a row remains ahead of the viewport.
 
 Only the current window has mounted cards. When a card leaves, its
 keyed parent retires immediately. Another card can reuse its anonymous
@@ -570,6 +576,38 @@ scheduler overhead. Use it when every builder, renderer, layout procedure
 and observer completes synchronously. Keep `mount-ui!` if any of them
 can call `await`.
 
+### Fixed-size reactive text
+
+Read the reactive value in the `text` expression itself and give the
+label numeric dimensions. For example, a frame counter can change
+without rerunning the workspace builder or arranging the row.
+
+```scheme
+(define-reactive frame-number 0)
+(define (counter)
+  (text (number->string frame-number)
+    (@ (key 'frame-counter)
+       (style (width 112) (height 24) (justify 'end) (clip #t)))))
+```
+
+Use `(justify 'center)` to center the value. The default starts at the
+left edge. Bamboo updates the retained text runs on the next frame,
+including emphasis, and skips unchanged strings. Removing or replacing
+the label releases its subscription, even if the new label reuses its
+key. In a virtual row, the row key is sufficient.
+
+Reading the value before calling `text` still subscribes the caller.
+Text with intrinsic dimensions, nonzero letter spacing or a call
+through `apply` uses ordinary reactive layout.
+
+### Watching a view
+
+Use `(on-ui-build! view refresh!)` when resources depend on a successful
+workspace build. This includes the first paint, resizing and explicit
+invalidation. A widget patch, a fixed-size text update or a grid refill
+does not run this callback. The callback takes no arguments. Like
+`on-ui-paint!`, `on-ui-build!` returns a disconnect procedure.
+
 Use `on-ui-paint!` to update a second view after the first commits its
 layout and native paths. Mount the second view later in registration
 order to refresh it in the same frame.
@@ -584,7 +622,7 @@ the buffer, animation steps and failed paints skip it. Call `(disconnect)`
 to stop early. Closing the source view disconnects all observers.
 
 Use `(on-ui-layout! view proc)` to follow a moving anchor. The callback
-receives one symbol, `paint`, `scroll` for a buffered translation,
+receives one symbol, `paint`, `scroll` for a translation or local row refill,
 `motion` for a layout animation step, or `close` after the layout is
 released. A paint takes precedence when events coincide. Idle frames
 and failed paints stay silent. The result is an early disconnect.

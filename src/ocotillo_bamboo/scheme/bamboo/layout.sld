@@ -1,7 +1,7 @@
 ;;> Pure flow objects and top-left logical rectangles. No renderer or global tree.
 (define-library (bamboo layout)
   (export @ property-block? property-ref property-entries property-styles
-          row column stack grid wrap flow radial canvas space box text custom-layout
+          row column stack grid wrap flow radial canvas space box (rename reactive-text text) custom-layout
           flow-object? flow-kind flow-children flow-slot map-flow-slots property style style? style-flow select-style define-style
           width height min-width min-height max-width max-height fill percent
           gap padding align justify align-self tracks row-tracks minmax auto-tracks radius start-angle offset
@@ -15,7 +15,8 @@
           tween spring transition-enter transition-exit shared-element
           placement-object placement-rect placement-children hit-test
           layout-keys find-placement walk-layout next-key direction-key)
-  (import (scheme base) (scheme cxr) (scheme inexact) (bamboo motion)
+  (import (srfi 211 syntax-case) (only (bamboo private callbacks) current-label-binding)
+          (scheme base) (scheme cxr) (scheme inexact) (bamboo motion)
           (only (scheme hash-table) make-hash-table hash-table-set! hash-table-ref/default hash-table-clear!)
           (only (srfi 115) regexp-extract)
           (only (srfi 152) string-split)
@@ -262,6 +263,17 @@
         ((_ name ...) (begin (define (name . args) (build 'name args)) ...))))
     (containers row column stack grid wrap radial canvas box)
     (define (space) (box (@ (style (width 'fill) (height 'fill)))))
+    ;; Keep first-class use of text eager. Direct calls can isolate the
+    ;; value expression once both axes are independent of the result.
+    (define (label-expression read props)
+      (let* ((obj (build 'text (list props))) (bind (current-label-binding))
+             (cell (cons 'string #f)))
+        (if (and bind (real? (property obj 'width)) (real? (property obj 'height))
+                 (zero? (property obj 'letter-spacing 0)))
+            (with-properties obj (list cell (cons 'label-binding (bind cell read))))
+            (let ((value (read)))
+              (unless (string? value) (error "expected text string"))
+              (with-properties obj (list (cons 'string value)))))))
     (define (text string . args)
       (unless (string? string) (error "expected text string"))
       (with-properties (build 'text args) (list (cons 'string string))))
@@ -289,7 +301,14 @@
 
     (define-record-type <placement>
       (placed obj rect children) placement?
-      (obj placement-object) (rect placement-rect) (children placement-children))
+      (obj placement-object) (rect placement-rect) (children placement-content set-placement-content!))
+    ;; Anonymous card descendants are only needed by clients inspecting
+    ;; the row. Keep the translation in this snapshot until first access.
+    (define (placement-children p)
+      (let ((content (placement-content p)))
+        (if (procedure? content)
+            (let ((kids (content))) (set-placement-content! p kids) kids)
+            content)))
     (define (sum xs) (apply + xs))
     (define (largest xs) (apply max 0 xs))
     (define (inset obj) (property obj 'padding '(0 0 0 0)))
@@ -383,7 +402,7 @@
                             (same-value? (cdr a) (cdr b))))
             (else (equal? a b))))
     (define non-sizing-properties
-      '(arrange background color texture key clip transition-layout gradient border shadow opacity slice
+      '(label-binding arrange background color texture key clip transition-layout gradient border shadow opacity slice
         transition-color transition-enter transition-exit shared-element card-version card-leaves))
     ;; Skip paint entries in place. Building two geometry lists for every
     ;; comparison was especially costly when the first child changed.
@@ -784,4 +803,12 @@
              (let next ((xs (reverse (placement-children tree))))
                (if (null? xs) (and inside (property obj 'key) (list tree))
                    (let ((path (hit-path (car xs) x y)))
-                     (if path (append path (list tree)) (next (cdr xs)))))))))))
+                     (if path (append path (list tree)) (next (cdr xs)))))))))
+    ;; Define the transformer after the layout procedures so importing
+    ;; text does not force their compilation through the continuation path.
+    (define-syntax reactive-text
+      (lambda (form)
+        (syntax-case form ()
+          ((_ value props) #'(label-expression (lambda () value) props))
+          ((_ args ...) #'(text args ...))
+          (_ #'text))))))

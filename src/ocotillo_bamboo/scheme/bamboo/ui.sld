@@ -1,14 +1,16 @@
 ;;> Scene-owned screen presentation. Create native resources only on mount.
 (define-library (bamboo ui)
-  (export ui-development-handler set-ui-development-handler! mount-ui! mount-ui-sync! close-ui! invalidate-ui! refresh-ui-flow! on-ui-paint! on-ui-layout! ui-preview-offset! ui-layout ui-hit ui-point ui-outlines!
+  (export ui-development-handler set-ui-development-handler! mount-ui! mount-ui-sync! close-ui! invalidate-ui! refresh-ui-flow! on-ui-paint! on-ui-build! on-ui-layout! ui-preview-offset! ui-layout ui-hit ui-point ui-outlines!
           ui-scroll! ui-scroll-by! ui-scroll-pointer! ui-reveal! set-ui-visible! ui-visible?
           make-ui-mounter prepare-ui! discard-ui-content!
           ui-stats ui-changes ui-node ui-text-mode ui-text-method ui-text-metrics ui-motion? set-ui-motion!)
-  (import (only (bamboo private live) track-view! forget-view!) (srfi 211 syntax-case)
+  (import (rename (only operator call) (call call-native))
+          (only (bamboo private callbacks) current-label-binding)
+          (only (bamboo private live) track-view! forget-view!) (srfi 211 syntax-case)
           (only (scheme char) string-ci=?) (only (bamboo private icons) icon-source?) (scheme base) (scheme cxr) (scheme inexact)
           (only (scheme process-context) get-environment-variable) (only (scheme write) display)
           (only (scheme hash-table) make-hash-table hash-table-ref/default hash-table-set!
-                hash-table-size hash-table-contains? hash-table-clear! hash-table->alist)
+                hash-table-size hash-table-delete! hash-table-contains? hash-table-clear! hash-table->alist)
           (only (srfi 1) filter find every) (only (srfi 69) hash) (only (reactive) watch)
           (ocotillo python) (only importlib import-module) (only sys platform)
           (bamboo layout) (only (bamboo motion) motion-duration motion-weights)
@@ -17,7 +19,8 @@
     (define-record-type <ui>
       (view layer cancel root dirty tree scale debug outlines nodes motions counts changes fades
             scrolls gliding grab baseline cards observers followers method metrics enabled effects exits
-            visible entrances untrack prepare preview development) ui?
+            visible entrances untrack prepare preview development builders) ui?
+      (builders builders set-builders!)
       (development ui-development-handler set-ui-development-handler!)
       (preview panel-preview set-panel-preview!)
       (prepare prepare set-prepare!)
@@ -76,6 +79,17 @@
     ;; A key names a persistent Panda parent. Unkeyed draws use their position
     ;; under the nearest key. Repeated keys get separate occurrence numbers so
     ;; a locker item and its matching pack slot can both be on screen.
+    ;; The cell belongs to one flow, never to the public key. A replacement
+    ;; with the same key gets its own subscription and draw records.
+    (define-record-type <label>
+      (label cell stop runs) label?
+      (cell label-cell) (stop stop-label) (runs label-runs set-label-runs!))
+    (define (label-x obj metrics value size width)
+      (let ((how (property obj 'justify)))
+        (if (memq how '(center end))
+            (parameterize ((current-text-run obj))
+              (/ (max 0 (- width (car (metrics value size width)))) (if (eq? how 'center) 2 1)))
+            0)))
     (define-record-type <entry>
       (make-entry path parent model paint generation batch) entry?
       (batch entry-batch set-entry-batch!)
@@ -151,10 +165,13 @@
 
     ;; Build a replacement index and stage new paths detached. Live edits
     ;; are deferred until every color, texture and text node has been checked.
-    (define (paint! icons pot? ui tree metrics shader art make-surface set-run! w h pixels-x pixels-y resized? measured arranged font-change?)
+    (define (paint! icons pot? ui tree metrics shader art make-surface set-run! w h pixels-x pixels-y resized? measured arranged font-change? . patches)
+      (define patch (and (pair? patches) (car patches)))
+      (define slot-override #f)
+      (define reserve? #f)
       (define layer (layer-of ui))
       (define root (root-of ui))
-      (define old (nodes ui))
+      (define old (if patch (table) (nodes ui)))
       (define next (table))
       ;; Mark reused entries during lookup. Retirement can then skip a second
       ;; structural hash of every address. A failed pass leaves only stale
@@ -181,7 +198,7 @@
       (define cues '())
       (define arrivals '())
       (define next-cards '())
-      (define buffers (card-buffers (cards ui) tree))
+      (define buffers (card-buffers (if patch '() (cards ui)) tree))
       (define take-slot! (make-slot-picker (cdr buffers)))
       ;; #f selects ordinary address lookup. Inside an eligible card even
       ;; the empty list means its remaining draws belong to the new buffer.
@@ -389,7 +406,7 @@
                (ordinal (or (lookup seen k) 0)) (id (list 'key k ordinal))
                (prior (lookup old id)) (group (group! id parent p #f prior)) (rect (placement-rect p))
                (cached (hash-table-ref/default (car buffers) obj #f))
-               (slot (or cached (take-slot! index)))
+               (slot (or slot-override cached (take-slot! index)))
                (start index))
           (hash-table-set! seen k (+ ordinal 1))
           (cond
@@ -440,13 +457,19 @@
                (cons (card-buffer obj group rect rect bounds alpha start (reverse collected)) next-cards))))))
       (define (paint-one p bounds parent address animated? opacity-in)
         (if (property (placement-object p) 'card-version)
-            (paint-card p bounds parent address animated? opacity-in)
+            (let ((start index))
+              (paint-card p bounds parent address animated? opacity-in)
+              ;; A replacement may contain a different number of draws.
+              ;; Keep later cards and the scrollbar in their original bins.
+              (when reserve? (set! index (max index (+ start 256)))))
             (paint-body p bounds parent address animated? opacity-in #f)))
       ;; The stack placer has verified that each child is a plain label
       ;; or texture. All share the card's clip, opacity and keyed parent.
       ;; Keep draw! responsible for ordering, text snapping and rollback.
       (define (paint-label obj group id rect scissor alpha seconds)
         (define value (property obj 'string))
+        (define binding (property obj 'label-binding))
+        (define runs '())
         (define size (property obj 'font-size 16))
         (define font (font-key obj))
         (define grid (property obj 'baseline-grid))
@@ -460,15 +483,28 @@
                          (cons (car bounds) (cons y (cddr bounds))))
                        bounds)
                    scissor (property obj 'color "#ffffff")
-                   #f string size #f alpha seconds font))
+                   #f string size #f alpha seconds font)
+            (when binding
+              (set! runs (cons (if available (cdar collected) (lookup next (cons role key))) runs))))
           (when (and (string? font) (memv (property obj 'font-weight) '(bold 700)))
             (ink 'emphasis))
           (ink 'text))
-        (if (and (not grid) (not (property obj 'line-height)) (zero? (property obj 'letter-spacing 0)))
-            (render id rect value)
-            (measure-text-run obj metrics value size (caddr rect)
-              (lambda (i ch x y width height)
-                (render (cons i id) (list (+ x (car rect)) (+ y (cadr rect)) width height) ch)))))
+        (cond
+          (binding
+           (let* ((width (caddr rect))
+                  (x (label-x obj metrics value size width))
+                  (leading (or (property obj 'line-height) grid))
+                  (y (if (and leading (eq? 'center (property obj 'text-baseline)))
+                         (parameterize ((current-text-run obj))
+                           (/ (- leading (cadr (metrics "M" size 0))) 2)) 0)))
+             (render id (list (+ (car rect) x) (+ (cadr rect) y) width (cadddr rect)) value)
+             (stage! (lambda () (set-label-runs! binding (list obj x runs))))))
+          ((and (not grid) (not (property obj 'line-height)) (zero? (property obj 'letter-spacing 0)))
+           (render id rect value))
+          (else
+           (measure-text-run obj metrics value size (caddr rect)
+             (lambda (i ch x y width height)
+               (render (cons i id) (list (+ x (car rect)) (+ y (cadr rect)) width height) ch))))))
       (define (paint-leaf p group id scissor alpha)
         (let ((obj (placement-object p)) (rect (placement-rect p)))
           (when (and (> (caddr rect) 0) (> (cadddr rect) 0))
@@ -545,7 +581,11 @@
                                        ((= i 0) (scroll-parent 'content k group))
                                        ((= i 2) (scroll-parent 'thumb k group))
                                        (else group))))
-                            (paint-one (car kids) clip container (cons i id) moving-parent? alpha)))
+                            (let ((prior reserve?))
+                              (when (and scroll? (zero? i))
+                                (set! reserve? (property obj 'row-pool)))
+                              (paint-one (car kids) clip container (cons i id) moving-parent? alpha)
+                              (set! reserve? prior))))
                       (loop (cdr kids) (+ i 1))))))))
           (define (replay! batch)
             (let* ((items (batch-items batch)) (n (length items)))
@@ -583,7 +623,16 @@
       (guard (reason (else (for-each (lambda (restore!) (restore!)) undo)
                            (for-each remove-node! fresh)
                            (raise reason)))
-        (paint-one tree #f root '() #f 1.)
+        (if patch
+            (for-each
+              (lambda (change)
+                (let ((slot (car change)) (p (cdr change)))
+                  (set! index (card-order slot))
+                  (set! slot-override slot)
+                  (paint-card p (card-clip slot)
+                    (parent-of (lookup (nodes ui) (card-address slot))) '() #f (card-alpha slot))))
+              patch)
+            (paint-one tree #f root '() #f 1.))
         ;; Break the paint-one / paint-body closure cycle once traversal
         ;; finishes. Otherwise the host keeps entire batches of staged edits
         ;; and their Panda nodes alive until a cyclic garbage collection.
@@ -591,7 +640,7 @@
         (hash-table-clear! seen)
         (hash-table-clear! (car buffers))
         (for-each (lambda (edit!) (edit!)) (reverse edits))
-        (when (or (pair? cues) (pair? (effects ui)) (pair? (exits ui)))
+        (when (and (not patch) (or (pair? cues) (pair? (effects ui)) (pair? (exits ui))))
           (commit-effects! ui next cues w resized?)))
       (for-each
         (lambda (pair)
@@ -608,15 +657,30 @@
                   (remove-node! (path-of (cdr item)))
                   (record! 'removed (car item))
                   (set! removed (+ removed 1))) discarded)
-      (set-cards! ui next-cards)
-      (when resized? (call-method root 'set-scale (/ 1. h)))
-      ;; The old index belongs exclusively to this mount. Release its
-      ;; entries only after all edits and retirements have succeeded.
-      (hash-table-clear! old)
-      (set-nodes! ui next)
-      (set-motions! ui moving)
-      (set-entrances! ui arrivals)
-      (set-fades! ui (filter (lambda (f) (not (call-method (fade-path f) 'is-empty))) next-fades))
+      (if patch
+          (let ((total (cdr (assq 'nodes (ui-stats ui)))))
+            (for-each
+              (lambda (change)
+                (let* ((slot (car change)) (id (card-address slot)))
+                  (remove-node! (card-parent slot))
+                  (hash-table-delete! (nodes ui) id)
+                  (record! 'removed id)
+                  (set! removed (+ removed 1))))
+              patch)
+            (for-each (lambda (entry) (hash-table-set! (nodes ui) (car entry) (cdr entry)))
+                      (hash-table->alist next))
+            (set-cards! ui (append next-cards (filter (lambda (c) (not (assq c patch))) (cards ui))))
+            (set! reused (- total removed)))
+          (begin
+            (set-cards! ui next-cards)
+            (when resized? (call-method root 'set-scale (/ 1. h)))
+            ;; The old index belongs exclusively to this mount. Release its
+            ;; entries only after all edits and retirements have succeeded.
+            (hash-table-clear! old)
+            (set-nodes! ui next)
+            (set-motions! ui moving)
+            (set-entrances! ui arrivals)
+            (set-fades! ui (filter (lambda (f) (not (call-method (fade-path f) 'is-empty))) next-fades))))
       (set-changes! ui (reverse changes))
       (set-counts! ui (list (cons 'measured measured) (cons 'arranged arranged)
                             (cons 'skipped-draws skipped) (cons 'created created) (cons 'updated updated)
@@ -668,6 +732,9 @@
     (define (refresh-ui-flow! ui patch)
       (unless (dirty? ui) (set-dirty! ui patch)))
     (define (invalidate-ui! ui) (set-dirty! ui #t))
+    ;;> Observe successful builder paints, including resizes.
+    (define (on-ui-build! ui proc)
+      (observe! ui proc builders set-builders!))
     ;;> Observe successful paints, excluding translations and idle frames.
     ;;> Return an early disconnect. Closing the UI releases all observers.
     (define (on-ui-paint! ui proc)
@@ -756,6 +823,7 @@
         (set-untrack! ui #f)
         (set-prepare! ui #f)
         (set-observers! ui '())
+        (set-builders! ui '())
         (when (root-of ui) (remove-node! (root-of ui)) (set-root! ui #f))
         (set-metrics! ui #f)
         (close-screen-layer! (layer-of ui))
@@ -796,11 +864,65 @@
              (type (core 'TextNode)) (layer (make-screen-layer app order))
              (root (attach-node! (screen-anchor layer 'top-left) "Layout"))
              (ui (view layer #f root #t #f 1. #f #f (table) '() '() '() '() (table) #f #f #f '() '() '()
-                       (pool-method pool) #f #t '() '() #t '() #f #f #f #f))
+                       (pool-method pool) #f #t '() '() #t '() #f #f #f #f '()))
              (art (pool-art pool)) (make-surface (pool-surface pool))
              (stop-build #f) (stop-layout #f) (flow #f) (layout-dirty? #f)
              (probe (type "Measure")) (cache (pool-runs pool)) (fixed (pool-labels pool))
              (measured 0) (arranged 0) (last-w 0) (last-h 0))
+        (define labels '())
+        (define pending-labels '())
+        (define (bind-label cell read)
+          (let* ((binding #f)
+                 (stop (watch (read)
+                         (lambda (value)
+                           (unless (string? value) (error "expected text string"))
+                           (if binding
+                               (set! pending-labels (cons (cons binding value) pending-labels))
+                               (set-cdr! cell value))))))
+            (set! binding (label cell stop #f))
+            (set! labels (cons binding labels))
+            binding))
+        (define (retire-labels! tree)
+          (when (pair? labels)
+            (let ((live (make-hash-table eq?)))
+              (when tree
+                (walk-layout tree
+                  (lambda (p)
+                    (let ((binding (property (placement-object p) 'label-binding)))
+                      (when binding (hash-table-set! live binding #t))))))
+              (set! labels
+                (filter (lambda (binding)
+                          (or (hash-table-contains? live binding)
+                              (begin (set-label-runs! binding #f) ((stop-label binding)) #f))) labels))
+              (hash-table-clear! live))))
+        (define (update-label! binding value)
+          (let ((cell (label-cell binding)) (snapshot (label-runs binding)))
+            (unless (equal? (cdr cell) value)
+              (when snapshot
+                (let* ((obj (car snapshot)) (old-x (cadr snapshot)) (items (caddr snapshot))
+                       (model (model-of (car items)))
+                       (x (label-x obj metrics value (caddr model) (cadddr model))))
+                  (for-each
+                    (lambda (item)
+                      (let* ((path (path-of item)) (node (call-method path 'node))
+                             (model (model-of item)) (rect (car (paint-of item))))
+                        (call-method node 'clear-wordwrap)
+                        (set-run! node value (caddr model) (cadddr model) (list-ref model 4) #t)
+                        (set-car! (cdr model) value)
+                        (unless (= old-x x)
+                          (set-car! rect (+ (car rect) (- x old-x)))
+                          (call-method path 'set-pos
+                            (screen-position layer (inexact (car rect)) (inexact (- (cadr rect))))))))
+                    items)
+                  (set-car! (cdr snapshot) x)))
+              (set-cdr! cell value))))
+        (define (flush-labels!)
+          (let ((updates pending-labels) (seen '()))
+            (set! pending-labels '())
+            (for-each (lambda (pair)
+                        (unless (memq (car pair) seen)
+                          (set! seen (cons (car pair) seen))
+                          (update-label! (car pair) (cdr pair)))) updates)))
         (define dev? (equal? (get-environment-variable "BAMBOO_DEV") "1"))
         (define last-error #f)
         ;; A library can load successfully but break its caller. Keep the last
@@ -892,28 +1014,69 @@
               (set! cache (if next (table) (pool-runs pool)))
               (set! fixed (if next (table) (pool-labels pool)))
               (set! font-change? #t))))
+        (define window-watches '())
+        (define scroll-cache (cons #f '()))
+        (define (stop-windows!)
+          (set! scroll-cache (cons #f '()))
+          (for-each (lambda (p) ((cdr p))) window-watches)
+          (set! window-watches '()))
+        (define (watch-window! key replenish)
+          (let* ((result #f)
+                 (stop (track! (lambda ()
+                                 (parameterize ((current-label-binding bind-label))
+                                   (set! result (replenish))))
+                               (lambda () (set! layout-dirty? #t))))
+                 (prior (assoc key window-watches)))
+            (if prior (begin ((cdr prior)) (set-cdr! prior stop))
+                (set! window-watches (cons (cons key stop) window-watches)))
+            result))
+        (define (apply-window! changes)
+          (let ((s (scale-of ui)))
+            ;; Rebinding native draws is synchronous. Keep the tight Panda
+            ;; loop outside the resumable application callback interpreter.
+            (call-native paint! (pool-icons pool) pot? ui #f metrics shader art make-surface set-run!
+                    (/ last-w s) (/ last-h s)
+                    (call-method output 'get-fb-x-size) (call-method output 'get-fb-y-size)
+                    #f 0 (length changes) #f changes))
+          ;; A recycled path now belongs to its new row. Disconnect the
+          ;; previous row's readers before the next reactive write.
+          (when (pair? labels)
+            (let ((retired '()))
+              (define (collect obj)
+                (let ((label (property obj 'label-binding)))
+                  (when label (set! retired (cons label retired))))
+                (for-each collect (flow-children obj)))
+              (for-each (lambda (pair) (collect (card-object (car pair)))) changes)
+              (for-each (lambda (binding)
+                          (set-label-runs! binding #f)
+                          ((stop-label binding))) retired)
+              (set! labels (filter (lambda (b) (not (memq b retired))) labels)))))
         (define (tracked-layout w h resolver rebuild-flow?)
+          (stop-windows!)
           (when stop-layout (stop-layout) (set! stop-layout #f))
-          (when (procedure? rebuild-flow?) (set! flow (rebuild-flow?)))
+          (when (procedure? rebuild-flow?)
+            (parameterize ((current-label-binding bind-label)) (set! flow (rebuild-flow?))))
           (when (eq? rebuild-flow? #t)
             (when stop-build (stop-build) (set! stop-build #f))
-            (set! stop-build (track! (lambda () (rebuild! w h))
+            (set! stop-build (track! (lambda () (parameterize ((current-label-binding bind-label)) (rebuild! w h)))
                                      (lambda () (invalidate-ui! ui)))))
           (select-font! (font-key flow))
           (let ((result #f))
             (set! stop-layout
               (track! (lambda ()
-                        (set! result (relayout flow w h metrics (and (not font-change?) (target ui))
-                                       (lambda (obj) (set! arranged (+ arranged 1))) resolver)))
+                        (parameterize ((current-label-binding bind-label))
+                          (set! result (relayout flow w h metrics (and (not font-change?) (target ui))
+                                         (lambda (obj) (set! arranged (+ arranged 1))) resolver))))
                       (lambda () (set! layout-dirty? #t))))
             result))
         (define (refresh dt)
+          (when (pair? pending-labels) (flush-labels!))
           (let* ((pw (call-method output 'get-x-size)) (ph (call-method output 'get-y-size))
                  (resize? (or (not (= pw last-w)) (not (= ph last-h))))
                  (rebuild-flow? (or resize? (dirty? ui)))
                  (layout? (or rebuild-flow? layout-dirty?))
                  (slide? (and (gliding? ui) (not layout?)
-                              (slide-scroll! ui dt)))
+                              (slide-scroll! ui dt metrics watch-window! apply-window! scroll-cache)))
                  (rebuild? (and (not slide?) (or layout? (gliding? ui))))
                  (active? (or (pair? (motions ui)) (pair? (exits ui)))))
             (when (pair? (fades ui)) (advance-fades! ui dt))
@@ -942,6 +1105,7 @@
                                 (call-method output 'get-fb-x-size) (call-method output 'get-fb-y-size)
                                 (or resize? font-change?) measured arranged font-change?))
                       (set! font-change? #f)
+                      (retire-labels! tree)
                       (set-tree! ui tree)
                       (set-baseline! ui tree)
                       (hash-table-clear! (scrolls ui))
@@ -953,6 +1117,8 @@
                       (set! last-w pw)
                       (set! last-h ph)
                       (restore-preview!))))
+                (when (and (eq? rebuild-flow? #t) (not last-error))
+                  (for-each (lambda (notify!) (notify!)) (builders ui)))
                 (for-each (lambda (notify!) (notify!)) (observers ui)))
               (when (pair? (followers ui))
                 (let ((event (cond (rebuild? 'paint) (slide? 'scroll) (else 'motion))))
@@ -966,6 +1132,9 @@
         (set-prepare! ui refresh)
         (set-untrack! ui
           (lambda ()
+            (stop-windows!)
+            (retire-labels! #f)
+            (set! pending-labels '())
             (when stop-layout (stop-layout) (set! stop-layout #f))
             (when stop-build (stop-build) (set! stop-build #f))
             (set! flow #f)))

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Versioned fixed-height grids can recycle incoming rows without repainting
+  the surrounding view, including during reverse scrolling and direct jumps.
+- Direct reactive `text` expressions with fixed numeric bounds update their
+  retained labels independently of the workspace builder.
+- Add `on-ui-build!` to observe committed workspace builds separately from
+  local widget paints.
+
 ## 0.17.0 - 2027-01-02
 
 - Mounted widgets now update interaction feedback locally. Button actions and

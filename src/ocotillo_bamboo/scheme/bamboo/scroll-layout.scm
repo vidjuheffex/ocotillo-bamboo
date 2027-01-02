@@ -40,6 +40,11 @@
 ;; Only the placements belong to the snapshot. A hash table's wrapped
 ;; keys can keep the entire table alive until the next cyclic collection.
 (define card-history (list 'card-history))
+;; A retired label watch must never be restored from layout history.
+(define (reusable-snapshot? p)
+  (let visit ((obj (placement-object p)))
+    (and (not (property obj 'label-binding)) (every visit (flow-children obj)))))
+
 (define (previous-cards obj old)
   (let ((prior (and old (placement-object old))))
     (and prior (property obj 'item-version) (eq? 'virtual-grid (flow-kind prior))
@@ -77,7 +82,7 @@
     (and (or (eq? obj root) (not (property obj 'key)))
          (not (property obj 'clip))
          (zero? (motion-duration (property obj 'transition-color 0)))
-         (not (memq (flow-kind obj) '(custom responsive)))
+         (not (memq (flow-kind obj) '(custom responsive scroll-view virtual-grid)))
          (every visit (flow-children obj)))))
 
 ;; Consecutive tiles often differ only in their label strings and icons.
@@ -155,7 +160,7 @@
                           (list x y w h)
                           (map (lambda (part k) ((cdr part) k left top width height how)) plan kids))))))))
 
-(define (place-cards obj place x y w columns first end prior measure-text on-arrange)
+(define (place-cards obj place x y w columns first end prior measure-text on-arrange . sync)
   (let* ((g (property obj 'gap 0)) (ch (property obj 'item-height))
          (cw (/ (- w (* (- columns 1) g)) columns))
          (data (property obj 'data)) (identify (property obj 'identify))
@@ -177,16 +182,18 @@
             (move-card last left top)
             (let ((card (render item)))
               (unless (and id (flow-object? card)) (error "invalid virtual item" i))
-              (let* ((flow (cascade (with-properties card (list (cons 'key id))) defaults))
-                     (retain? (and stamp (recyclable-card? flow))))
-                (or (and retain? (not last) (stack-place flow left top stamp))
-                    ;; A new version may only change paint. Let the
-                    ;; ordinary geometry comparison reuse its children.
-                    (let ((p (place flow left top cw ch last)))
-                      (if (and retain? (simple-card? flow))
-                          (placed (with-properties (placement-object p) (list (cons 'card-version stamp)))
-                                  (placement-rect p) (placement-children p))
-                          p))))))))
+              (if (pair? sync)
+                  ((car sync) arrange-row card id stamp defaults left top cw ch measure-text)
+                  (let* ((flow (cascade (with-properties card (list (cons 'key id))) defaults))
+                         (retain? (and stamp (recyclable-card? flow))))
+                    (or (and retain? (not last) (stack-place flow left top stamp))
+                        ;; A new version may only change paint. Let the
+                        ;; ordinary geometry comparison reuse its children.
+                        (let ((p (place flow left top cw ch last)))
+                          (if (and retain? (simple-card? flow))
+                              (placed (with-properties (placement-object p) (list (cons 'card-version stamp)))
+                                      (placement-rect p) (placement-children p))
+                              p)))))))))
     ;; Newer versions take precedence when both windows contain a key.
     (when prior
       (when (cdr prior) (for-each remember (cdr prior)))
@@ -250,7 +257,10 @@
     (placed (with-properties info
               (list (cons 'scroll-position pos) (cons 'scroll-track track)
                     (cons 'scroll-thumb thumb) (cons 'scroll-start first) (cons 'scroll-end end)
-                    (cons card-history (and prior (car prior)))))
+                    (cons 'row-pool
+                      (and virtual? (property obj 'item-version) (positive? buffer)
+                           (every (lambda (row) (property (placement-object row) 'card-version)) kids)))
+                    (cons card-history (and prior (filter reusable-snapshot? (car prior))))))
             (list x y width height)
             (cons (placed (box (@ (style (clip #t)))) (list left top w h) kids)
                   (if show?
@@ -273,10 +283,75 @@
              ((page-up) (- index (* cols rows))) ((page-down) (+ index (* cols rows)))
              (else (error "unknown grid direction" direction))))))))
 
+;; Keep a constant number of slots around the visible interval. Absolute
+;; positions remain relative to the last full paint: one translation on
+;; the scroll parent moves every overlapping card, including on reversal.
+(define (arrange-row card id stamp defaults x y w h metrics)
+  ;; The renderer already ran in its normal dynamic context. Only use
+  ;; synchronous native metrics for resolved, callback-free cards.
+  (and (recyclable-card? card) (simple-card? card)
+       (let* ((flow (with-properties card
+                      (append (list (cons 'key id) (cons 'card-version stamp))
+                              (filter (lambda (p) (not (assq (car p) (properties card)))) defaults))))
+              (p (relayout flow w h metrics #f (lambda (_) #f))))
+         (move-card p x y))))
+
+(define (roll-window p pos metrics prepare sync)
+  (let* ((obj (placement-object p)) (kids (placement-children p))
+         (pane (car kids)) (rows (placement-children pane))
+         (n (length rows)) (count (property obj 'scroll-count))
+         (first (property obj 'scroll-start)) (stride (property obj 'scroll-stride))
+         (page (property obj 'scroll-page))
+         (columns (property obj 'scroll-columns))
+         (spare (- (quotient n columns) (exact (ceiling (/ page stride)))))
+         (start (max 0 (min (- count n)
+                         (* columns (- (exact (floor (/ pos stride))) (quotient spare 2)))))))
+    (define (card? row) (and row (property (placement-object row) 'card-version)))
+    (define (replenish)
+      (let* ((r (placement-rect pane))
+             (distance (min n (abs (- start first))))
+             (down? (> start first))
+             (from (if down? (- (+ start n) distance) start))
+             (entering (place-cards obj #f (car r) (- (cadr r) (property obj 'scroll-position))
+                         (caddr r) columns from (+ from distance) #f metrics (lambda (_) #f) sync))
+             (leaving (if down? (take rows distance) (drop rows (- n distance))))
+             (cards (if down? (append (drop rows distance) entering)
+                        (append entering (take rows (- n distance)))))
+             (version (property obj 'item-version)) (data (property obj 'data)))
+        ;; Refresh dependencies for retained versions without rendering,
+        ;; rehashing or arranging their cards.
+        (unless (eq? version values)
+          (do ((i (if down? start (+ start distance)) (+ i 1)))
+              ((>= i (if down? from (+ start n))))
+            (version (if (vector? data) (vector-ref data i) i))))
+        (and (every card? entering)
+             (let ((info (with-properties (property obj 'window-base obj)
+                           (list (cons 'window-base (property obj 'window-base obj))
+                                 (cons 'scroll-start start) (cons 'scroll-end (+ start n))))))
+               (list (placed info (placement-rect p)
+                       (cons (placed (placement-object pane) r cards) (cdr kids)))
+                     leaving entering)))))
+    (and (positive? spare) (not (= first start))
+         (or (integer? (property obj 'data)) (> spare 1))
+         (zero? (modulo start columns)) (zero? (modulo n columns))
+         (prepare obj replenish))))
+
+;; The pool has no nested keys or clips. Descendants stay lazy until
+;; somebody inspects their rectangles, for example during hit testing.
+(define (move-rows rows shift)
+  (define (move r) (cons (car r) (cons (+ (cadr r) shift) (cddr r))))
+  (map (lambda (row)
+         (placed (placement-object row) (move (placement-rect row))
+           (lambda () (map (lambda (k) (translate-tree k move #f)) (placement-children row)))))
+       rows))
+
 ;;> Reposition buffered content using the last arranged tree. Return #f
 ;;> if new cards or moving scissor rectangles require a new layout.
-(define (scroll-within-layout tree resolve moved)
+(define (scroll-within-layout tree resolve moved . local)
   (define valid? #t)
+  (define cache (and (pair? local) (caddr local)))
+  (define windows '())
+  (define sync (and cache (list-ref local 4)))
   (define (slide p obj kids pos)
     (let* ((across? (eq? 'horizontal (property obj 'scroll-direction)))
            (shift (- (property obj 'scroll-position) pos))
@@ -285,7 +360,7 @@
            (step (property obj 'scroll-stride))
            ;; Replenish in the direction of travel while half a row is
            ;; still buffered. A reversal can use the opposite edge at once.
-           (lead (if (and step (property obj 'item-version)
+           (lead (if (and step (not (property obj 'window-base)) (property obj 'item-version)
                           (positive? (property obj 'overscan 1)))
                      (/ step 2) 0))
            (travel (if thumb (- page ((if across? caddr cadddr) thumb)) 0))
@@ -306,23 +381,47 @@
         (else
           (let* ((rect (and thumb (translate thumb delta)))
                  (content (placed (placement-object pane) (placement-rect pane)
-                                  (map move-child (placement-children pane)))))
+                                  (if (and sync (property obj 'row-pool))
+                                      (sync move-rows (placement-children pane) shift)
+                                      (map move-child (placement-children pane))))))
             (moved obj shift delta)
             (placed (with-properties obj (list (cons 'scroll-position pos) (cons 'scroll-thumb rect)))
                     (placement-rect p)
                     (if thumb
                         (list content (cadr kids) (placed (placement-object (caddr kids)) rect '()))
                         (list content))))))))
-  ;; A named walk lets pending moves and their card snapshots go as
-  ;; soon as the caller commits or abandons this translation.
-  (let visit ((p tree))
-    (let* ((obj (placement-object p)) (kids (placement-children p))
-           (pos (and (property obj 'scroll-limit) (resolve obj))))
-      (and valid?
-           (cond ((null? kids) p)
-                 ((and pos (not (= pos (property obj 'scroll-position))))
-                  (let ((result (slide p obj kids pos))) (and valid? result)))
-                 (else
-                   (when pos (moved obj 0 0))
-                   (let ((next (map visit kids)))
-                     (and valid? (if (every eq? kids next) p (placed obj (placement-rect p) next))))))))))
+  (define (visit original descend)
+    (let* ((base (placement-object original))
+           (pos (resolve base))
+           (id (property base 'key))
+           (prior (and cache (assoc id (cdr cache))))
+           (current (if prior (cdr prior) original))
+           (rolled (and pos cache (property base 'row-pool)
+                        (roll-window current pos (car local) (cadr local) sync)))
+           (p (or rolled current)) (obj (placement-object p)))
+      (when (or prior rolled) (set! windows (cons (cons id p) windows)))
+      (cond ((not pos) (descend visit))
+            ((or prior rolled (not (= pos (property obj 'scroll-position))))
+             (slide p obj (placement-children p) pos))
+            (else (moved obj 0 0) (descend visit)))))
+  (let* ((plan (or (and cache (car cache)) (if sync (sync scroll-plan tree) (scroll-plan tree))))
+         (result (if (procedure? plan) (plan visit) tree)))
+    (when (and cache valid?)
+      (set-car! cache plan)
+      ((cadddr local) windows))
+    (set! visit #f)
+    (and valid? result)))
+
+;; Compile only paths that contain a viewport. Unaffected branches remain
+;; shared with the last layout, even when a window needs an incoming row.
+(define (scroll-plan p)
+  (let* ((obj (placement-object p)) (kids (placement-children p))
+         (plans (map scroll-plan kids))
+         (leaf? (every placement? plans)))
+    (define (descend visit)
+      (if leaf? p
+          (let ((next (map (lambda (k) (if (procedure? k) (k visit) k)) plans)))
+            (if (every eq? kids next) p (placed obj (placement-rect p) next)))))
+    (cond ((property obj 'scroll-limit) (lambda (visit) (visit p descend)))
+          (leaf? p)
+          (else descend))))

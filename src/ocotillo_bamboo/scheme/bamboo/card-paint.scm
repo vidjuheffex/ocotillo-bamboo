@@ -6,6 +6,8 @@
   (object card-object) (parent card-parent) (base card-base) (clip card-clip)
   (rect card-rect) (alpha card-alpha) (order card-order) (items draws))
 
+(define (card-address slot) (list 'key (property (card-object slot) 'key) 0))
+
 ;; The layout shares an immutable flow object for each retained card. Match
 ;; by identity before lending any of the other buffers to incoming cards.
 (define (card-buffers previous tree)
