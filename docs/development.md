@@ -3,8 +3,7 @@
 ## Work from a checkout
 
 Use uv, Make and Python 3.12–3.14. Bamboo requires Ocotillo Reactive
-0.9.0 or later and Ocotillo Scheme 0.16.7 or later. The checkout pins
-Ocotillo Scheme 0.17.3 for the Atlas profiling demo. The default environment
+0.10.0 or later and pins Ocotillo Scheme 0.17.4. The default environment
 is headless.
 Run `uv sync --locked` from the repository root. Use
 `uv sync --locked --group native` for [desktop development](#desktop-panda-builds).
@@ -18,7 +17,7 @@ The bare import check needs no graphics libraries.
 | `make check-windows` | Open temporary native windows to check input isolation, frame dispatch, close requests and resource cleanup. |
 | `make check-themes` | Switch between four themes, interact with a custom balance control and capture each presentation offscreen. |
 | `make benchmark-workbench` | Measure Atlas scroll, hover, panel drag and resize updates offscreen. Reports paint counts, mean, p95 and worst update times. Add `ARGS=--trace` to see each repaint’s frame index, time in milliseconds and node counts. Excludes GPU rendering and vsync. |
-| `make profile-workbench` | Print seven [Atlas frame profiles](benchmarks.md#ocotillo-runtime-report) to stderr using Ocotillo 0.17.3. |
+| `make profile-workbench` | Print seven [Atlas frame profiles](benchmarks.md#ocotillo-runtime-report) to stderr using Ocotillo 0.17.4. |
 | `make check-workbench` | Exercise [Atlas](widgets.md#atlas-workbench-prototype) offscreen, including selection, drags, commands, color validation and layout persistence. |
 | `make check-workbench-window` | Run the same scripted interactions in a visible desktop window at the native display scale. |
 | `make check-edits` | Test slider transactions and the [inspector](widgets.md#cancellable-slider-edits) against the locked Reactive package. |
@@ -701,7 +700,7 @@ fallback base. No CDN fallback, downloader or arbitrary wheel scanning is used.
 
 `examples/browser/runtime.mjs` defines schema **1** of `bamboo-runtime.json`:
 Pyodide **314.1.0.dev0**, build **30373fb51ecf**, Python **3.14.2**, ABI **2026_0**,
-platform **emscripten_5_0_3**, Ocotillo **0.17.3**, custom Panda **1.11.0**.
+platform **emscripten_5_0_3**, Ocotillo **0.17.4**, custom Panda **1.11.0**.
 Required declared features are `webgl2`, `css-pixel-framebuffer`,
 `cooperative-scheme`, `null-panda-audio` (in that canonical order). Reassemble older runtime directories with the matching Ocotillo archive.
 Desktop remains **1.10.16**; matching source/features are not promised.

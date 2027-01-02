@@ -14,7 +14,10 @@
   (set-prepare-restart! (monitor-of dev) prepare))
 (define (development-files dev) (last-files (monitor-of dev)))
 (define (development-duration dev) (duration (monitor-of dev)))
-(define (development-restarts dev) (restarts (monitor-of dev)))
+(define (development-restarts dev)
+  (append (filter-map (lambda (item) (and (pair? (problem item)) (problem item)))
+                      (watches dev))
+          (restarts (monitor-of dev))))
 ;;> Return the watched startup files, including unchanged includes.
 (define (development-restart-files dev)
   (check-owner! dev)

@@ -73,8 +73,9 @@ Automatic discovery uses source conventions. It recognizes procedure
 definitions, simple constants and aliases, Reactive `define-computed` and
 common Bamboo theme declarations. It checks for assignments to top-level
 values in the same library. Libraries containing record declarations,
-custom storage macros or unrecognized startup forms stay loaded, and
-edits to them require a restart. Entry files and their includes also remain
+custom storage macros or unrecognized startup forms stay loaded. Only
+compatible procedure bodies can change in place in these libraries.
+Entry files and their includes remain
 startup code. Keep effectful work out of declarations that look like
 constants. Source inspection cannot detect every mutation through an alias
 or a macro.
@@ -85,6 +86,23 @@ does not replay startup registrations or migrate arbitrary state. Each
 automatic revision owns the Reactive cleanup procedures it registers.
 Rejected revisions release theirs on rollback, replaced ones on commit,
 and the final ones on session close.
+
+### Procedure edits in mixed libraries
+
+With Ocotillo's selective procedure support, `bamboo dev` automatically
+prepares eligible libraries under the entry directory. Edit the body of
+`(define (name arg ...) body ...)` in the library or a literal include.
+Keep the signature and all text outside the body identical, including
+whitespace. Bamboo updates the binding and its direct imports without
+rerunning initializers. Existing records, native handles and Reactive
+state retain their identity. Previously captured procedures and cached
+values stay unchanged. Computed expressions are not reevaluated.
+
+A syntax or compilation error keeps the last working batch active.
+Save a correction to retry. A structural change requires a restart.
+Bamboo never retries a refused procedure edit by evaluating the whole
+mixed library. Libraries that cannot be prepared keep the
+startup restart guard.
 
 ### Reactive documents
 
@@ -109,9 +127,9 @@ and ownership stable, and finish an active edit before reloading.
 The development child loads compatible libraries in the entry directory
 before running the entry program. Their imports must be Scheme, SRFI,
 `(reactive)`, or other compatible local libraries. Keep initialization
-free of native allocations and external effects. Mixed libraries with
-native slots or records, and state outside this initial set, still require
-a restart. Ordinary `bamboo run` uses the production Reactive library.
+free of native allocations and external effects. Changing state declarations
+in mixed libraries or outside this initial set still requires a restart.
+Ordinary `bamboo run` uses the production Reactive library.
 
 These document libraries share a revision scope. Editing one reevaluates
 the complete set in dependency order, including its top-level watches.
@@ -523,7 +541,7 @@ the library names rebuilt successfully, in order.
 Errors also go to the current Scheme error port. After a failed batch,
 save a correction to retry. An idle frame does not repeat an unchanged error.
 
-Bamboo orders the batch and runs it in one Ocotillo 0.16.7 reload
+Bamboo orders the batch and runs it in one Ocotillo reload
 transaction. Ocotillo manages generated helpers, retained code and imports.
 A library can use `(ocotillo reload)` to register `reload-on-commit!` or
 `reload-on-rollback!` during a reload. Hooks run after the transaction

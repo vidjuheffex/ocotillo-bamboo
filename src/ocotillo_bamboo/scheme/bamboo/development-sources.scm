@@ -12,6 +12,7 @@
 
 (define (dependencies item table)
   (filter-map (lambda (key) (.get table (import-spec key) #f)) (imports item)))
+(define (procedure-watch? item) (eq? 'procedures (refresh item)))
 
 (define (library-graph dev registrations pending created!)
   (define console (development-repl dev))
@@ -22,7 +23,7 @@
     (let* ((spec (import-spec key)) (cached (.get previous spec #f)))
       (or (.get selected spec #f)
           (let ((item
-                  (if (and cached (not (memq cached pending))) cached
+                  (if (and cached (or (procedure-watch? cached) (not (memq cached pending)))) cached
                       (let ((next (watch key (lambda (observe!)
                                                ((read-library dev)
                                                  (repl-library-path console key observe!)
@@ -88,8 +89,9 @@
   (let ((table (library-table libraries)) (plan '()))
     (for-each
       (lambda (item)
-        (when (or (memq item created)
-                  (any (lambda (other) (memq other plan)) (dependencies item table)))
+        (when (and (not (procedure-watch? item))
+                   (or (memq item created)
+                       (any (lambda (other) (memq other plan)) (dependencies item table))))
           (set! plan (cons item plan))))
       libraries)
     (reverse plan)))
@@ -98,14 +100,16 @@
 ;; pending watch so creating a missing module or fixing a new cycle retries
 ;; the whole transaction without requiring another save of its importer.
 (define (retain-inputs! pending created)
-  (let ((item (car pending)) (seen (dict)) (entries '()))
+  (let ((item (find (lambda (node) (not (procedure-watch? node))) pending))
+        (seen (dict)) (entries '()))
     (define (add! entry)
       (unless (contains seen (car entry))
         (setitem seen (car entry) #t)
         (set! entries (cons entry entries))))
-    (for-each add! (stamps item))
-    (for-each (lambda (node) (for-each add! (stamps node))) created)
-    (set-stamps! item entries)))
+    (when item
+      (for-each add! (stamps item))
+      (for-each (lambda (node) (for-each add! (stamps node))) created)
+      (set-stamps! item entries))))
 
 (define (refresh-library! dev item)
   (for-each
@@ -113,6 +117,16 @@
       (when (and (after entry) (equal? (root-key entry) (name item)))
         (guard (e (else (report! (list item) (list (name item)) e))) ((after entry)))))
     (roots dev)))
+
+(define (reject-code! pending reason)
+  (let ((details (and (error-object? reason) (error-object-irritants reason))))
+    (if (and (pair? details) (eq? (car details) 'structure)
+             (pair? (cdr details)) (string? (cadr details))
+             (any procedure-watch? pending))
+        (for-each (lambda (item)
+                    (set-problem! item (cons (cadr details) (error-object-message reason))))
+                  pending)
+        (report! pending (map name pending) reason))))
 
 (define (reload-code! dev edits)
   (if (null? edits) '()
@@ -123,21 +137,27 @@
         ;; Consume all edits, even if the first declaration fails to parse.
         (for-each resample! edits)
         (guard (e (else (retain-inputs! pending created)
-                        (report! pending (map name pending) e) '()))
+                        (reject-code! pending e) '()))
           (let* ((graph (library-graph dev (roots dev) pending
                           (lambda (item) (set! created (cons item created)))))
                  (affected (affected-libraries graph created))
                  (members (revision-members (revision-owner dev)))
                  (owned? (lambda (item) (assoc (name item) members)))
-                 (plan (if (any owned? affected)
+                 (full (if (any owned? affected)
                            (affected-libraries graph (append created (filter owned? graph)))
                            affected))
+                 ;; Ocotillo updates direct importers itself. A body edit
+                 ;; never replays an unedited library or its Reactive scope.
+                 (mixed (filter procedure-watch? pending))
+                 (plan (filter (lambda (item) (or (memq item mixed) (memq item full))) graph))
                  (names (map name plan)))
             ;; Fresh imports are initialized by their first consumer. Do
             ;; not run the new module twice or load it before validation.
-            (parameterize ((current-revision-owner (revision-owner dev)))
+            (parameterize ((current-revision-owner (revision-owner dev))
+                           (current-procedure-libraries (map name mixed)))
               (repl-reload-libraries! console
                 (filter (lambda (key) (repl-library-loaded? console key)) names)))
+            (for-each (lambda (item) (set-problem! item #f)) mixed)
             (install-graph! dev (roots dev) graph)
             (for-each (lambda (item) (refresh-library! dev item)) plan)
             names)))))
@@ -157,19 +177,20 @@
                       (and (call-method dir 'is-absolute) (.resolve dir)))))))))
   (filter-map checkout (tuple->list (tuple (distributions)))))
 
-(define (discover-application! dev entry)
+(define (discover-application! dev entry namespace)
   (define console (development-repl dev))
   (define source (.resolve (Path entry)))
   (define directories (cons (attribute-ref source 'parent) (editable-roots)))
   (define seen '())
   (define selected '())
+  (define mixed '())
   (define members (revision-members (revision-owner dev)))
-  (define (inspect path observe! boundary!)
-    (inspect-application-source path observe! boundary!
+  (define (inspect path observe! boundary! . on-procedure)
+    (apply inspect-application-source path observe! boundary!
       (lambda (kind)
         (when (and (eq? kind 'state)
                    (not (any (lambda (entry) (equal? (cdr entry) path)) members)))
-          (boundary!)))))
+          (boundary!))) on-procedure))
   (define (local? path)
     (and (.endswith (str path) ".sld")
          (not (contains (attribute-ref path 'parts) "site-packages"))
@@ -184,12 +205,17 @@
       (when (repl-library-loaded? console key)
         (let ((path (.resolve (Path (repl-library-path console key)))))
           (when (local? path)
-            (let ((safe? #t) (paths '()))
+            (let ((safe? #t) (has-body? #f) (paths '()))
               (define (observe! file) (set! paths (cons file paths)))
               (define imports
-                (inspect (str path) observe! (lambda () (set! safe? #f))))
-              (if safe? (set! selected (cons key selected))
-                  (watch-startup! dev (str path) paths "Library owns state or runs startup forms."))
+                (inspect (str path) observe! (lambda () (set! safe? #f))
+                         (lambda () (set! has-body? #t))))
+              (cond
+                (safe? (set! selected (cons key selected)))
+                ((and has-body? (call-method path 'is-relative-to (attribute-ref source 'parent))
+                      (prepare-mixed! namespace key))
+                 (set! mixed (cons (watch key #f (snapshot paths) imports #f 'procedures) mixed)))
+                (else (watch-startup! dev (str path) paths "Library owns state or runs startup forms.")))
               (for-each visit imports)))))))
   (let ((paths '()))
     (for-each visit (library-imports (str source) (lambda (file) (set! paths (cons file paths)))))
@@ -200,8 +226,10 @@
     (lambda (path observe!)
       (inspect path observe!
         (lambda () (error "New state or startup forms require a restart" path)))))
-  (let ((registrations (map (lambda (key) (root key follow? #f #t)) selected)))
+  (set-watches! dev (append mixed (watches dev)))
+  (let ((registrations (append (map (lambda (key) (root key follow? #f #t)) selected)
+                               (map (lambda (item) (root (name item) #f #f #t)) mixed))))
     (install-graph! dev registrations
       (library-graph dev registrations '() (lambda (item) #f)))
     (rebuild-checks! dev)
-    (when (pair? selected) (start-poll! dev))))
+    (when (pair? registrations) (start-poll! dev))))

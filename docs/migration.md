@@ -26,7 +26,7 @@ Run `make check-walk-west` from Bamboo. Set `WALK_WEST` to select a
 checkout other than `../walk-west`. The check builds the wheel, prints
 its hash and the game revision, then copies the game's project files,
 sources, tests and assets to a temporary directory. This includes local
-edits. It resolves the wheel and Ocotillo Scheme 0.17.3 in that
+edits. It resolves the wheel and Ocotillo Scheme 0.17.4 in that
 copy. The original lockfile, environment and saves stay untouched.
 
 The game runner checks its native host, draw meshes, controls, gamepad,

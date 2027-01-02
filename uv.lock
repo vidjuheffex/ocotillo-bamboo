@@ -50,7 +50,7 @@ native = [
 [package.metadata]
 requires-dist = [
     { name = "ocotillo-reactive", specifier = ">=0.10.0" },
-    { name = "ocotillo-scheme", specifier = ">=0.16.7" },
+    { name = "ocotillo-scheme", specifier = "==0.17.4" },
     { name = "panda3d", marker = "sys_platform == 'darwin' and extra == 'native'", specifier = "==1.11.0.dev3895" },
     { name = "panda3d", marker = "sys_platform != 'darwin' and extra == 'native'", specifier = "==1.11.0.dev4050" },
     { name = "panda3d", marker = "extra == 'desktop'", specifier = "==1.10.16" },
@@ -76,16 +76,16 @@ wheels = [
 
 [[package]]
 name = "ocotillo-scheme"
-version = "0.17.3"
+version = "0.17.4"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "idna" },
     { name = "pywhatwgurl" },
     { name = "urllib3" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/f1/92/784e1f0a2ce776178b0c6622c37f5aa9ceb5dba654e558cc8daac8ebc75e/ocotillo_scheme-0.17.3.tar.gz", hash = "sha256:9b2bf7a9e8b70a5b8f83927b8e861c23ee91972a0814c67c092bf64e7ac245b3", size = 1199830, upload-time = "2026-12-31T22:39:05.452Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/b1/25/b9d377548753e94c9ea4f027e45e870ed92691fadc83a3eeb553c1a0086e/ocotillo_scheme-0.17.4.tar.gz", hash = "sha256:abd63192bf451a1d685947a67248be84c59299cd8ed8068385b44f3c824fd97c", size = 1210917, upload-time = "2027-01-02T05:15:40.044Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/06/d3/84757c8ed767367bcab25dcada42d869ccca0938a5ca6e685bf58c0f810e/ocotillo_scheme-0.17.3-py3-none-any.whl", hash = "sha256:971cd72183e610da004aa3b9adcb300f764dc8509f04a41283e003da24fff509", size = 1209427, upload-time = "2026-12-31T22:39:04.029Z" },
+    { url = "https://files.pythonhosted.org/packages/63/aa/a3b027479b2aab7d5e44d5a1e405a7c50702cc973201860bbd7e295547ef/ocotillo_scheme-0.17.4-py3-none-any.whl", hash = "sha256:71a6a6dcebbb3183fefb0ac42abd27872d71ccab645a7bbda4010587233a99c8", size = 1213990, upload-time = "2027-01-02T05:15:38.781Z" },
 ]
 
 [[package]]

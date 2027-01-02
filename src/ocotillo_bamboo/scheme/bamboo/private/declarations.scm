@@ -36,7 +36,7 @@
 ;; This is a conservative source convention, not a proof of purity.
 ;; A record declaration or arbitrary initializer can own live state.
 ;; Keep that module mounted and keep walking its imports.
-(define (inspect-application-source path observe! boundary! retain!)
+(define (inspect-application-source path observe! boundary! retain! . on-procedure)
   (define constants '())
   (define writes '())
   (define constructors '())
@@ -77,6 +77,7 @@
              ((and active? (eq? previous (cadr form))) (set! active? #f) (set! previous #f))
              (else (boundary!))))
       ((define)
+       (when (and (pair? (cadr form)) (pair? on-procedure)) ((car on-procedure)))
        (scan form)
        (set! definitions
          (cons (if (pair? (cadr form)) (car (cadr form)) (cadr form)) definitions))

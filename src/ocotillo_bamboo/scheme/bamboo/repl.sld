@@ -8,7 +8,8 @@
           (only (srfi 1) take filter) (ocotillo python)
           (only threading get-ident Thread Event) (only queue SimpleQueue)
           (srfi 177) (bamboo repl-wire)
-          (only (bamboo private revisions) current-revision-owner stage-batch!)
+          (only (bamboo private revisions) current-revision-owner stage-batch!
+                current-procedure-libraries revise-body!)
           (only importlib import-module) (only operator getitem) (ocotillo reload)
           (only sys stdin platform modules exception) (only os isatty)
           (rename (only os read) (read read-bytes))
@@ -116,8 +117,10 @@
           (for-each (lambda (name)
                       (set! current name)
                       (let ((owner (current-revision-owner)))
-                        (if owner (owner name (lambda () (invoke reload-library! name)))
-                            (invoke reload-library! name))))
+                        (cond ((member name (current-procedure-libraries))
+                               (invoke revise-body! name))
+                              (owner (owner name (lambda () (invoke reload-library! name))))
+                              (else (invoke reload-library! name)))))
                     names)
           (set! current #f)
           names)
@@ -130,7 +133,7 @@
             (set! finished? #t)
             names)
           (lambda ()
-            (unless finished?
+            (unless (or finished? (member current (current-procedure-libraries)))
               (error "reload failed" (or current names) (str (exception))))))))
 
     ;;> Recompile a loaded Scheme library in place and return its name.

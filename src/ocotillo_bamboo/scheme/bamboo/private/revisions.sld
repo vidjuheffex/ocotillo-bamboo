@@ -2,12 +2,25 @@
 ;; by its library revisions. Explicit REPL edits keep their ambient scope.
 (define-library (bamboo private revisions)
   (export current-revision-owner make-revision-owner install-revisions! revision-members
-          stage-batch!)
+          stage-batch! current-procedure-libraries prepare-mixed! revise-body!)
   (import (scheme base) (scheme case-lambda) (only (srfi 1) filter any every)
-          (only (reactive) on-dispose)
+          (only (reactive) on-dispose) (only importlib import-module) (only builtins getattr)
+          (only ocotillo.libraries REGISTRY) (ocotillo python) (srfi 177)
           (only (ocotillo reload) reload-on-commit! reload-on-rollback!))
   (begin
     (define current-revision-owner (make-parameter #f))
+    ;; Older editable environments can lack these two host primitives. Never
+    ;; substitute a full reload when preparation or revision is refused.
+    (define current-procedure-libraries (make-parameter '()))
+    (define runtime (import-module "ocotillo.runtime.reload"))
+    (define prepare (getattr runtime "prepare_procedures" #f))
+    (define revise-body! (getattr runtime "revise_procedures" #f))
+    (define (prepare-mixed! namespace key)
+      (and prepare revise-body!
+           (guard (e (else #f))
+             (let ((registry (.get namespace REGISTRY #f)))
+               (if registry (call/kw prepare key (registry registry)) (prepare key))
+               #t))))
     ;; The launcher captures declarations before any window exists. Hand
     ;; the scope to exactly one application, never to an embedded REPL.
     (define-record-type <unit>

@@ -67,7 +67,7 @@
              (if (null? libraries)
                  (begin
                    (set-revision-owner! dev (make-revision-owner))
-                   (discover-application! dev (car (command-line)))
+                   (discover-application! dev (car (command-line)) namespace)
                    (on-reload! dev (lambda (paths names)
                                      (for-each invalidate-ui! (live-views application)))))
                  (for-each (lambda (name) (watch-library! dev name)) libraries))
@@ -125,7 +125,9 @@
       (set-hooks! dev '())
       (set-app! dev #f)
       (close-repl! (development-repl dev)))
-    (define (development-error dev) (or (any problem (watches dev)) (hook-error dev) (build-error (monitor-of dev))))
+    (define (development-error dev)
+      (or (any (lambda (item) (and (string? (problem item)) (problem item))) (watches dev))
+          (hook-error dev) (build-error (monitor-of dev))))
 
     ;; Include inode and size to notice atomic saves and rapid replacements.
     (define (stamp path)

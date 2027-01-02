@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Pin Ocotillo Scheme 0.17.4 and use selective procedure replacement to refresh
+  compatible bodies in mixed application libraries under `bamboo dev`.
+  Preserve records, native handles and state, and roll back failed batches.
+  Structural changes still require a restart. Rebuild browser runtime
+  directories with the matching Ocotillo 0.17.4 archive.
 - Require Reactive 0.10.0 or newer. Under `bamboo dev`, compatible local
   document libraries retain reactive cells, computed subscribers and
   undo/redo stacks across edits. Stage replacement watches and retire old
