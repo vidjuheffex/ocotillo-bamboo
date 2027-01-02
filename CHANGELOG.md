@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.18.1 - 2027-01-02
+
 - Moving between rows in a versioned data view can now repaint just the
   changed cards. Key lookup and pointer targeting skip anonymous card content.
 
