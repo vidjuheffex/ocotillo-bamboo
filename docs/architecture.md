@@ -178,15 +178,12 @@ batch with `on-reload!`. Keep the application and subscriptions in stable
 code. Install callbacks once and look up the current exported procedure
 when they run.
 
-To exercise this path in a desktop application, run
-`sh tools/check-cairn-live.sh` with Cairn at `../cairn` and
-its virtual environment using this editable Bamboo checkout. Set `CAIRN`
-to select another checkout. The test copies the offscreen fixture, removes
-its explicit development setup and changes a frame handler, open menu theme,
-timeline control and a procedure in the mixed session library. It samples
-the rendered popup before and after the edit and after restoring the theme.
-It checks the native host, open shot, gesture record, observations, undo history,
-selection and playhead before the viewer completes its normal checks.
+Run `make test` to exercise hot reload with self-contained fixtures.
+`tests/test_launcher.scm` checks automatic discovery, native host identity
+and undo history. `tests/test_mixed.scm` edits a procedure in a running
+offscreen application and checks state preservation and rollback.
+`tests/test_development.scm` checks builder errors and recovery.
+Application repositories own their end-to-end workflow tests.
 
 ### Future work
 

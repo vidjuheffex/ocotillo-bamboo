@@ -748,7 +748,7 @@ owns key bindings, translations and the action.
 (define commands
   (list (menu-header "Documents")
         (submenu "Open recent"
-          (list (menu-item "Very long project filename.cairn" open-last!)))
+          (list (menu-item "Very long project filename.json" open-last!)))
         (submenu "Sample clips" (list (menu-item "Train" train!)))
         (menu-separator)
         (menu-item "Save" save! '((id . save) (shortcut . "Cmd+S")))
