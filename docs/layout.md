@@ -271,12 +271,17 @@ viewport. A scroll view fills its assigned rectangle by default and
 measures the child at the available width.
 
 ```scheme
-(scroll-view (key 'journal) (height 150) (padding 8)
+(scroll-view (@ (key 'journal) (height 150) (padding 8) (scrollbar 'auto))
   (column (gap 12)
     (text "Day one")
     (paragraph "We found the old ford beneath the glacier.")
     (box (height 120) (key 'map) (background "#344558"))))
 ```
+
+Place one `@` block first, after any required positional arguments.
+For example, `scroll-view` takes it before its child and `virtual-grid`
+takes it after the renderer. Direct declarations still work. Both viewports
+default to filling the available space and always clip their contents.
 
 Use `(scroll-direction 'horizontal)` for a wide child. The default
 `(scrollbar 'auto)` reserves 14 logical units so the content width stays
@@ -299,7 +304,7 @@ Use this form when the data already has an indexed accessor.
 (define (gear-grid)
   (virtual-grid gear values
     (lambda (name) (column (padding 12) (text name)))
-    (key 'gear) (auto-tracks 172) (item-height 130) (gap 10) (overscan 1)))
+    (@ (key 'gear) (auto-tracks 172) (item-height 130) (gap 10) (overscan 1))))
 ```
 
 Virtual grids scroll vertically. Each row has the same positive

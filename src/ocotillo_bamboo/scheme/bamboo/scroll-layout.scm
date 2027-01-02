@@ -20,8 +20,8 @@
 (define (scroll-direction axis)
   (unless (memq axis '(vertical horizontal)) (error "invalid scroll axis" axis))
   (prop 'scroll-direction axis))
-(define (viewport kind args)
-  (let ((obj (build kind (list (width 'fill) (height 'fill) args (clip #t)))))
+(define (viewport kind args . metadata)
+  (let ((obj (build kind (append args (list (clip #t))) (width 'fill) (height 'fill) metadata)))
     (unless (property obj 'key) (error "a scroll viewport needs a key"))
     obj))
 ;;> Clip a single child and scroll its natural extent along one axis.
@@ -34,8 +34,8 @@
 (define (virtual-grid data identify render . args)
   (unless (and (or (vector? data) (and (exact-integer? data) (>= data 0))) (procedure? identify) (procedure? render))
     (error "expected a vector or count, item key procedure and renderer"))
-  (let ((obj (viewport 'virtual-grid
-               (list (prop 'data data) (prop 'identify identify) (prop 'render render) args))))
+  (let ((obj (viewport 'virtual-grid args
+               (prop 'data data) (prop 'identify identify) (prop 'render render))))
     (unless (and (null? (flow-children obj)) (property obj 'item-height)
                  (number? (property obj 'tracks 1))
                  (not (eq? 'horizontal (property obj 'scroll-direction))))

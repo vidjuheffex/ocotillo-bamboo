@@ -6,7 +6,7 @@
         ((list? v) (map inline-content v))
         (else v)))
 (define (span . args) (build 'span (map inline-content args)))
-(define (strong . args) (apply span (prop 'font-weight 'bold) args))
+(define (strong . args) (build 'span (map inline-content args) (prop 'font-weight 'bold)))
 (define (inline-image image size)
   (box (width (positive size)) (height size) (texture image)))
 

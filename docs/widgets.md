@@ -106,8 +106,15 @@ accumulate in order. Use `(label "Save")` for the default label or pass
 noninteractive layout children for richer content. A button keeps one
 hit region and focus stop. Separate interactive siblings belong in a
 toolbar or button group. Standalone labels use `(text "Hello")`.
-For layouts use `(row (@ (gap 8) (style (radius 4))) ...)`. Low-level
-layout constructors also accept ordinary style objects directly.
+For layouts use `(row (@ (gap 8) (style (radius 4))) ...)`. Put the
+block first after any required positional arguments. Low-level layout
+constructors also accept ordinary style objects directly.
+
+Named layout properties include size limits, `aspect-ratio`, `align-self`,
+`radius`, `start-angle`, grid tracks and [viewport options](layout.md).
+Use a list for multiple track sizes, as in `(tracks (list 120 'fill))`,
+or a pair of coordinates as in `(scroll-offset '(0 24))`. Keep visual
+declarations such as `color` and `font-weight` in a `style` clause.
 
 | Widget | Named properties alongside key and optional label |
 | --- | --- |

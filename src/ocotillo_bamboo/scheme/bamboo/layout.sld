@@ -237,11 +237,12 @@
         ((_ (available) clause ...)
          (build 'responsive (list (width 'fill) (prop 'choose (lambda (available) (cond clause ...))))))))
     (include "properties.scm")
-    (define (build kind args)
-      (let ((ps '()) (kids '()))
+    ;; Read @ from the caller's arguments before adding constructor defaults.
+    (define (build kind args . defaults)
+      (let ((ps '()) (kids '()) (body (layout-arguments args)))
         ;; Keep the recursive walk local to the call. A self-referencing
         ;; closure over ps and kids would retain the entire finished flow.
-        (let add ((x (layout-arguments args)))
+        (let add ((x (if (null? defaults) body (cons defaults body))))
           (cond ((style? x) (set! ps (if (null? ps) (entries x) (append (entries x) ps))))
                 ((flow-object? x) (set! kids (cons x kids)))
                 ((list? x) (for-each add x))
@@ -258,7 +259,7 @@
       ;; A single reusable style can supply the immutable tail directly.
       (if (and (pair? args) (null? (cdr args)) (style? (car args)))
           (make-flow 'text (cons (cons 'string string) (entries (car args))) '())
-          (build 'text (cons (prop 'string string) (layout-arguments args)))))
+          (build 'text args (prop 'string string))))
     (include "paragraph.scm")
     ;;> Break styled runs at ASCII spaces. Inline objects are atomic.
     (define (flow . args)
@@ -279,7 +280,7 @@
     ;;> procedure. Return one local (x y width height) list per child.
     (define (custom-layout arrange . args)
       (unless (procedure? arrange) (error "expected layout procedure"))
-      (build 'custom (cons (prop 'arrange arrange) (layout-arguments args))))
+      (build 'custom args (prop 'arrange arrange)))
 
     (define-record-type <placement>
       (placed obj rect children) placement?

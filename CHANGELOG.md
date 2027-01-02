@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Accept a leading `@` block in `scroll-view`, `virtual-grid` and `strong`.
+  Support named viewport, grid, sizing, alignment and radial layout
+  properties alongside direct declarations.
+
 ## 0.15.1 - 2027-01-02
 
 - Pin Ocotillo Scheme 0.17.5 so edits to mixed-library procedures can use
