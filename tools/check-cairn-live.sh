@@ -7,6 +7,11 @@ launcher="$PWD/bin/bamboo"
 temp=$(mktemp -d)
 trap 'rm -rf "$temp"' EXIT
 cp -R "$cairn/src" "$cairn/tests" "$cairn/sample" "$temp/"
+# Use Bamboo's locked Reactive package without upgrading the sibling venv.
+mkdir "$temp/packages"
+ln -s "$PWD"/.venv/lib/python*/site-packages/ocotillo_reactive "$temp/packages/ocotillo_reactive"
+export PYTHONPATH="$temp/packages"
+export OCOTILLO_LIBRARY_PATH="$temp/packages/ocotillo_reactive/scheme"
 cd "$temp"
 mkdir dist
 grep -q 'bind-derived!' src/app/session.scm
@@ -20,6 +25,26 @@ mv host.scm src/host.scm
 # Only the test harness inspects the automatically created session.
 sed '1s/(scheme base)/(scheme base) (bamboo development)/' src/check.scm >check.scm
 mv check.scm src/check.scm
+# Isolate the viewer's real document cells from its native slots and
+# gesture record types. Keep the session's existing re-exports.
+cat >src/cairn_document.sld <<'SCM'
+(define-library (cairn document)
+  (export frame history points track-regions confidence preview group selected playhead)
+  (import (scheme base) (reactive))
+  (include "app/document.scm"))
+SCM
+sed -n '/^(define-reactive frame /p
+/^(define history /,/^(current-history prior-history)/p' src/app/state.scm >src/app/document.scm
+echo '(define-computed playhead frame)' >>src/app/document.scm
+sed '/^(define-reactive frame /d
+/^(define history /,/^(current-history prior-history)/d' src/app/state.scm >state.scm
+mv state.scm src/app/state.scm
+sed 's/(import (scheme base)/(import (cairn document) (scheme base)/' src/cairn_session.sld >session.sld
+mv session.sld src/cairn_session.sld
+sed '1s/(scheme base)/(scheme base) (only (cairn document) playhead)/' src/check.scm >check.scm
+mv check.scm src/check.scm
+sed 's/(define-computed playhead frame)/(define-reactive offset 10) (define-computed playhead (+ frame offset))/' \
+  src/app/document.scm >document-change.scm
 cp src/media/display.scm media-original.scm
 sed 's/(if table (LUT rgb table) rgb)/(LUT rgb (array (make-vector 256 0) uint8))/' \
   media-original.scm >media-change.scm
@@ -88,6 +113,22 @@ cat >probe <<'SCM'
     (unless (and (find-placement (ui-layout view) 'next) (eq? edits history)
                  (eq? original shot) (eq? before points) (eq? native (application-host app))
                  (= frame 1) (= selected 1)) (error "Cairn state lost during UI reload"))
+    (let ((count (history-undo-count history)))
+      (unless (and (= playhead 1) (> count 0)) (error "Missing initial history"))
+      (call-method (Path "document-change.scm") 'replace "src/app/document.scm")
+      (do ((i 0 (+ i 1))) ((= i 10)) (advance! app .3))
+      (unless (and (= playhead 11) (= frame 1) (= selected 1)
+                   (eq? before points) (= count (history-undo-count history))
+                   (eq? original shot) (eq? native (application-host app)))
+        (error "Reactive state revision failed" playhead frame selected)))
+    ;; The viewer fixture follows this probe with real Undo and Redo clicks.
+    ;; Move the badge off the viewer's bottom-right Stop tracking control.
+    (for-each (lambda (xy)
+                (set! pointer xy)
+                (send-input! inputs '(pointer-button mouse1) #t)
+                (send-input! inputs '(pointer-button mouse1) #f)
+                (advance! app .1))
+              '((1140 740) (1075 416)))
     (display "Cairn live update passed\n")
     (set! left-width width))
 SCM

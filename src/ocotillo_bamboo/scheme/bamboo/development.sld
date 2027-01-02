@@ -347,4 +347,4 @@
               (maybe-restart! dev dirty))
             plan))
         (lambda () (set-busy! dev #f)))))
-  (include "development-sources.scm" "development-indicator.scm"))
+  (include "private/declarations.scm" "development-sources.scm" "development-indicator.scm"))

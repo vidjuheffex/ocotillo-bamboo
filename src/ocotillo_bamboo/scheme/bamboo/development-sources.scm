@@ -1,38 +1,3 @@
-;; Follow declarations without evaluating top-level forms. Automatic sessions
-;; inspect the same forms and includes used to build the watch graph.
-(define (library-imports path observe! . inspect)
-  (define parent (attribute-ref (Path path) 'parent))
-  (define imports '())
-  (define (record! spec)
-    (when (pair? spec)
-      (case (car spec)
-        ((only except rename prefix) (record! (cadr spec)))
-        (else (set! imports (cons spec imports))))))
-  (define (read-file file)
-    (observe! file)
-    (let ((text (call-method (Path file) 'read-text "utf8")))
-      (tuple->list (tuple (read-source text file)))))
-  (define (visit form stack)
-    (when (pair? form)
-      (define (recurse item) (visit item stack))
-      (when (pair? inspect) ((car inspect) form))
-      (case (car form)
-        ((define-library) (for-each recurse (cddr form)))
-        ((begin) (for-each recurse (cdr form)))
-        ((cond-expand)
-         (for-each recurse (tuple->list (tuple (cond-expand-body (list->vector (cdr form)))))))
-        ((import) (for-each record! (cdr form)))
-        ((include include-ci include-library-declarations)
-         ;; Ocotillo resolves nested includes against the declaring library.
-         (for-each
-           (lambda (name)
-             (let ((file (str (.resolve (.joinpath parent (str name))))))
-               (when (member file stack) (error "include cycle" file))
-               (for-each (lambda (item) (visit item (cons file stack))) (read-file file))))
-           (cdr form))))))
-  (for-each (lambda (form) (visit form (list path))) (read-file path))
-  imports)
-
 ;; One root owns its import policy. Two roots may reach the same module
 ;; through different paths. Read it once, but apply both policies.
 (define-record-type <root>
@@ -161,7 +126,12 @@
                         (report! pending (map name pending) e) '()))
           (let* ((graph (library-graph dev (roots dev) pending
                           (lambda (item) (set! created (cons item created)))))
-                 (plan (affected-libraries graph created))
+                 (affected (affected-libraries graph created))
+                 (members (revision-members (revision-owner dev)))
+                 (owned? (lambda (item) (assoc (name item) members)))
+                 (plan (if (any owned? affected)
+                           (affected-libraries graph (append created (filter owned? graph)))
+                           affected))
                  (names (map name plan)))
             ;; Fresh imports are initialized by their first consumer. Do
             ;; not run the new module twice or load it before validation.
@@ -171,54 +141,6 @@
             (install-graph! dev (roots dev) graph)
             (for-each (lambda (item) (refresh-library! dev item)) plan)
             names)))))
-
-;; This is a conservative source convention, not a proof of purity.
-;; A record declaration, writable cell or arbitrary initializer can own
-;; live state. Keep that module mounted and keep walking its imports.
-(define (inspect-application-source path observe! boundary!)
-  (define constants '())
-  (define writes '())
-  (define constructors '())
-  (define definitions '())
-  (define computed? #f)
-  (define (scan form)
-    (when (pair? form)
-      (when (and (eq? (car form) 'set!) (pair? (cdr form)))
-        (set! writes (cons (cadr form) writes)))
-      (scan (car form))
-      (scan (cdr form))))
-  (define (declarative? value)
-    (or (number? value) (boolean? value) (string? value) (symbol? value)
-        (and (pair? value)
-             (or (memq (car value) '(lambda case-lambda quote))
-                 (and (memq (car value) '(theme control-theme corner-radius theme-token
-                                          widget-defaults part part-view when-state
-                                          background border radius padding clip gap color width font-size))
-                      (begin
-                        (set! constructors (cons (car value) constructors))
-                        (every declarative? (cdr value))))))))
-  (define (inspect form)
-    (case (car form)
-      ((define-library export import include include-library-declarations begin cond-expand) #t)
-      ((define-computed) (set! computed? #t) (scan form))
-      ((define)
-       (scan form)
-       (set! definitions
-         (cons (if (pair? (cadr form)) (car (cadr form)) (cadr form)) definitions))
-       (unless (pair? (cadr form))
-         (let ((value (caddr form)))
-           (if (declarative? value)
-               (set! constants (cons (cadr form) constants))
-               (boundary!)))))
-      (else (boundary!))))
-  (let ((imports (library-imports path observe! inspect)))
-    (when (or (any (lambda (key) (memq key writes)) constants)
-              (and computed? (not (member '(reactive) imports)))
-              (and (pair? constructors)
-                   (or (not (member '(bamboo theme) imports))
-                       (any (lambda (key) (memq key definitions)) constructors))))
-      (boundary!))
-    imports))
 
 ;; PEP 610 records the checkout even when the import provider lives in
 ;; site-packages. Only local editable directories are source roots.
@@ -241,6 +163,13 @@
   (define directories (cons (attribute-ref source 'parent) (editable-roots)))
   (define seen '())
   (define selected '())
+  (define members (revision-members (revision-owner dev)))
+  (define (inspect path observe! boundary!)
+    (inspect-application-source path observe! boundary!
+      (lambda (kind)
+        (when (and (eq? kind 'state)
+                   (not (any (lambda (entry) (equal? (cdr entry) path)) members)))
+          (boundary!)))))
   (define (local? path)
     (and (.endswith (str path) ".sld")
          (not (contains (attribute-ref path 'parts) "site-packages"))
@@ -258,7 +187,7 @@
             (let ((safe? #t) (paths '()))
               (define (observe! file) (set! paths (cons file paths)))
               (define imports
-                (inspect-application-source (str path) observe! (lambda () (set! safe? #f))))
+                (inspect (str path) observe! (lambda () (set! safe? #f))))
               (if safe? (set! selected (cons key selected))
                   (watch-startup! dev (str path) paths "Library owns state or runs startup forms."))
               (for-each visit imports)))))))
@@ -269,7 +198,7 @@
   ;; must not run just because the previous version contained only procedures.
   (set-read-library! dev
     (lambda (path observe!)
-      (inspect-application-source path observe!
+      (inspect path observe!
         (lambda () (error "New state or startup forms require a restart" path)))))
   (let ((registrations (map (lambda (key) (root key follow? #f #t)) selected)))
     (install-graph! dev registrations

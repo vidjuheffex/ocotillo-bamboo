@@ -4,6 +4,8 @@
         (only sys stdin executable platform) (only pathlib Path) (only tomllib loads)
         (only subprocess call Popen) (only tempfile TemporaryDirectory)
         (only os execv environ) (only operator setitem)
+        (only ocotillo_reactive LIVE_DIR) (only ocotillo.libraries find)
+        (only ocotillo.lang.expand import-spec)
         (bamboo repl-client) (only (bamboo repl-wire) source-status))
 
 (define (usage)
@@ -44,9 +46,13 @@
   (define explicit? (and (pair? args) (not (string=? (car args) "--"))))
   (define entry (if explicit? (car args) (project-entry)))
   (define rest (if explicit? (cdr args) args))
+  (define (development-options)
+    (let* ((library (find (import-spec '(bamboo private revisions))))
+           (child (call-method (Path (attribute-ref library 'path)) 'with-name "launch.scm")))
+      (list "--source-libraries" "--library-path" (str LIVE_DIR) (str child))))
   (define argv
     (list->vector (append (list executable "-P" "-m" "ocotillo")
-                          (if dev? '("--source-libraries") '())
+                          (if dev? (development-options) '())
                           (list (str (.resolve (Path entry))))
                           (if (and (pair? rest) (string=? (car rest) "--")) (cdr rest) rest))))
   (unless (call-method (Path entry) 'is-file)

@@ -73,7 +73,7 @@ Automatic discovery uses source conventions. It recognizes procedure
 definitions, simple constants and aliases, Reactive `define-computed` and
 common Bamboo theme declarations. It checks for assignments to top-level
 values in the same library. Libraries containing record declarations,
-writable reactive cells or unrecognized startup forms stay loaded, and
+custom storage macros or unrecognized startup forms stay loaded, and
 edits to them require a restart. Entry files and their includes also remain
 startup code. Keep effectful work out of declarations that look like
 constants. Source inspection cannot detect every mutation through an alias
@@ -85,6 +85,42 @@ does not replay startup registrations or migrate arbitrary state. Each
 automatic revision owns the Reactive cleanup procedures it registers.
 Rejected revisions release theirs on rollback, replaced ones on commit,
 and the final ones on session close.
+
+### Reactive documents
+
+With Reactive 0.10 or newer, `bamboo dev` can retain state from the first
+edit. Use the normal `(reactive)` declarations in an application library.
+
+```scheme
+(define-library (viewer document)
+  (export frame selected playhead)
+  (import (scheme base) (reactive))
+  (begin
+    (define-reactive frame 0)
+    (define-reactive selected #f)
+    (define-computed playhead (+ frame 1))))
+```
+
+Editing the formula updates existing subscribers. Changing an initializer
+leaves an existing cell alone. Adding a cell initializes it once. Compatible
+document histories preserve their undo and redo stacks. Keep history limits
+and ownership stable, and finish an active edit before reloading.
+
+The development child loads compatible libraries in the entry directory
+before running the entry program. Their imports must be Scheme, SRFI,
+`(reactive)`, or other compatible local libraries. Keep initialization
+free of native allocations and external effects. Mixed libraries with
+native slots or records, and state outside this initial set, still require
+a restart. Ordinary `bamboo run` uses the production Reactive library.
+
+These document libraries share a revision scope. Editing one reevaluates
+the complete set in dependency order, including its top-level watches.
+Replacement watches receive an initial value after commit. External
+observers keep their subscriptions. If evaluation or validation fails,
+the previous cells, dependencies, history and watches remain active.
+External writes and callback failures after publication cannot be rolled
+back. A successful source revision and a subsequent UI paint are separate
+steps.
 
 ### Mounted components
 

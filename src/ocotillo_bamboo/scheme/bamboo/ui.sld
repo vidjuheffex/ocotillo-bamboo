@@ -872,9 +872,10 @@
         ;; dependencies. A card version change leaves the outer flow intact.
         ;; A write only marks a pass dirty, never runs a builder or renderer.
         (define (track! run! mark!)
-          (let ((initial? #t))
-            (watch (and initial? (begin (set! initial? #f) (run!) #t))
-                   (lambda (first?) (unless first? (mark!))))))
+          ;; Release the single-use closure and its layout snapshot even
+          ;; when a retired watch awaits cyclic garbage collection.
+          (watch (and run! (let ((run run!)) (set! run! #f) (run) #t))
+                 (lambda (first?) (unless first? (mark!)))))
         ;; A root font change invalidates geometry, shaping and retained
         ;; TextNodes together. Other mounts may still use the default pool.
         (define (select-font! next)

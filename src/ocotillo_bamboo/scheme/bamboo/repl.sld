@@ -8,7 +8,7 @@
           (only (srfi 1) take filter) (ocotillo python)
           (only threading get-ident Thread Event) (only queue SimpleQueue)
           (srfi 177) (bamboo repl-wire)
-          (only (bamboo private revisions) current-revision-owner)
+          (only (bamboo private revisions) current-revision-owner stage-batch!)
           (only importlib import-module) (only operator getitem) (ocotillo reload)
           (only sys stdin platform modules exception) (only os isatty)
           (rename (only os read) (read read-bytes))
@@ -126,7 +126,7 @@
         (dynamic-wind
           (lambda () #f)
           (lambda ()
-            (invoke call-with-reload-transaction compile!)
+            (invoke call-with-reload-transaction (lambda () (stage-batch! names compile!)))
             (set! finished? #t)
             names)
           (lambda ()

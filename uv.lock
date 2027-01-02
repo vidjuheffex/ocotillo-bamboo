@@ -49,7 +49,7 @@ native = [
 
 [package.metadata]
 requires-dist = [
-    { name = "ocotillo-reactive", specifier = ">=0.9.0" },
+    { name = "ocotillo-reactive", specifier = ">=0.10.0" },
     { name = "ocotillo-scheme", specifier = ">=0.16.7" },
     { name = "panda3d", marker = "sys_platform == 'darwin' and extra == 'native'", specifier = "==1.11.0.dev3895" },
     { name = "panda3d", marker = "sys_platform != 'darwin' and extra == 'native'", specifier = "==1.11.0.dev4050" },
@@ -64,14 +64,14 @@ native = [{ name = "ocotillo-bamboo", extras = ["native"] }]
 
 [[package]]
 name = "ocotillo-reactive"
-version = "0.9.0"
+version = "0.10.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "ocotillo-scheme" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/73/fe/3f0351f63214fbc3842355cbc77ed161162d6f9ebc8f502ec7d5c9fbb772/ocotillo_reactive-0.9.0.tar.gz", hash = "sha256:732cc0978c17c290278b159427ae8204555250d8522016764be0b0924e81e0a4", size = 25785, upload-time = "2026-12-31T17:50:45.455Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/c1/33/3bae4801f6d6d5de38711ec46cd475c1152bc25a7a8a1f4eb9f1068f8675/ocotillo_reactive-0.10.0.tar.gz", hash = "sha256:91ea90a1d72791b6c229e94162a6f427b699d1a94d2ff46e286db18db127d02f", size = 27840, upload-time = "2027-01-02T03:36:37.158Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/d2/43/9da6500be3617a7c72c82f39b8deba87b01ac79d59d142318c44366f28c3/ocotillo_reactive-0.9.0-py3-none-any.whl", hash = "sha256:947088d3d71fb2f3e5d9d5327eaaf0af06a90013576ad83cea50b8d5d63212e6", size = 29013, upload-time = "2026-12-31T17:50:44.763Z" },
+    { url = "https://files.pythonhosted.org/packages/64/b5/21d1407421f1384da2f05cfb0a6f6d90bf4085a47badff2056936746b4fd/ocotillo_reactive-0.10.0-py3-none-any.whl", hash = "sha256:6a6c1f91ae54ec2083334e26ad13c954f4cea7416b2aadaa660eaf6f46182060", size = 31605, upload-time = "2027-01-02T03:36:36.22Z" },
 ]
 
 [[package]]

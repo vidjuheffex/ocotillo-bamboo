@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Require Reactive 0.10.0 or newer. Under `bamboo dev`, compatible local
+  document libraries retain reactive cells, computed subscribers and
+  undo/redo stacks across edits. Stage replacement watches and retire old
+  subscriptions with the revision. Mixed native state remains startup code.
+
 ## 0.14.0 - 2027-01-02
 
 - Route the automatic development badge through the workspace's attached
